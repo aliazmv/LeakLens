@@ -1,15 +1,16 @@
 # LeakLens with Docker Compose
 # Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
 #
-#   docker compose up --build            # build demo repo -> scan -> dashboard on http://localhost:8000
+#   docker compose up                    # build demo repo -> scan -> dashboard on http://localhost:8000
 #   TARGET=/path/to/repo docker compose run --rm scan     # scan any local repository
 #
 # Reports are written to ./reports on the host.
 
-# The public image is pulled from Docker Hub; if it is unavailable, Compose builds it locally.
+# Uses the public image from Docker Hub - nothing is built. Developers testing local changes:
+#   docker build -t aliazmv/leaklens:latest .   (then docker compose up as usual)
 x-leaklens: &leaklens
-  build: .
   image: aliazmv/leaklens:latest
+  pull_policy: missing
 
 services:
   # 1) Builds the demo repository (FAKE secrets) and scans it.

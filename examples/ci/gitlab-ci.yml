@@ -1,0 +1,16 @@
+# LeakLens secret scan for GitLab CI. Add this job to .gitlab-ci.yml.
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+leaklens:
+  stage: test
+  image:
+    name: aliazmv/leaklens:0.1.0
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"            # full history - LeakLens scans every commit
+  script:
+    - git fetch --unshallow || true
+    - leaklens scan . --format json,html,sarif --out leaklens-reports --fail-on high
+  artifacts:
+    when: always
+    paths:
+      - leaklens-reports/

@@ -90,49 +90,58 @@ pip install -e ".[dashboard]"    # + FastAPI dashboard
 pip install -e ".[dev]"          # + pytest, ruff (contributors)
 ```
 
-### Docker (no local Python needed)
+### Docker (nothing to install or build)
 
-Works the same on Linux, macOS and Windows; only Docker is required. A public multi-arch
-image (amd64 + arm64) is published to Docker Hub as
-[`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) by
-`.github/workflows/docker.yml` on every push to `main` (`:latest`) and every `v*` tag.
+Only Docker is required; works the same on Linux, macOS and Windows. The public multi-arch
+image (amd64 + arm64) [`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) is
+rebuilt by `.github/workflows/docker.yml` on every push to `main` (`:latest`) and every
+`v*` tag (`:X.Y.Z`). You only pull it.
 
-```bash
-docker pull aliazmv/leaklens
-docker run --rm -v "$PWD:/target:ro" aliazmv/leaklens scan /target    # Linux/macOS
-docker run --rm -v "${PWD}:/target:ro" aliazmv/leaklens scan /target  # PowerShell
-docker run --rm aliazmv/leaklens rules list
-```
-
-Use it in any CI pipeline (checkout with full history, then run the image):
-
-```yaml
-# GitHub Actions
-- uses: actions/checkout@v4
-  with: { fetch-depth: 0 }
-- run: docker run --rm -v "$PWD:/target" aliazmv/leaklens scan /target --format json,sarif --out /target/leaklens-reports --fail-on high
-
-# GitLab CI
-leaklens:
-  image: { name: aliazmv/leaklens:latest, entrypoint: [""] }
-  variables: { GIT_DEPTH: "0" }
-  script: [leaklens scan . --fail-on high]
-```
-
-With Compose (pulls the image, or builds it locally if offline):
+**1. One-off run** (from inside the repository you want to scan):
 
 ```bash
-docker compose up --build          # demo repo -> scan -> dashboard at http://localhost:8000
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .     # Linux/macOS
+docker run --rm -v "${PWD}:/src/repo" -w /src/repo aliazmv/leaklens scan .   # PowerShell
+```
+
+**2. Use it like an installed command.** The wrappers in [`bin/`](bin) run the image for
+you, so `leaklens ...` works exactly as in [Usage](#usage):
+
+```bash
+# Linux/macOS/Git Bash
+cp bin/leaklens ~/.local/bin/ && chmod +x ~/.local/bin/leaklens
+cd my-repo && leaklens scan .            # reports in ./reports
+```
+```powershell
+# Windows (PowerShell or cmd, no execution-policy change needed)
+Copy-Item bin\leaklens.cmd $env:LOCALAPPDATA\Microsoft\WindowsApps\
+cd my-repo; leaklens scan .
+```
+
+**3. CI pipelines.** Ready-to-copy files in [`examples/ci/`](examples/ci) pull the image and
+fail the job on findings at or above `high`:
+
+| CI | File | Copy to |
+|---|---|---|
+| GitHub Actions | [`github-actions.yml`](examples/ci/github-actions.yml) | `.github/workflows/leaklens.yml` |
+| GitLab CI | [`gitlab-ci.yml`](examples/ci/gitlab-ci.yml) | merge into `.gitlab-ci.yml` |
+| Jenkins | [`Jenkinsfile`](examples/ci/Jenkinsfile) | `Jenkinsfile` (agent with Docker) |
+
+They pin `aliazmv/leaklens:0.1.0` for reproducible builds and need full history
+(`fetch-depth: 0` / `GIT_DEPTH: "0"`).
+
+**4. Demo + dashboard with Compose:**
+
+```bash
+docker compose up                  # demo repo -> scan -> dashboard at http://localhost:8000
 TARGET=/path/to/repo docker compose run --rm scan              # scan your own repo
-TARGET=/path/to/repo docker compose run --rm scan scan /target --fail-on critical
 docker compose down -v             # stop and remove the demo volume
 ```
 
-On Windows PowerShell set the target with `$env:TARGET="C:\path\to\repo"` first.
-Reports land in `./reports`. The target is mounted read-only, the container runs as a
-non-root user and the dashboard is published on `127.0.0.1` only (it has no auth).
-Plain `docker` works too: `docker build -t leaklens .` then
-`docker run --rm -v "$PWD:/target:ro" leaklens scan /target`.
+On Windows PowerShell set the target with `$env:TARGET="C:\path\to\repo"` first. Reports
+land in `./reports`. The container runs as a non-root user and the dashboard is published
+on `127.0.0.1` only (it has no auth). Contributors testing local changes rebuild the image
+with `docker build -t aliazmv/leaklens:latest .`.
 
 ## Usage
 

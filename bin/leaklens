@@ -1,0 +1,24 @@
+#!/bin/sh
+# LeakLens via Docker - behaves like a locally installed `leaklens` command.
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+#
+# Install:  cp bin/leaklens ~/.local/bin/ && chmod +x ~/.local/bin/leaklens
+# Use it from inside the repository you want to scan:
+#   leaklens scan .                       reports go to ./reports
+#   leaklens rules list
+# The current directory is mounted into the container; paths must be inside it (use "." for the repo).
+# Pin a version with:  LEAKLENS_IMAGE=aliazmv/leaklens:0.1.0 leaklens scan .
+set -e
+IMAGE="${LEAKLENS_IMAGE:-aliazmv/leaklens:latest}"
+# Git Bash on Windows: give Docker a Windows path and stop MSYS rewriting /target.
+HOST_DIR="$(pwd -W 2>/dev/null || pwd)"
+# Mount under the directory's own name so reports are named after the repository.
+NAME="$(basename "$PWD")"
+export MSYS_NO_PATHCONV=1
+TTY=""
+[ -t 1 ] && TTY="-t"
+# shellcheck disable=SC2086
+exec docker run --rm $TTY \
+  --user "$(id -u):$(id -g)" \
+  -v "$HOST_DIR:/src/$NAME" -w "/src/$NAME" \
+  "$IMAGE" "$@"

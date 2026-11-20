@@ -2,3 +2,5 @@
 *.sh text eol=lf
 *.png binary
 *.pdf binary
+*.cmd text eol=crlf
+bin/leaklens text eol=lf

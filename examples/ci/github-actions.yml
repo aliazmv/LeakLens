@@ -1,0 +1,46 @@
+# LeakLens secret scan for any GitHub repository.
+# Copy to .github/workflows/leaklens.yml - nothing is built, the public image is pulled.
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+name: LeakLens
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write   # only needed for the SARIF upload step
+
+jobs:
+  leaklens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # full history - LeakLens scans every commit
+
+      - name: LeakLens scan
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
+            aliazmv/leaklens:0.1.0 \
+            scan . --format json,html,sarif --out leaklens-reports --fail-on high
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: leaklens-reports
+          path: leaklens-reports
+
+      - name: Upload SARIF to code scanning
+        if: always()
+        continue-on-error: true   # code scanning needs a public repo or GitHub Advanced Security
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: leaklens-reports
+          category: leaklens

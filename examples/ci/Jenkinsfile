@@ -1,0 +1,25 @@
+// LeakLens secret scan for Jenkins (any agent with Docker).
+// Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+pipeline {
+  agent any
+  stages {
+    stage('LeakLens') {
+      steps {
+        // Make sure the checkout has full history (no shallow clone).
+        sh 'git fetch --unshallow || true'
+        sh '''
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
+            aliazmv/leaklens:0.1.0 \
+            scan . --format json,html,sarif --out leaklens-reports --fail-on high
+        '''
+      }
+    }
+  }
+  post {
+    always {
+      archiveArtifacts artifacts: 'leaklens-reports/**', allowEmptyArchive: true
+    }
+  }
+}
