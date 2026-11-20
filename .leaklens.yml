@@ -1,0 +1,37 @@
+# LeakLens configuration (example; this file is also used when LeakLens scans itself).
+# Owner: Lala Maharramli (Team Lead / Core Architect)
+# Every key is optional; unknown keys are rejected so policy typos never weaken a CI gate.
+
+# CI policy gate: exit 1 if any finding is at/above this severity (critical|high|medium|low).
+# The --fail-on CLI flag overrides it.
+fail_on: high
+
+# Drop findings whose confidence is below this value (0..1). 0 = keep everything.
+min_confidence: 0.0
+
+# Generic high-entropy detector thresholds (bits per character).
+entropy:
+  enabled: true
+  base64_min: 4.0
+  hex_min: 3.0
+  min_length: 20
+
+# Additional glob patterns to skip (added to the built-in excludes:
+# node_modules, vendor, lockfiles, images, minified JS, ...).
+extra_exclude_paths:
+  - "demo-repo/**"
+  - "reports/**"
+
+# Findings matching any of these are never reported.
+allowlist:
+  fingerprints: []   # sha256 fingerprints from a report, for accepted/revoked test values
+  paths: []          # e.g. "docs/examples/**"
+  rules: []          # e.g. "generic-high-entropy"
+  regexes: []        # matched against the secret value locally, e.g. "^sk_test_"
+  commits: []        # commit SHA prefixes to skip entirely
+
+# Disable individual rules by id (see `leaklens rules list`).
+disabled_rules: []
+
+# Timeout (seconds) for opt-in network features (--check-breach, --check-osv, --verify).
+network_timeout: 5.0
