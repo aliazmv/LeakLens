@@ -49,6 +49,24 @@ def scan(target: str = typer.Argument(..., help="Path or git URL to scan.")) -> 
 
 
 @rules_app.command("list")
-def rules_list() -> None:
-    """List all detection rules (implemented in M2)."""
-    console.print("[yellow]rules list: not implemented yet[/yellow]")
+def rules_list(
+    category: str | None = typer.Option(None, "--category", "-c", help="Filter by category."),
+) -> None:
+    """List all detection rules."""
+    from rich.table import Table
+
+    from leaklens.detectors.regex import load_rules
+
+    rules = [r for r in load_rules() if category is None or r.category == category]
+    table = Table(title=f"LeakLens rules ({len(rules)})", show_lines=False)
+    table.add_column("ID", style="cyan", no_wrap=True)
+    table.add_column("Name")
+    table.add_column("Category", style="magenta")
+    table.add_column("Detector")
+    table.add_column("Severity")
+    table.add_column("Remediation")
+    for r in rules:
+        table.add_row(
+            r.id, r.name, r.category, r.detector, r.base_severity.value, r.remediation_key
+        )
+    console.print(table)

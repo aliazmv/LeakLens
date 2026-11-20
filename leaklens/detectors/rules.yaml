@@ -1,0 +1,360 @@
+# LeakLens detection rule library.
+# Owner: Lala Aliyeva (Detection Rules Engineer). See docs/RULES.md for how to add a rule.
+#
+# Fields
+#   id               unique kebab-case id (stable: used in allowlists and SARIF)
+#   name             human readable name
+#   category         cloud-credential | vcs-token | api-key | payment | messaging |
+#                    private-key | password | database | token | generic
+#   detector         regex (default) | pem (multi-line private key blocks) | entropy
+#   regex            Python regex. The secret is the named group (?P<secret>...),
+#                    else group 1, else the whole match.
+#   keywords         lowercase literals; the regex only runs if one occurs in the line
+#   base_severity    low | medium | high | critical
+#   confidence       0..1 prior that a match is a real secret
+#   entropy_min      optional: matches with lower Shannon entropy are discarded
+#   priority         overlap resolution: the higher priority match wins
+#   remediation_key  key in leaklens/remediation/guides.yaml
+#   impact           what an attacker can do with this secret
+version: 1
+rules:
+  # ---------------------------------------------------------------- cloud
+  - id: aws-access-key-id
+    name: AWS Access Key ID
+    category: cloud-credential
+    regex: '\b(?P<secret>(?:AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})\b'
+    keywords: [akia, asia, abia, acca]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: aws
+    impact: Identifies an AWS IAM credential; paired with its secret key it grants API access to every AWS resource the IAM principal can reach (data exfiltration, crypto-mining, account takeover).
+
+  - id: aws-secret-access-key
+    name: AWS Secret Access Key
+    category: cloud-credential
+    regex: '(?i)(?:aws|amazon)[\w\-. ]{0,25}(?:secret|private)[\w\-. ]{0,25}["'']?\s*(?:=|:=|:|=>|,)\s*["'']?(?P<secret>[A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])'
+    keywords: [aws, amazon]
+    base_severity: critical
+    confidence: 0.9
+    entropy_min: 3.5
+    priority: 100
+    remediation_key: aws
+    impact: Signs AWS API requests. Together with the access key ID it gives full programmatic control within the IAM policy, often including S3 data, EC2 and IAM itself.
+
+  - id: azure-storage-connection-string
+    name: Azure Storage Connection String
+    category: cloud-credential
+    regex: '(?i)DefaultEndpointsProtocol=https?;\s*AccountName=[a-z0-9]{3,24};\s*AccountKey=(?P<secret>[A-Za-z0-9+/]{86}==)'
+    keywords: [accountkey]
+    base_severity: critical
+    confidence: 0.95
+    priority: 100
+    remediation_key: azure
+    impact: The storage account key grants full read/write/delete access to every blob, queue, table and file share in the Azure storage account.
+
+  - id: google-api-key
+    name: Google API Key
+    category: api-key
+    regex: '\b(?P<secret>AIza[0-9A-Za-z_\-]{35})(?![0-9A-Za-z_\-])'
+    keywords: [aiza]
+    base_severity: medium
+    confidence: 0.85
+    priority: 100
+    remediation_key: google
+    impact: Lets anyone bill Google Cloud / Maps / Firebase API usage to your project and read data exposed to unrestricted keys.
+
+  # ---------------------------------------------------------------- VCS / package registries
+  - id: github-pat
+    name: GitHub Personal Access Token (classic)
+    category: vcs-token
+    regex: '\b(?P<secret>ghp_[A-Za-z0-9]{36})\b'
+    keywords: [ghp_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: github
+    impact: Acts as the user on GitHub within the token scopes, typically read/write to all their private repositories, which enables source theft and supply-chain tampering.
+
+  - id: github-fine-grained-pat
+    name: GitHub Fine-Grained Personal Access Token
+    category: vcs-token
+    regex: '\b(?P<secret>github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})\b'
+    keywords: [github_pat_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: github
+    impact: Acts as the user on the repositories and permissions selected for the token.
+
+  - id: github-oauth-token
+    name: GitHub OAuth Access Token
+    category: vcs-token
+    regex: '\b(?P<secret>gho_[A-Za-z0-9]{36})\b'
+    keywords: [gho_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: github
+    impact: OAuth token acting as a user for an OAuth app, with the scopes that user granted.
+
+  - id: github-app-token
+    name: GitHub App Token (user-to-server / server-to-server)
+    category: vcs-token
+    regex: '\b(?P<secret>gh[us]_[A-Za-z0-9]{36})\b'
+    keywords: [ghu_, ghs_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: github
+    impact: Installation or user token of a GitHub App; grants the App's repository and organization permissions until it expires.
+
+  - id: github-refresh-token
+    name: GitHub Refresh Token
+    category: vcs-token
+    regex: '\b(?P<secret>ghr_[A-Za-z0-9]{36,76})\b'
+    keywords: [ghr_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: github
+    impact: Can mint new GitHub App user access tokens.
+
+  - id: gitlab-pat
+    name: GitLab Personal Access Token
+    category: vcs-token
+    regex: '\b(?P<secret>glpat-[A-Za-z0-9_\-]{20})(?![A-Za-z0-9_\-])'
+    keywords: [glpat-]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: gitlab
+    impact: Acts as the GitLab user (API, repository read/write, registry) within the token scopes.
+
+  - id: npm-token
+    name: npm Access Token
+    category: vcs-token
+    regex: '\b(?P<secret>npm_[A-Za-z0-9]{36})\b'
+    keywords: [npm_]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: package-registry
+    impact: Can publish malicious versions of every npm package the owner maintains (supply-chain attack).
+
+  - id: pypi-token
+    name: PyPI API Token
+    category: vcs-token
+    regex: '\b(?P<secret>pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{50,})'
+    keywords: [pypi-]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: package-registry
+    impact: Can upload new releases of the owner's PyPI projects (supply-chain attack).
+
+  # ---------------------------------------------------------------- payments
+  - id: stripe-live-secret-key
+    name: Stripe Live Secret Key
+    category: payment
+    regex: '\b(?P<secret>sk_live_[0-9a-zA-Z]{24,99})\b'
+    keywords: [sk_live_]
+    base_severity: critical
+    confidence: 0.95
+    priority: 100
+    remediation_key: stripe
+    impact: Full access to the live Stripe account, including charges, refunds, payouts and customer payment data.
+
+  - id: stripe-restricted-key
+    name: Stripe Live Restricted Key
+    category: payment
+    regex: '\b(?P<secret>rk_live_[0-9a-zA-Z]{24,99})\b'
+    keywords: [rk_live_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: stripe
+    impact: Access to the live Stripe resources granted to this restricted key.
+
+  - id: stripe-test-secret-key
+    name: Stripe Test Secret Key
+    category: payment
+    regex: '\b(?P<secret>sk_test_[0-9a-zA-Z]{24,99})\b'
+    keywords: [sk_test_]
+    base_severity: low
+    confidence: 0.9
+    priority: 100
+    remediation_key: stripe
+    impact: Test-mode only (no real money), but exposes test data and the account's integration configuration.
+
+  # ---------------------------------------------------------------- messaging / SaaS
+  - id: slack-token
+    name: Slack Token
+    category: messaging
+    regex: '\b(?P<secret>xox[abposre]-[0-9A-Za-z]{1,}-[0-9A-Za-z\-]{8,250})'
+    keywords: [xoxa-, xoxb-, xoxp-, xoxo-, xoxs-, xoxr-, xoxe-]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: slack
+    impact: Reads and posts messages, files and channel history in the Slack workspace as the bot or user.
+
+  - id: slack-webhook
+    name: Slack Incoming Webhook URL
+    category: messaging
+    regex: '(?P<secret>https://hooks\.slack\.com/(?:services|workflows|triggers)/T[A-Z0-9]{6,12}/[A-Z0-9]{6,12}/[A-Za-z0-9]{20,48})'
+    keywords: [hooks.slack.com]
+    base_severity: medium
+    confidence: 0.95
+    priority: 100
+    remediation_key: slack
+    impact: Lets anyone post arbitrary messages (phishing, fake alerts) into the target Slack channel.
+
+  - id: discord-webhook
+    name: Discord Webhook URL
+    category: messaging
+    regex: '(?P<secret>https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/[0-9]{17,20}/[A-Za-z0-9_\-]{60,68})'
+    keywords: [discord]
+    base_severity: medium
+    confidence: 0.95
+    priority: 100
+    remediation_key: generic-api-key
+    impact: Lets anyone post messages into the Discord channel.
+
+  - id: telegram-bot-token
+    name: Telegram Bot Token
+    category: messaging
+    regex: '\b(?P<secret>[0-9]{8,10}:AA[0-9A-Za-z_\-]{33})(?![0-9A-Za-z_\-])'
+    keywords: [':aa']
+    base_severity: medium
+    confidence: 0.85
+    priority: 100
+    remediation_key: generic-api-key
+    impact: Full control of the Telegram bot (read messages sent to it, impersonate it).
+
+  - id: twilio-api-key
+    name: Twilio API Key
+    category: api-key
+    regex: '\b(?P<secret>SK[0-9a-fA-F]{32})\b'
+    keywords: [sk]
+    base_severity: high
+    confidence: 0.7
+    entropy_min: 3.0
+    priority: 90
+    remediation_key: twilio
+    impact: Sends SMS / places calls billed to the account and reads message logs (toll fraud, phishing).
+
+  - id: twilio-auth-token
+    name: Twilio Auth Token
+    category: api-key
+    regex: '(?i)twilio[\w\-. ]{0,20}(?:auth|token|secret)[\w\-. ]{0,20}["'']?\s*(?:=|:=|:|=>)\s*["'']?(?P<secret>[0-9a-f]{32})\b'
+    keywords: [twilio]
+    base_severity: high
+    confidence: 0.85
+    entropy_min: 3.0
+    priority: 100
+    remediation_key: twilio
+    impact: Primary account credential; full control of the Twilio account.
+
+  - id: sendgrid-api-key
+    name: SendGrid API Key
+    category: api-key
+    regex: '\b(?P<secret>SG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43})(?![A-Za-z0-9_\-])'
+    keywords: [sg.]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: sendgrid
+    impact: Sends email from your verified domains (high-credibility phishing) and reads contact lists.
+
+  # ---------------------------------------------------------------- AI providers
+  - id: openai-api-key
+    name: OpenAI API Key
+    category: api-key
+    regex: '\b(?P<secret>sk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{40,200})(?![A-Za-z0-9_\-])'
+    keywords: [sk-proj-, sk-svcacct-, sk-admin-]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: ai-provider
+    impact: Bills model usage to the organization and can read files, assistants and fine-tunes in the project.
+
+  - id: openai-legacy-api-key
+    name: OpenAI API Key (legacy format)
+    category: api-key
+    regex: '\b(?P<secret>sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})\b'
+    keywords: [t3blbkfj]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: ai-provider
+    impact: Bills model usage to the organization.
+
+  - id: anthropic-api-key
+    name: Anthropic API Key
+    category: api-key
+    regex: '\b(?P<secret>sk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_\-]{80,120})(?![A-Za-z0-9_\-])'
+    keywords: [sk-ant-]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: ai-provider
+    impact: Bills Claude API usage to the organization's workspace; admin keys can also manage members and keys.
+
+  # ---------------------------------------------------------------- tokens / keys
+  - id: jwt
+    name: JSON Web Token
+    category: token
+    regex: '\b(?P<secret>eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})'
+    keywords: [eyj]
+    base_severity: medium
+    confidence: 0.8
+    priority: 80
+    remediation_key: jwt
+    impact: A bearer session/API token; until it expires anyone holding it is authenticated as its subject. Long-lived service JWTs are equivalent to passwords.
+
+  - id: private-key
+    name: Private Key (PEM block)
+    category: private-key
+    detector: pem
+    regex: '-----BEGIN (?P<kind>(?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?)-----'
+    keywords: ['-----begin']
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: private-key
+    impact: Lets the holder impersonate the key owner, e.g. SSH into servers, decrypt TLS traffic, sign code or packages, or decrypt PGP mail.
+
+  # ---------------------------------------------------------------- credentials
+  - id: database-uri
+    name: Database Connection URI with Credentials
+    category: database
+    regex: '(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver)://(?P<user>[^\s:@/''"]{1,128}):(?P<secret>[^\s@/''"]{3,256})@[^\s''"/:]+'
+    keywords: ['://']
+    base_severity: high
+    confidence: 0.85
+    priority: 70
+    remediation_key: database
+    impact: Direct login to the database server; read, modify or delete application data, often including user PII and password hashes.
+
+  - id: generic-password
+    name: Hardcoded Password / Secret Assignment
+    category: password
+    regex: '(?i)(?P<key>[a-z0-9_.\-]*(?:password|passwd|passwort|pwd|secret|api[_\-]?key|apikey|access[_\-]?token|auth[_\-]?token|client[_\-]?secret|private[_\-]?key)[a-z0-9_.\-]*)["'']?\s*(?:=|:=|:|=>)\s*(?P<q>["''`]?)(?P<secret>[^\s"''`;,<>]{6,200})(?P=q)'
+    keywords: [pass, pwd, secret, key, token]
+    base_severity: medium
+    confidence: 0.6
+    priority: 10
+    remediation_key: password
+    impact: A hardcoded credential grants whatever the account can do; reused passwords also expose other systems (credential stuffing).
+
+  - id: generic-high-entropy
+    name: Generic High-Entropy Secret
+    category: generic
+    detector: entropy
+    keywords: []
+    base_severity: low
+    confidence: 0.45
+    priority: 0
+    remediation_key: generic-api-key
+    impact: A random-looking value assigned near a secret-like name; likely an API key, token or signing secret for an unrecognized provider.

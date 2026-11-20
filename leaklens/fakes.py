@@ -1,0 +1,175 @@
+"""Deterministic FAKE secret generators for tests and the demo repository.
+
+Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
+
+Every value is assembled at runtime from split prefixes and a seeded RNG, so
+this source file never contains a literal secret. That keeps GitHub push
+protection and LeakLens's own CI self-scan quiet. None of these values are
+valid credentials for any real service.
+"""
+
+from __future__ import annotations
+
+import random
+import string
+from collections.abc import Callable
+
+ALNUM = string.ascii_letters + string.digits
+B64 = ALNUM + "+/"
+URLSAFE = ALNUM + "-_"
+HEX = "0123456789abcdef"
+UPPER_B32 = string.ascii_uppercase + "234567"
+
+
+def _rand(rng: random.Random, alphabet: str, n: int) -> str:
+    return "".join(rng.choice(alphabet) for _ in range(n))
+
+
+def _mixed(rng: random.Random, alphabet: str, n: int) -> str:
+    """Random string guaranteed to contain upper, lower and digit characters."""
+    while True:
+        s = _rand(rng, alphabet, n)
+        if any(c.isupper() for c in s) and any(c.islower() for c in s) and any(
+            c.isdigit() for c in s
+        ):
+            return s
+
+
+def aws_access_key_id(rng: random.Random) -> str:
+    """Fake AWS access key id."""
+    return "AK" + "IA" + _rand(rng, UPPER_B32, 16)
+
+
+def aws_secret_access_key(rng: random.Random) -> str:
+    """Fake 40-char AWS secret access key."""
+    return _mixed(rng, B64, 40)
+
+
+def github_pat(rng: random.Random) -> str:
+    """Fake classic GitHub personal access token."""
+    return "gh" + "p_" + _mixed(rng, ALNUM, 36)
+
+
+def github_fine_grained(rng: random.Random) -> str:
+    """Fake fine-grained GitHub PAT."""
+    return "github" + "_pat_" + _mixed(rng, ALNUM, 22) + "_" + _mixed(rng, ALNUM, 59)
+
+
+def gitlab_pat(rng: random.Random) -> str:
+    """Fake GitLab PAT."""
+    return "gl" + "pat-" + _mixed(rng, ALNUM, 20)
+
+
+def slack_bot_token(rng: random.Random) -> str:
+    """Fake Slack bot token."""
+    return "xo" + "xb-" + _rand(rng, string.digits, 12) + "-" + _rand(rng, string.digits, 13) + \
+        "-" + _mixed(rng, ALNUM, 24)
+
+
+def slack_webhook(rng: random.Random) -> str:
+    """Fake Slack incoming webhook URL."""
+    up = string.ascii_uppercase + string.digits
+    return "https://hooks" + ".slack.com/services/T" + _rand(rng, up, 8) + "/B" + \
+        _rand(rng, up, 10) + "/" + _mixed(rng, ALNUM, 24)
+
+
+def stripe_live(rng: random.Random) -> str:
+    """Fake Stripe live secret key."""
+    return "sk" + "_live_" + _mixed(rng, ALNUM, 32)
+
+
+def stripe_test(rng: random.Random) -> str:
+    """Fake Stripe test secret key."""
+    return "sk" + "_test_" + _mixed(rng, ALNUM, 32)
+
+
+def google_api_key(rng: random.Random) -> str:
+    """Fake Google API key."""
+    return "AI" + "za" + _mixed(rng, URLSAFE, 35)
+
+
+def azure_storage_conn(rng: random.Random) -> str:
+    """Fake Azure storage connection string."""
+    key = _mixed(rng, B64, 86) + "=="
+    return "DefaultEndpointsProtocol=https;AccountName=leaklensdemo;Account" + "Key=" + key + \
+        ";EndpointSuffix=core.windows.net"
+
+
+def twilio_api_key(rng: random.Random) -> str:
+    """Fake Twilio API key SID."""
+    return "S" + "K" + _rand(rng, HEX, 32)
+
+
+def sendgrid_key(rng: random.Random) -> str:
+    """Fake SendGrid API key."""
+    return "S" + "G." + _mixed(rng, URLSAFE, 22) + "." + _mixed(rng, URLSAFE, 43)
+
+
+def openai_key(rng: random.Random) -> str:
+    """Fake OpenAI project key."""
+    return "sk" + "-proj-" + _mixed(rng, URLSAFE, 64)
+
+
+def anthropic_key(rng: random.Random) -> str:
+    """Fake Anthropic API key."""
+    return "sk" + "-ant-" + "api03-" + _mixed(rng, URLSAFE, 93) + "AA"
+
+
+def npm_token(rng: random.Random) -> str:
+    """Fake npm token."""
+    return "np" + "m_" + _mixed(rng, ALNUM, 36)
+
+
+def jwt(rng: random.Random) -> str:
+    """Fake (unsigned-looking) JWT."""
+    return "ey" + "J" + _mixed(rng, URLSAFE, 30) + ".ey" + "J" + _mixed(rng, URLSAFE, 60) + \
+        "." + _mixed(rng, URLSAFE, 43)
+
+
+def password(rng: random.Random) -> str:
+    """Fake human-style password."""
+    return "Wint3r" + _rand(rng, string.digits, 4) + "!" + _rand(rng, string.ascii_letters, 4)
+
+
+def high_entropy(rng: random.Random) -> str:
+    """Fake 40-char random signing secret with no provider prefix."""
+    return _mixed(rng, ALNUM, 40)
+
+
+def pem_private_key(rng: random.Random, kind: str = "RSA") -> str:
+    """Fake PEM private key block (random base64 body, not a real key)."""
+    body = _mixed(rng, B64, 64 * 6)
+    lines = [body[i : i + 64] for i in range(0, len(body), 64)]
+    label = f"{kind} PRIVATE KEY" if kind else "PRIVATE KEY"
+    return "\n".join(["-----BEGIN " + label + "-----", *lines, "-----END " + label + "-----"])
+
+
+def database_uri(rng: random.Random) -> str:
+    """Fake Postgres URI with an embedded password."""
+    return "postgres" + "ql://app_user:" + _mixed(rng, ALNUM, 18) + "@db.internal:5432/app"
+
+
+FACTORIES: dict[str, Callable[[random.Random], str]] = {
+    "aws-access-key-id": aws_access_key_id,
+    "github-pat": github_pat,
+    "github-fine-grained-pat": github_fine_grained,
+    "gitlab-pat": gitlab_pat,
+    "slack-token": slack_bot_token,
+    "slack-webhook": slack_webhook,
+    "stripe-live-secret-key": stripe_live,
+    "stripe-test-secret-key": stripe_test,
+    "google-api-key": google_api_key,
+    "azure-storage-connection-string": azure_storage_conn,
+    "twilio-api-key": twilio_api_key,
+    "sendgrid-api-key": sendgrid_key,
+    "openai-api-key": openai_key,
+    "anthropic-api-key": anthropic_key,
+    "npm-token": npm_token,
+    "jwt": jwt,
+    "database-uri": database_uri,
+}
+
+
+def make(kind: str, seed: int = 1337) -> str:
+    """Generate the fake secret for rule ``kind`` with a deterministic seed."""
+    return FACTORIES[kind](random.Random(f"{kind}:{seed}"))
