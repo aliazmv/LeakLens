@@ -1,0 +1,91 @@
+"""Severity, confidence and impact scoring.
+
+Author/Owner: Heydar Ibrahimov (Risk & Threat Intelligence)
+
+Severity policy
+---------------
+1. Start from the rule's ``base_severity`` (what the credential can do).
+2. **Active** in HEAD: raise one level (exploitable by anyone reading current code).
+3. **Archived** (history only): at least ``medium``, because the history is
+   still public to anyone with a clone.
+4. Found in a public breach corpus, or verified live: ``critical``.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from leaklens.models import (
+    BreachStatus,
+    ExposureStatus,
+    ImpactRadius,
+    Severity,
+    VerificationStatus,
+)
+
+
+def compute_severity(
+    base: Severity,
+    exposure: ExposureStatus,
+    breach: BreachStatus = BreachStatus.UNKNOWN,
+    verification: VerificationStatus = VerificationStatus.NOT_CHECKED,
+) -> Severity:
+    """Apply the LeakLens severity policy (see module docstring)."""
+    if breach == BreachStatus.FOUND or verification == VerificationStatus.LIVE:
+        return Severity.CRITICAL
+    if exposure == ExposureStatus.ACTIVE:
+        return base.raised(1)
+    return base.at_least(Severity.MEDIUM)
+
+
+def compute_radius(
+    commits: int,
+    authors: int,
+    files: int,
+    first_seen: datetime | None,
+    in_head: bool,
+    now: datetime | None = None,
+) -> ImpactRadius:
+    """How widely a secret has spread through history."""
+    now = now or datetime.now(UTC)
+    days = 0
+    if first_seen is not None:
+        fs = first_seen if first_seen.tzinfo else first_seen.replace(tzinfo=UTC)
+        days = max(0, (now - fs).days)
+    return ImpactRadius(
+        commits=commits, authors=authors, files=files, days_exposed=days, in_head=in_head
+    )
+
+
+def describe_impact(
+    rule_impact: str,
+    exposure: ExposureStatus,
+    radius: ImpactRadius,
+    first_commit: str,
+    head_locations: list[str],
+    breach: BreachStatus = BreachStatus.UNKNOWN,
+    verification: VerificationStatus = VerificationStatus.NOT_CHECKED,
+) -> str:
+    """Build the human-readable ``impact`` explanation for a finding."""
+    parts = [rule_impact.rstrip(".") + "." if rule_impact else ""]
+    if exposure == ExposureStatus.ACTIVE:
+        where = ", ".join(head_locations[:3]) or "the current tree"
+        parts.append(
+            f"ACTIVE: still present in HEAD ({where}); anyone who can read the current "
+            "code can use it right now."
+        )
+    else:
+        parts.append(
+            f"ARCHIVED: removed from HEAD but still recoverable from Git history "
+            f"(introduced in {first_commit[:8]}); anyone with a clone or fork can retrieve it, "
+            "so it must still be rotated."
+        )
+    parts.append(
+        f"Radius: {radius.commits} commit(s), {radius.authors} author(s), {radius.files} file(s), "
+        f"exposed for {radius.days_exposed} day(s)."
+    )
+    if breach == BreachStatus.FOUND:
+        parts.append("BREACHED: this value appears in a public breach corpus.")
+    if verification == VerificationStatus.LIVE:
+        parts.append("VERIFIED LIVE: the provider accepted this credential.")
+    return " ".join(p for p in parts if p)

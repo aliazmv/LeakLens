@@ -1,0 +1,153 @@
+# Per-secret-type remediation guides.
+# Owner: Ali Azimzada (UX, Dashboard & Documentation)
+#
+# Each guide lists the provider-specific steps. The shared "history purge" and
+# "prevent" steps (common.*) are appended automatically by leaklens.remediation.guides.
+version: 1
+common:
+  rotate_first: >-
+    Treat the secret as compromised. Rotate or revoke it FIRST. Rewriting history
+    does not un-leak a value that was already pushed, cloned or forked.
+  purge_history:
+    - "Purge it from Git history: `git filter-repo --replace-text replacements.txt` (recommended) or `bfg --replace-text replacements.txt`, then `git push --force --all && git push --force --tags`."
+    - "Ask collaborators to re-clone, delete stale forks/caches, and contact your Git host's support to purge cached views of removed commits and pull requests."
+  remove_from_head:
+    - "Remove the value from the current code and load it at runtime from environment variables or a secrets manager (HashiCorp Vault, AWS Secrets Manager, Azure Key Vault, GCP Secret Manager, Doppler)."
+  prevent:
+    - "Add a pre-commit hook and the LeakLens GitHub Action (`--fail-on high`) so new leaks are blocked before merge."
+    - "Add the file pattern to .gitignore (e.g. `.env`, `*.pem`) and commit a `.env.example` with placeholders instead."
+
+guides:
+  aws:
+    title: Rotate the AWS access key
+    steps:
+      - "IAM console -> Users -> Security credentials: create a new access key, deploy it, then DEACTIVATE and DELETE the leaked key (`aws iam update-access-key --status Inactive`, `aws iam delete-access-key`)."
+      - "Review CloudTrail for API calls made with the leaked key ID since the first-seen date; look for new IAM users, keys, EC2 instances or S3 policy changes."
+      - "Prefer short-lived credentials: IAM roles, SSO or OIDC federation for CI (GitHub Actions -> `aws-actions/configure-aws-credentials` with role-to-assume)."
+    references:
+      - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html#rotating_access_keys_console
+  azure:
+    title: Regenerate the Azure storage account key
+    steps:
+      - "Portal -> Storage account -> Access keys -> Rotate the leaked key (key1/key2), update consumers to the other key first to avoid downtime."
+      - "Review storage analytics / Azure Monitor logs for unexpected access since the first-seen date."
+      - "Switch applications to Microsoft Entra ID (managed identity) or short-lived SAS tokens instead of account keys."
+    references:
+      - https://learn.microsoft.com/azure/storage/common/storage-account-keys-manage
+  google:
+    title: Restrict or regenerate the Google API key
+    steps:
+      - "Google Cloud console -> APIs & Services -> Credentials: regenerate the key (or delete it and create a new one)."
+      - "Add application restrictions (HTTP referrers, IPs, Android/iOS apps) and API restrictions to the new key."
+      - "Check billing and API usage reports for abuse since the first-seen date."
+    references:
+      - https://cloud.google.com/docs/authentication/api-keys#securing
+  github:
+    title: Revoke the GitHub token
+    steps:
+      - "Settings -> Developer settings -> Personal access tokens: delete the token (or revoke the OAuth / GitHub App authorization). Org owners can also revoke via the org credential-authorization page."
+      - "Check the user and organization audit logs for activity with the token since the first-seen date."
+      - "In CI use the built-in `GITHUB_TOKEN` or a GitHub App with minimal permissions instead of a personal token."
+    references:
+      - https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/token-expiration-and-revocation
+  gitlab:
+    title: Revoke the GitLab personal access token
+    steps:
+      - "User settings -> Access tokens -> Revoke. Admins can revoke via the Personal Access Tokens API."
+      - "Review the audit events for API usage with the token."
+      - "Use project/group access tokens or CI_JOB_TOKEN with least privilege."
+    references:
+      - https://docs.gitlab.com/ee/user/profile/personal_access_tokens.html
+  package-registry:
+    title: Revoke the package registry token
+    steps:
+      - "npm: `npm token revoke <id>` / npmjs.com -> Access Tokens. PyPI: Account settings -> API tokens -> Remove."
+      - "Audit recently published versions of all owned packages and yank any you did not publish."
+      - "Use Trusted Publishing (OIDC) from CI instead of long-lived tokens."
+    references:
+      - https://docs.pypi.org/trusted-publishers/
+      - https://docs.npmjs.com/revoking-access-tokens
+  stripe:
+    title: Roll the Stripe API key
+    steps:
+      - "Dashboard -> Developers -> API keys -> Roll key (set the old key to expire immediately for live keys)."
+      - "Review Developers -> Logs and Events for requests made with the key since the first-seen date."
+      - "Use restricted keys with the minimum permissions per service."
+    references:
+      - https://docs.stripe.com/keys#rolling-keys
+  slack:
+    title: Revoke the Slack token / webhook
+    steps:
+      - "Tokens: api.slack.com/apps -> your app -> OAuth & Permissions -> Revoke / reinstall (or call `auth.revoke`)."
+      - "Webhooks: api.slack.com/apps -> Incoming Webhooks -> remove the leaked URL and create a new one."
+      - "Review the workspace access logs for unexpected usage."
+    references:
+      - https://api.slack.com/authentication/best-practices
+  twilio:
+    title: Rotate Twilio credentials
+    steps:
+      - "Console -> Account -> API keys & tokens: delete the leaked API key, or promote a secondary auth token and rotate the primary."
+      - "Check the usage and message logs for toll fraud since the first-seen date."
+    references:
+      - https://www.twilio.com/docs/iam/api-keys
+  sendgrid:
+    title: Delete the SendGrid API key
+    steps:
+      - "Settings -> API Keys: delete the leaked key and create a new key with restricted scopes."
+      - "Review Activity Feed for emails you did not send (phishing from your domain)."
+    references:
+      - https://www.twilio.com/docs/sendgrid/ui/account-and-settings/api-keys
+  ai-provider:
+    title: Revoke the AI provider API key
+    steps:
+      - "OpenAI: platform.openai.com -> API keys -> Revoke. Anthropic: console.anthropic.com -> API keys -> Disable/Delete."
+      - "Review usage dashboards for unexpected spend since the first-seen date; set spend limits."
+      - "Use per-project / per-workspace keys so revocation has a small blast radius."
+    references:
+      - https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety
+      - https://docs.anthropic.com/en/api/getting-started
+  jwt:
+    title: Invalidate the JSON Web Token
+    steps:
+      - "Decode the token locally (never on third-party websites) to learn its issuer, subject and expiry."
+      - "If not yet expired: revoke the session or rotate the issuer's signing key so the token no longer validates."
+      - "Never commit tokens from real sessions in tests; generate them at test runtime with a test signing key."
+    references:
+      - https://datatracker.ietf.org/doc/html/rfc8725
+  private-key:
+    title: Replace the private key
+    steps:
+      - "Generate a new key pair. Remove the old public key everywhere it is trusted (authorized_keys, deploy keys, CA/TLS certificate: revoke the certificate with your CA)."
+      - "For TLS keys: re-issue the certificate and assume past captured traffic without forward secrecy can be decrypted."
+      - "For signing keys (GPG, code signing): publish a revocation certificate."
+    references:
+      - https://docs.github.com/en/authentication/connecting-to-github-with-ssh/reviewing-your-ssh-keys
+  database:
+    title: Rotate the database credentials
+    steps:
+      - "Change the database user's password (`ALTER USER ... PASSWORD ...`) and update all consumers."
+      - "Make sure the database is not reachable from the internet; review connection logs since the first-seen date."
+      - "Use IAM database authentication or short-lived credentials from a secrets manager (e.g. Vault database engine)."
+    references:
+      - https://developer.hashicorp.com/vault/docs/secrets/databases
+  password:
+    title: Change the hardcoded password
+    steps:
+      - "Change the password on every system where it is used (assume it was reused)."
+      - "If this is a user-facing account, force a reset and check for suspicious logins."
+      - "Load credentials from environment variables or a secrets manager at runtime."
+    references:
+      - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+  generic-api-key:
+    title: Identify and rotate the credential
+    steps:
+      - "Identify which service issued the value (variable name, surrounding code, commit message, author)."
+      - "Revoke or rotate it at the provider and review its access logs."
+      - "If it is not a secret (hash, test vector, ID), add `# leaklens:ignore` on the line or its fingerprint to the allowlist in .leaklens.yml."
+    references:
+      - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+  generic:
+    title: Rotate the exposed secret
+    steps:
+      - "Revoke or rotate the secret at its issuer and review access logs."
+    references: []
