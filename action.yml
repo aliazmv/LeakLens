@@ -1,0 +1,150 @@
+# LeakLens reusable GitHub Action
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+#
+# Usage in another repository:
+#
+#   - uses: actions/checkout@v4
+#     with:
+#       fetch-depth: 0              # full history is required!
+#   - uses: <owner>/leaklens@v0.1.0
+#     with:
+#       fail-on: high
+#
+# Requires `permissions: security-events: write` for the SARIF upload.
+name: "LeakLens Secret Scan"
+description: "Scan the full Git history for secrets, prioritize active vs archived leaks and enforce a severity gate."
+author: "LeakLens Team"
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  path:
+    description: "Repository path to scan."
+    default: "."
+  fail-on:
+    description: "Fail the job on findings at or above this severity: critical|high|medium|low|none."
+    default: "high"
+  format:
+    description: "Report formats (comma separated): json,html,sarif."
+    default: "json,html,sarif"
+  output-dir:
+    description: "Directory for reports."
+    default: "leaklens-reports"
+  since:
+    description: "Only scan commits after this date (git --since syntax). Empty = full history."
+    default: ""
+  max-commits:
+    description: "Optional cap on commits scanned. Empty = no cap."
+    default: ""
+  min-confidence:
+    description: "Ignore findings below this confidence (0..1) for the gate."
+    default: "0"
+  check-breach:
+    description: "Check passwords against HIBP Pwned Passwords (k-anonymity)."
+    default: "false"
+  check-osv:
+    description: "Query OSV.dev for vulnerable pinned dependencies."
+    default: "false"
+  upload-sarif:
+    description: "Upload SARIF to GitHub code scanning."
+    default: "true"
+  upload-artifact:
+    description: "Upload the reports directory as a workflow artifact."
+    default: "true"
+  python-version:
+    description: "Python version used to run LeakLens."
+    default: "3.12"
+
+outputs:
+  exit-code:
+    description: "0 = passed, 1 = policy violation, 2 = error."
+    value: ${{ steps.scan.outputs.exit-code }}
+  findings:
+    description: "Total number of findings."
+    value: ${{ steps.scan.outputs.findings }}
+  report-dir:
+    description: "Directory containing the reports."
+    value: ${{ inputs.output-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install LeakLens
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: python -m pip install --quiet "$ACTION_PATH"
+
+    - name: Scan Git history
+      id: scan
+      shell: bash
+      # Inputs are passed via env (never interpolated into the script) to avoid injection.
+      env:
+        LL_PATH: ${{ inputs.path }}
+        LL_FAIL_ON: ${{ inputs.fail-on }}
+        LL_FORMAT: ${{ inputs.format }}
+        LL_OUT: ${{ inputs.output-dir }}
+        LL_SINCE: ${{ inputs.since }}
+        LL_MAX_COMMITS: ${{ inputs.max-commits }}
+        LL_MIN_CONF: ${{ inputs.min-confidence }}
+        LL_BREACH: ${{ inputs.check-breach }}
+        LL_OSV: ${{ inputs.check-osv }}
+      run: |
+        if [ "$(git -C "$LL_PATH" rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then
+          echo "::warning title=LeakLens::Shallow clone detected. Use actions/checkout with fetch-depth: 0 to scan the full history."
+        fi
+        args=(scan "$LL_PATH" --format "$LL_FORMAT" --out "$LL_OUT" --fail-on "$LL_FAIL_ON" --min-confidence "$LL_MIN_CONF")
+        [ -n "$LL_SINCE" ] && args+=(--since "$LL_SINCE")
+        [ -n "$LL_MAX_COMMITS" ] && args+=(--max-commits "$LL_MAX_COMMITS")
+        [ "$LL_BREACH" = "true" ] && args+=(--check-breach)
+        [ "$LL_OSV" = "true" ] && args+=(--check-osv)
+        set +e
+        leaklens "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        findings=$(python - "$LL_OUT" <<'PY'
+        import json, pathlib, sys
+        total = 0
+        for p in pathlib.Path(sys.argv[1]).glob("*.json"):
+            data = json.loads(p.read_text(encoding="utf-8"))
+            total += len(data.get("findings", []))
+        print(total)
+        PY
+        )
+        echo "findings=${findings:-0}" >> "$GITHUB_OUTPUT"
+        if [ "$code" = "2" ]; then
+          echo "::error title=LeakLens::Scan error (exit 2)"
+        fi
+
+    - name: Upload SARIF to code scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' && contains(inputs.format, 'sarif') && steps.scan.outputs.exit-code != '2' }}
+      uses: github/codeql-action/upload-sarif@v3
+      continue-on-error: true
+      with:
+        sarif_file: ${{ inputs.output-dir }}
+        category: leaklens
+
+    - name: Upload reports artifact
+      if: ${{ always() && inputs.upload-artifact == 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: leaklens-reports
+        path: ${{ inputs.output-dir }}
+        if-no-files-found: warn
+
+    - name: Enforce LeakLens policy gate
+      shell: bash
+      env:
+        CODE: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        if [ "$CODE" != "0" ]; then
+          echo "LeakLens policy gate failed (exit $CODE). See the job summary and reports artifact."
+          exit "$CODE"
+        fi
+        echo "LeakLens policy gate passed."

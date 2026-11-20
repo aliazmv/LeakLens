@@ -1,3 +1,6 @@
+# LeakLens CI: lint + tests, then LeakLens scans its own history with the
+# reusable action in this repository (dogfooding the policy gate).
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
 name: LeakLens CI
 
 on:
@@ -11,11 +14,12 @@ permissions:
 
 jobs:
   test:
-    name: Lint & test
+    name: Lint & test (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,8 +28,35 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
-        run: pip install -e ".[dev]"
+        run: python -m pip install -e ".[dev]"
       - name: Ruff
         run: ruff check .
       - name: Pytest
         run: pytest
+      - name: Demo scan (must find planted secrets -> exit 1)
+        run: |
+          bash scripts/make_demo_repo.sh ./demo-repo
+          set +e
+          leaklens scan ./demo-repo --format json,html,sarif --out demo-reports --fail-on high
+          code=$?
+          set -e
+          test "$code" = "1"
+
+  self-scan:
+    name: LeakLens self-scan (fail on >= high)
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # SARIF upload to code scanning
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0       # full history: LeakLens scans every commit
+      - name: Scan this repository's full history
+        uses: ./
+        with:
+          path: .
+          fail-on: high
+          format: json,html,sarif
+          output-dir: leaklens-reports

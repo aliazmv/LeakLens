@@ -48,7 +48,7 @@ def make_repo(tmp_path: Path) -> Callable[..., Path]:
 
     def _make(name: str = "repo") -> Path:
         repo = tmp_path / name
-        repo.mkdir()
+        repo.mkdir(parents=True)
         git(repo, "init", "-q", "-b", "main")
         return repo
 

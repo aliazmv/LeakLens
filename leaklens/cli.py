@@ -8,11 +8,17 @@ Exit codes: 0 = no findings at/above ``--fail-on``; 1 = policy violation; 2 = er
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
 
 from leaklens import __version__
+
+if TYPE_CHECKING:
+    from leaklens.models import ScanResult
+    from leaklens.multi import RepoOutcome
+    from leaklens.reporting.policy import GateResult
 
 app = typer.Typer(
     name="leaklens",
@@ -130,9 +136,95 @@ def scan(
         print_summary(result, console, top=top)
         for p in written:
             console.print(f"[dim]report:[/dim] {p}")
+    for warning in result.errors:
+        err_console.print(f"[yellow]warning:[/yellow] {warning}")
+    _step_summary([result], gate)
     style = "bold red" if gate.violated else "bold green"
     console.print(f"[{style}]{gate.message}[/{style}]")
     raise typer.Exit(EXIT_POLICY_VIOLATION if gate.violated else EXIT_OK)
+
+
+def _step_summary(results: list[ScanResult], gate: GateResult) -> None:
+    """Write a Markdown job summary when running inside GitHub Actions."""
+    from leaklens.reporting.markdown import append_step_summary, render_markdown
+
+    try:
+        append_step_summary(render_markdown(results, gate))
+    except OSError as exc:
+        err_console.print(f"[yellow]warning:[/yellow] could not write step summary: {exc}")
+
+
+@app.command("scan-multi")
+def scan_multi(
+    source: Path = typer.Argument(
+        ..., help="repos.txt (one path/URL per line) or a directory of git repositories."
+    ),
+    fmt: str = typer.Option("json,html", "--format", "-f", help="Comma list: json,html,sarif."),
+    out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
+    fail_on: str = typer.Option("high", "--fail-on", help="critical|high|medium|low|none."),
+    workers: int = typer.Option(4, "--workers", "-w", min=1, max=32, help="Parallel scans."),
+    since: str | None = typer.Option(None, "--since", help="Only commits after DATE."),
+    max_commits: int | None = typer.Option(None, "--max-commits", min=1, help="Commit cap."),
+    check_breach: bool = typer.Option(False, "--check-breach", help="HIBP k-anonymity check."),
+    check_osv: bool = typer.Option(False, "--check-osv", help="OSV.dev dependency check."),
+    verify: bool = typer.Option(False, "--verify", help="Opt-in liveness. ONLY repos you own."),
+    config: Path | None = typer.Option(
+        None, "--config", "-c", help="Shared config (default: each repo's .leaklens.yml)."
+    ),
+) -> None:
+    """Scan many repositories in parallel and gate on the combined result."""
+    from rich.table import Table
+
+    from leaklens.config import load_config
+    from leaklens.multi import SUMMARY_FILENAME, discover_targets, scan_many
+    from leaklens.reporting import parse_formats
+    from leaklens.reporting.policy import evaluate_gate
+    from leaklens.scanner import ScanOptions
+
+    try:
+        formats = parse_formats(fmt)
+        evaluate_gate([], fail_on)
+        targets = discover_targets(source)
+        shared_cfg = load_config(config) if config else None
+    except (ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    if not targets:
+        raise _fail(f"no git repositories found in {source}")
+    if verify:
+        err_console.print(VERIFY_WARNING)
+
+    options = ScanOptions(
+        since=since, max_commits=max_commits, check_breach=check_breach,
+        check_osv=check_osv, verify=verify,
+    )
+    console.print(f"Scanning {len(targets)} repositories with {workers} worker(s)...")
+
+    def done(o: RepoOutcome) -> None:
+        status = "[green]ok[/green]" if o.ok else f"[red]failed: {o.error}[/red]"
+        console.print(f"  {o.repo}: {status}")
+
+    summary, results = scan_many(targets, out, formats, options, shared_cfg, workers, done)
+    gate = evaluate_gate(results, fail_on)
+
+    table = Table(title="LeakLens multi-repository summary")
+    for col in ("Repository", "Findings", "Critical", "High", "Active", "Archived", "Status"):
+        table.add_column(col)
+    for o in summary.repos:
+        s = o.summary
+        b = s.by_severity if s else {}
+        table.add_row(
+            o.repo, str(s.total if s else "-"), str(b.get("critical", "-")),
+            str(b.get("high", "-")), str(s.active if s else "-"), str(s.archived if s else "-"),
+            "ok" if o.ok else "error",
+        )
+    console.print(table)
+    console.print(f"[dim]summary:[/dim] {out / SUMMARY_FILENAME}")
+    _step_summary(results, gate)
+    style = "bold red" if gate.violated else "bold green"
+    console.print(f"[{style}]{gate.message}[/{style}]")
+    if gate.violated:
+        raise typer.Exit(EXIT_POLICY_VIOLATION)
+    raise typer.Exit(EXIT_ERROR if summary.failed else EXIT_OK)
 
 
 @app.command()
