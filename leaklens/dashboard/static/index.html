@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- LeakLens dashboard. Owner: Ali Azimzada (UX, Dashboard & Documentation) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeakLens Dashboard</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true"></span><h1>LeakLens</h1>
+    <span class="muted">Secret exposure dashboard</span></div>
+  <label class="repo-select">Repository
+    <select id="report-select"><option value="">All repositories</option></select>
+  </label>
+</header>
+
+<main>
+  <section class="cards" id="cards" aria-label="Summary"></section>
+
+  <section class="grid">
+    <article class="panel">
+      <h2>Severity by exposure</h2>
+      <p class="muted small">Active = still in HEAD. Archived = only in Git history (still must be rotated).</p>
+      <div class="legend" aria-hidden="true">
+        <span><i class="sw sw-active"></i>Active</span><span><i class="sw sw-archived"></i>Archived</span>
+      </div>
+      <div id="sev-chart" class="hbars" role="img" aria-label="Findings per severity split by exposure"></div>
+    </article>
+    <article class="panel">
+      <h2>Findings by category</h2>
+      <p class="muted small">What kind of credential leaked.</p>
+      <div id="cat-chart" class="hbars"></div>
+    </article>
+  </section>
+
+  <section class="panel">
+    <h2>Repositories</h2>
+    <div class="table-wrap"><table id="repo-table">
+      <thead><tr><th>Repository</th><th class="num">Findings</th><th class="num">Critical</th>
+        <th class="num">High</th><th class="num">Active</th><th class="num">Archived</th>
+        <th class="num">Commits</th><th>Scanned</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Findings</h2>
+    <div class="filters" role="group" aria-label="Filters">
+      <span class="chips" id="sev-chips"></span>
+      <select id="f-exposure" aria-label="Exposure">
+        <option value="">All exposure</option><option value="active">Active</option><option value="archived">Archived</option>
+      </select>
+      <select id="f-category" aria-label="Category"><option value="">All categories</option></select>
+      <input id="f-q" type="search" placeholder="Search file, rule, author, commit" aria-label="Search">
+      <span id="f-count" class="muted small"></span>
+    </div>
+    <div class="split">
+      <div class="table-wrap"><table id="finding-table">
+        <thead><tr><th>Severity</th><th>Rule</th><th>Repository</th><th>Location</th><th>Exposure</th>
+          <th>Secret</th><th>Commit</th><th>Confidence</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="empty" id="no-findings" hidden>No findings match these filters.</p></div>
+      <aside class="detail" id="detail" aria-live="polite">
+        <p class="muted">Select a finding to see its impact and remediation steps.</p>
+      </aside>
+    </div>
+  </section>
+</main>
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<footer class="muted small">Secrets are masked; reports never contain full values. LeakLens <span id="version"></span></footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

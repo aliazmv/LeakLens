@@ -247,6 +247,28 @@ def report(
         raise _fail(str(exc)) from exc
 
 
+@app.command()
+def dashboard(
+    reports: Path = typer.Option(Path("reports"), "--reports", "-r", help="Reports directory."),
+    host: str = typer.Option("127.0.0.1", "--host", help="Bind address (keep local)."),
+    port: int = typer.Option(8000, "--port", "-p", help="Port."),
+) -> None:
+    """Serve the results dashboard over the JSON reports in a directory."""
+    try:
+        from leaklens.dashboard.app import run
+    except ImportError as exc:
+        raise _fail("dashboard extras missing: pip install 'leaklens[dashboard]'") from exc
+    if not reports.is_dir():
+        raise _fail(f"reports directory not found: {reports} (run 'leaklens scan' first)")
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        err_console.print(
+            "[yellow]warning:[/yellow] the dashboard has no authentication; binding to "
+            f"{host} exposes masked findings to your network."
+        )
+    console.print(f"LeakLens dashboard on [bold]http://{host}:{port}[/bold]  (Ctrl+C to stop)")
+    run(reports, host=host, port=port)
+
+
 @rules_app.command("list")
 def rules_list(
     category: str | None = typer.Option(None, "--category", "-c", help="Filter by category."),
