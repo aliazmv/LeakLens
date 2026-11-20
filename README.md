@@ -79,7 +79,7 @@ nothing: they pull the image and run it.
 | One-off check | `docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .` |
 | Presentation / demo | `docker compose up`: builds a demo repo with fake secrets, scans it and opens the dashboard at http://localhost:8000 |
 | Another project's CI | Copy a file from [`examples/ci/`](examples/ci) (GitHub Actions, GitLab CI, Jenkins). Every push is scanned and the build fails if a secret is found |
-| Contributors | `pip install -e ".[dev]"`, then `leaklens scan .` (see [Install](#install)) |
+| Contributors | `pip install -e ".[dev]"`, see [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ### 4. What runs automatically in this repository
 
@@ -157,77 +157,58 @@ Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Install
 
-Requirements: Python 3.11+ and Git on `PATH`.
+You only need **Docker**. Nothing is built: the ready image
+[`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) is pulled on first run.
+
+**Step 1. Install the `leaklens` command** (one time):
 
 ```bash
-git clone https://github.com/lalamaharramli/LeakLens.git && cd LeakLens
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e .                 # core CLI
-pip install -e ".[dashboard]"    # + FastAPI dashboard
-pip install -e ".[dev]"          # + pytest, ruff (contributors)
-```
-
-### Docker (nothing to install or build)
-
-Only Docker is required; works the same on Linux, macOS and Windows. The public multi-arch
-image (amd64 + arm64) [`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) is
-published by the maintainers; you only pull it. `.github/workflows/docker.yml` builds and
-smoke-tests the image on every change (publishing from CI is optional, see the file).
-
-**1. One-off run** (from inside the repository you want to scan):
-
-```bash
-docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .     # Linux/macOS
-docker run --rm -v "${PWD}:/src/repo" -w /src/repo aliazmv/leaklens scan .   # PowerShell
-```
-
-**2. Use it like an installed command.** The wrappers in [`bin/`](bin) run the image for
-you, so `leaklens ...` works exactly as in [Usage](#usage):
-
-```bash
-# Linux/macOS/Git Bash
-cp bin/leaklens ~/.local/bin/ && chmod +x ~/.local/bin/leaklens
-cd my-repo && leaklens scan .            # reports in ./reports
+# Linux / macOS
+curl -fsSL https://raw.githubusercontent.com/lalamaharramli/LeakLens/main/bin/leaklens -o ~/.local/bin/leaklens
+chmod +x ~/.local/bin/leaklens
 ```
 ```powershell
-# Windows (PowerShell or cmd, no execution-policy change needed)
-Copy-Item bin\leaklens.cmd $env:LOCALAPPDATA\Microsoft\WindowsApps\
-cd my-repo; leaklens scan .
+# Windows (PowerShell)
+iwr https://raw.githubusercontent.com/lalamaharramli/LeakLens/main/bin/leaklens.cmd -OutFile $env:LOCALAPPDATA\Microsoft\WindowsApps\leaklens.cmd
 ```
 
-**3. CI pipelines.** Ready-to-copy files in [`examples/ci/`](examples/ci) pull the image and
-fail the job on findings at or above `high`:
-
-| CI | File | Copy to |
-|---|---|---|
-| GitHub Actions | [`github-actions.yml`](examples/ci/github-actions.yml) | `.github/workflows/leaklens.yml` |
-| GitLab CI | [`gitlab-ci.yml`](examples/ci/gitlab-ci.yml) | merge into `.gitlab-ci.yml` |
-| Jenkins | [`Jenkinsfile`](examples/ci/Jenkinsfile) | `Jenkinsfile` (agent with Docker) |
-
-They pin `aliazmv/leaklens:0.1.0` for reproducible builds and need full history
-(`fetch-depth: 0` / `GIT_DEPTH: "0"`).
-
-**4. Demo + dashboard with Compose:**
+**Step 2. Scan a repository:**
 
 ```bash
-docker compose up                  # demo repo -> scan -> dashboard at http://localhost:8000
-TARGET=/path/to/repo docker compose run --rm scan              # scan your own repo
-docker compose down -v             # stop and remove the demo volume
+cd my-repo
+leaklens scan .          # reports are written to ./reports
 ```
 
-On Windows PowerShell set the target with `$env:TARGET="C:\path\to\repo"` first. Reports
-land in `./reports`. The container runs as a non-root user and the dashboard is published
-on `127.0.0.1` only (it has no auth). Contributors testing local changes rebuild the image
-with `docker build -t aliazmv/leaklens:latest .`.
+That's it. Every command in [Usage](#usage) now works the same way.
+
+**Without installing anything**, run the image directly:
+
+```bash
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .
+```
+
+**In CI**, copy a ready file from [`examples/ci/`](examples/ci):
+[GitHub Actions](examples/ci/github-actions.yml) ·
+[GitLab CI](examples/ci/gitlab-ci.yml) · [Jenkins](examples/ci/Jenkinsfile).
+
+**Demo + dashboard** (clone this repo first):
+
+```bash
+docker compose up        # demo repo -> scan -> dashboard at http://localhost:8000
+docker compose down -v   # stop
+```
+
+> Contributors who want to change the code: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Usage
 
 ```bash
-# Scan the full history of a local repo (all branches and tags)
-leaklens scan ./my-repo
+# Run inside the repository you want to scan (all branches and tags)
+cd my-repo
+leaklens scan .
 
 # All report formats, custom output dir, stricter gate
-leaklens scan ./my-repo --format json,html,sarif --out reports/ --fail-on medium
+leaklens scan . --format json,html,sarif --out reports/ --fail-on medium
 
 # Remote repository (bare clone into a temp dir, deleted afterwards)
 leaklens scan https://github.com/org/repo.git
@@ -240,15 +221,20 @@ leaklens scan . --check-breach --check-osv
 leaklens scan . --verify          # ONLY on repositories and credentials you own!
 
 # Plain directory without git history
-leaklens scan ./unpacked-source --no-git
+leaklens scan . --no-git
 
-# Many repositories (directory of repos or a repos.txt with paths/URLs)
-leaklens scan-multi ./all-repos --workers 8 --format json,html,sarif --out reports/
+# Many repositories: run in a folder that contains them (or a repos.txt with URLs)
+leaklens scan-multi . --workers 8 --format json,html,sarif --out reports/
 
-# Re-render reports from JSON, list rules, launch the dashboard
+# Re-render reports from JSON, list rules
 leaklens report reports/my-repo.json --format html,sarif
 leaklens rules list
-leaklens dashboard --reports reports/     # http://127.0.0.1:8000
+```
+
+Open the dashboard for the reports in `./reports` (http://localhost:8000):
+
+```bash
+docker run --rm -p 127.0.0.1:8000:8000 -v "$PWD/reports:/work/reports:ro"   aliazmv/leaklens dashboard --reports /work/reports --host 0.0.0.0
 ```
 
 **Exit codes:** `0` = no findings at or above `--fail-on`, `1` = policy violation, `2` = error.
@@ -256,8 +242,7 @@ leaklens dashboard --reports reports/     # http://127.0.0.1:8000
 ### Try the demo
 
 ```bash
-bash scripts/make_demo_repo.sh ./demo-repo      # 16 commits, 14 planted FAKE secrets
-leaklens scan ./demo-repo --format json,html,sarif --out reports/
+docker compose up      # 16-commit demo repo with 14 planted FAKE secrets -> scan -> dashboard
 ```
 
 ## Sample output
