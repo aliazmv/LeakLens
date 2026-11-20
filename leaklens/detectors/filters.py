@@ -5,6 +5,9 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
@@ -26,12 +29,37 @@ PLACEHOLDER_SUBSTRINGS: tuple[str, ...] = (
     "redacted", "sample", "insert_", "insert-", "replace_me", "replaceme", "replace-me",
     "todo", "fixme", "****", "...", "foobar", "lorem", "notreal", "not_real", "not-a-real",
     "fake", "mock", "secret_here", "key_here", "token_here", "password_here",
+    "sizin", "senin", "acar", "numune", "ornek",
 )
 PLACEHOLDER_EXACT: frozenset[str] = frozenset(
     {
         "password", "passwd", "secret", "changeme", "none", "null", "nil", "true", "false",
         "undefined", "empty", "string", "value", "required", "optional", "default", "env",
         "test", "testing", "demo", "username", "user", "admin", "token", "apikey", "api_key",
+        "focus", "hover", "active", "visited", "button", "input",
+    }
+)
+STYLE_SUFFIXES: frozenset[str] = frozenset(
+    {".css", ".scss", ".sass", ".less", ".styl", ".svg", ".map"}
+)
+PATH_PREFIXES: tuple[str, ...] = (
+    "/usr/", "/bin/", "/sbin/", "/etc/", "/opt/", "/var/", "/dev/", "/tmp/",
+    "./", "../", "c:\\", "c:/", "d:\\", "d:/",
+)
+OBJECT_KEY_NAMES: frozenset[str] = frozenset(
+    {
+        "secretname", "secret_name", "secret-name", "secretkeyref",
+        "secretref", "keyname", "keyref", "configmapkeyref", "nopasswd",
+    }
+)
+CSS_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "focus", "focus-within", "focus-visible", "hover", "active", "visited",
+        "target", "checked", "disabled", "empty", "first-child", "last-child",
+        "none", "inherit", "initial", "unset", "solid", "transparent", "auto",
+        "block", "inline", "inline-block", "flex", "grid", "hidden", "visible",
+        "border-box", "content-box", "pointer", "cursor", "relative", "absolute",
+        "fixed", "sticky",
     }
 )
 CONFIG_SUFFIXES: frozenset[str] = frozenset(
@@ -39,8 +67,50 @@ CONFIG_SUFFIXES: frozenset[str] = frozenset(
         ".env", ".ini", ".cfg", ".conf", ".config", ".properties", ".yml", ".yaml", ".toml",
         ".json", ".xml", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".tf", ".tfvars",
         ".txt", ".sql", ".npmrc", ".pypirc", ".netrc", ".dockerfile",
+        ".envrc", ".prod", ".secret", ".private", ".bak", ".backup",
     }
 )
+#: file types the win3zz GitHub-dork list targets: secrets found here are rarely examples
+HIGH_RISK_SUFFIXES: frozenset[str] = frozenset(
+    {".env", ".envrc", ".secret", ".private", ".key", ".bak", ".backup", ".prod", ".enc"}
+)
+#: public certificate material: base64 bodies are high-entropy but not secret
+#: (private keys in these files are still caught by the PEM rule)
+CERTIFICATE_SUFFIXES: frozenset[str] = frozenset(
+    {".pem", ".crt", ".cer", ".der", ".p7b", ".p7c", ".ca-bundle"}
+)
+#: example credentials published in RFCs and vendor docs (public, never valid)
+KNOWN_SAMPLE_VALUES: tuple[str, ...] = (
+    "2YotnFZFEjr1zCsicMWpAA",  # RFC 6749 example access_token
+    "tGzv3JOkF0XG5Qx2TlKWIA",  # RFC 6749 example refresh_token
+    "SplxlOBeZQQYbYS6WxSbIA",  # RFC 6749 example authorization code
+    "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",  # jwt.io sample signature
+)
+#: claim values used by tutorial JWTs (jwt.io default, FastAPI docs, ...)
+SAMPLE_JWT_MARKERS: tuple[str, ...] = (
+    "john doe", "johndoe", "jane doe", "janedoe", "1234567890", "example", "test", "alice",
+    "\"foo\"", "\"bar\"",
+)
+#: words that dummy passwords are built from ("test-password", "supersecret", "secret2")
+DUMMY_PASSWORD_WORDS: frozenset[str] = frozenset(
+    {
+        "test", "tests", "testing", "secret", "secrets", "super", "my", "your", "the",
+        "password", "passwd", "pass", "pwd", "pw", "incorrect", "wrong", "invalid", "bad",
+        "good", "foo", "bar", "baz", "qux", "hello", "world", "qwerty", "letmein", "welcome",
+        "admin", "root", "user", "some", "hash", "hashed", "abc", "xyz", "sample", "demo",
+        "dev", "local", "default", "new", "old", "key", "token", "api", "top", "very",
+        "strong", "weak", "temp", "tmp", "guest", "me", "one", "two", "pass1", "word",
+        "development", "alice", "bob", "config", "hidden", "something", "data", "sub",
+    }
+)
+_PASSWORD_HASH = re.compile(
+    r"\$(?:2[abxy]\$\d{2}\$[./A-Za-z0-9]{53}|argon2(?:id|i|d)\$[^\s\"'`]+"
+    r"|pbkdf2[\w-]*\$[^\s\"'`]+|scrypt\$[^\s\"'`]+|[156]\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{20,})"
+)
+_HASH_KEY_WORDS: tuple[str, ...] = ("hash", "digest", "checksum", "fingerprint", "salted")
+_ALPHA_RUN = re.compile(r"[a-z]+")
+#: USER_OAUTH_TOKEN, YOUR_API_SECRET: an upper-case name used as a value placeholder
+_CONSTANT_PLACEHOLDER = re.compile(r"^[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD|PASS)[A-Z0-9_]*$")
 _CODE_REF_CHARS = set("()[]{}$%")
 _DOTTED_IDENT = re.compile(r"^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+$")
 _BARE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -114,6 +184,46 @@ def has_inline_ignore(line: str) -> bool:
     return any(m in low for m in INLINE_IGNORE_MARKERS)
 
 
+def _segmentable(word: str, vocabulary: frozenset[str]) -> bool:
+    """True if ``word`` is a concatenation of vocabulary words (``supersecret``)."""
+    ok = [True] + [False] * len(word)
+    for i in range(1, len(word) + 1):
+        ok[i] = any(ok[j] and word[j:i] in vocabulary for j in range(max(0, i - 12), i - 1))
+    return ok[len(word)]
+
+
+def is_dummy_password(value: str) -> bool:
+    """True for values made only of dummy words and digits.
+
+    ``test-password``, ``supersecret``, ``secret2``, ``incorrect``, ``password123`` are
+    dummies; ``RealSecretP@ssw0rd123`` or a random string is not.
+    """
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", value).lower()
+    words = _ALPHA_RUN.findall(spaced)
+    if not words:
+        return False
+    return all(_segmentable(w, DUMMY_PASSWORD_WORDS) for w in words)
+
+
+def is_sample_jwt(token: str) -> bool:
+    """True if a JWT's payload carries well-known tutorial claims (``John Doe``)."""
+    parts = token.split(".")
+    if len(parts) < 2:
+        return False
+    payload = parts[1] + "=" * (-len(parts[1]) % 4)
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(payload))
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return False
+    text = json.dumps(claims).lower()
+    return any(marker in text for marker in SAMPLE_JWT_MARKERS)
+
+
+def is_password_hash(secret: str, line: str) -> bool:
+    """True if ``secret`` is (part of) a bcrypt / argon2 / pbkdf2 / crypt(3) hash on ``line``."""
+    return any(secret in m.group(0) for m in _PASSWORD_HASH.finditer(line))
+
+
 class FindingFilter:
     """Applies configuration-driven and heuristic false-positive filters."""
 
@@ -154,12 +264,105 @@ class FindingFilter:
             return FilterDecision(False, "allowlist-regex")
         if rule.id != "private-key" and is_placeholder(match.secret):
             return FilterDecision(False, "placeholder")
+        if any(v in match.secret for v in KNOWN_SAMPLE_VALUES):
+            return FilterDecision(False, "documented-sample")
+        if rule.id == "jwt" and is_sample_jwt(match.secret):
+            return FilterDecision(False, "sample-jwt")
         if rule.entropy_min is not None and entropy < rule.entropy_min:
             return FilterDecision(False, "below-rule-entropy")
 
         delta = 0.0
         tags: list[str] = []
+
+        path_posix = path.replace("\\", "/").lower()
+        path_ext = PurePosixPath(path_posix).suffix
+
+        # Win3zz standard: Ignore styling / assets for generic credential and entropy rules
+        if rule.id in _GENERIC_RULES and path_ext in STYLE_SUFFIXES:
+            return FilterDecision(False, "stylesheet-asset")
+
+        # Public certificate bodies (CA bundles): high entropy, not secret
+        if rule.id == "generic-high-entropy" and path_ext in CERTIFICATE_SUFFIXES:
+            return FilterDecision(False, "certificate-body")
+
+        # Password hashes ($2b$..., $argon2id$...) are not usable credentials
+        if rule.id in _GENERIC_RULES and is_password_hash(match.secret, match.line):
+            return FilterDecision(False, "password-hash")
+
+        # Ignore mock REST Client API fixtures (.rest / .http)
+        if rule.id in _GENERIC_RULES and path_ext in {".rest", ".http"}:
+            return FilterDecision(False, "rest-client-fixture")
+
         if rule.id == "generic-password":
+            key_name = str(match.groups.get("key") or "").lower().strip()
+            secret_val = strip_trailing_escapes(match.secret).strip().strip("\"'`")
+            secret_low = secret_val.lower()
+            stripped_line = match.line.strip()
+            line_low = stripped_line.lower()
+
+            # Public keys are explicitly not secrets
+            if "public" in key_name:
+                return FilterDecision(False, "public-key-name")
+
+            # hashed_password, password_digest, ...: a hash, not the credential
+            if any(w in key_name for w in _HASH_KEY_WORDS):
+                return FilterDecision(False, "hash-value")
+
+            if _CONSTANT_PLACEHOLDER.match(secret_val):
+                return FilterDecision(False, "placeholder-constant")
+
+            # Dummy values ("test-password", "supersecret", "secret2"): dropped in code and
+            # docs; in config files they may be a real (weak) password, so only down-ranked.
+            if is_dummy_password(secret_val):
+                if not is_config_path(path):
+                    return FilterDecision(False, "dummy-password")
+                delta -= 0.3
+                tags.append("dummy-value")
+
+            # Object identifiers (Kubernetes secretName, K8s secretKeyRef, sudoers NOPASSWD)
+            if key_name in OBJECT_KEY_NAMES:
+                return FilterDecision(False, "object-name-or-sudoers")
+
+            # Filesystem path values (/usr/bin/..., /sbin/..., etc.) or URLs
+            url_prefixes = ("http://", "https://", "www.")
+            if secret_low.startswith(PATH_PREFIXES) or secret_low.startswith(url_prefixes):
+                return FilterDecision(False, "filesystem-path-or-url")
+
+            # CSS pseudo-classes or styling keywords
+            if secret_low in CSS_KEYWORDS:
+                return FilterDecision(False, "css-keyword")
+
+            # Regex/wildcard patterns (e.g. .*something, ^pattern, etc.)
+            if secret_val.startswith(("^", ".*", "\\")) or secret_val.endswith(("$", ".*")):
+                return FilterDecision(False, "regex-pattern")
+
+            # Kubernetes CLI commands in scripts/questions
+            if "kubectl " in line_low:
+                return FilterDecision(False, "kubectl-command")
+
+            # Exam practice / tutorial scripts generating dummy text in /tmp or /opt
+            if stripped_line.startswith("echo ") and any(
+                dest in line_low for dest in ("> /tmp", "> /opt", "> /var", "> /etc")
+            ):
+                return FilterDecision(False, "exam-echo-setup")
+
+            # Cisco lab network simulation
+            if "enablesecret" in line_low or "enable secret" in line_low:
+                return FilterDecision(False, "cisco-lab-syntax")
+
+            # Search engine / site verification tokens
+            verif_markers = ("indexnow", "sitemap", "robots.txt", "google-site-verification")
+            if any(v in line_low for v in verif_markers):
+                return FilterDecision(False, "site-verification")
+
+            # Plain comment prose lines in non-config code
+            comment_prefixes = ("#", "//", "/*", "*")
+            assign_seps = ('="', "='", '": "', "': '", ': "', ": '")
+            if stripped_line.startswith(comment_prefixes) and not any(
+                sep in stripped_line for sep in assign_seps
+            ):
+                return FilterDecision(False, "comment-prose")
+
             quoted = bool(match.groups.get("q"))
             if not quoted and looks_like_code_reference(match.secret):
                 return FilterDecision(False, "code-reference")
@@ -172,6 +375,10 @@ class FindingFilter:
         if self.is_test_path(path):
             delta -= 0.3
             tags.append("test-path")
+        name = PurePosixPath(path_posix).name
+        if path_ext in HIGH_RISK_SUFFIXES or name.startswith(".env"):
+            delta += 0.1
+            tags.append("high-risk-file")
         if rule.id in _GENERIC_RULES:
             tags.append("generic")
         return FilterDecision(True, "", delta, tags)

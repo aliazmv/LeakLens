@@ -19,8 +19,9 @@ supply-chain context from OSV.dev, and can verify token liveness. Results go to 
 self-contained HTML report, SARIF for GitHub code scanning, and a FastAPI dashboard. A
 reusable GitHub Action enforces a severity policy gate in CI/CD.
 
-> Capstone project: *"LeakLens: Git-History Secret Detection and Exposure Prioritization
-> for DevSecOps"*. Theme: Detecting Secrets and Leaked Credentials in Code and Repositories.
+> ### 🛡️ Capstone Project Theme Guide
+> **Theme Title:** Detecting Secrets and Leaked Credentials in Code and Repositories  
+> **Description:** Develop a DevSecOps scanner that meticulously analyzes source-code repositories and the complete Git commit history. The goal is to identify hardcoded secrets such as API keys, tokens, passwords, and private certificates by employing entropy and regex rules. The scanner will also verify leaked credentials against open breach databases, prioritize active threats, and ensure automated CI/CD pipeline gating.
 
 **Quick start** (only Docker needed, run inside the repository you want to check):
 
@@ -40,7 +41,7 @@ Git history ──► 1. Read ──► 2. Detect ──► 3. Filter ──► 
 
 1. **Read.** `git log --all -p` is streamed and the lines *added* in every commit, on every
    branch and tag, are extracted.
-2. **Detect.** 30 rules (AWS, GitHub, Stripe, Slack, Google, private keys, DB URIs,
+2. **Detect.** 34 rules (AWS, GitHub, Stripe, Square, Shopify, Slack, Google, private keys, DB URIs,
    passwords and more) plus an entropy check that catches random-looking secrets with no
    known prefix.
 3. **Filter.** False positives are dropped: placeholders (`password="changeme"`),
@@ -99,31 +100,20 @@ command: which secrets leaked, whether they are still active, and what to fix fi
 
 ---
 
-## Features
+## Capstone MVP Expectations & Fulfillment
 
-### 24-hour hackathon MVP
-- [x] Scan a single repository's **full Git history** (`git log --all -p`, streamed, constant memory)
-- [x] Regex rule library (30 rules: AWS, GitHub, GitLab, Slack, Stripe, Google, Azure, Twilio, SendGrid, OpenAI, Anthropic, npm, PyPI, JWT, PEM private keys, DB URIs, generic passwords)
-- [x] Entropy detector for unknown providers (base64 / hex charsets, length-aware thresholds)
-- [x] False-positive reduction: placeholders, `{interpolation}`, code references, test paths, allowlists, inline `# leaklens:ignore`
-- [x] Severity (critical/high/medium/low), confidence and impact metadata per finding
-- [x] Masked secrets only (`first4****last2`) plus SHA-256 fingerprint. Full values are never stored or printed
-- [x] Deduplication by fingerprint + file, with first-seen / last-seen commit tracking
-- [x] JSON + HTML reports (+ SARIF 2.1.0) and a Rich terminal summary
-- [x] Demo repository with planted fake secrets and an end-to-end test
+### 24-Hour Hackathon MVP Expectations
+- [x] **Repository Scanning:** Analyze a single repository's full Git commit history across all branches and tags (`git log --all -p`, streamed with constant memory overhead).
+- [x] **Secret Detection:** Identify hardcoded API keys, tokens, passwords, and private certificates using 34 provider-specific regex rules and Shannon entropy heuristics for high-entropy secrets without known prefixes.
+- [x] **Findings Classification:** Categorize findings with severity levels (`critical`, `high`, `medium`, `low`), confidence scores (0..1), and impact metadata (blast radius, compromised capabilities).
+- [x] **Report Generation:** Generate structured machine-readable JSON reports, self-contained interactive HTML dashboards, SARIF 2.1.0 (for GitHub code scanning), and formatted Rich terminal summaries. Masked secrets only (`first4****last2`); raw secrets are never persisted.
 
-### Final capstone (2 weeks)
-- [x] **Active vs archived** exposure classification against the HEAD tree, plus impact radius (commits, authors, files, days exposed)
-- [x] Multi-repository scanning engine (`scan-multi`, parallel workers, aggregated summary)
-- [x] HIBP Pwned Passwords check via **k-anonymity** (only 5 hex chars of SHA-1 leave the machine)
-- [x] OSV.dev lookup of pinned dependencies (supply-chain context)
-- [x] Opt-in liveness verification (`--verify`) for GitHub, Slack and Stripe tokens
-- [x] Reusable **GitHub Action** (`action.yml`) with policy gate, SARIF upload and job summary
-- [x] **FastAPI dashboard**: repo overview, severity distribution, active vs archived, filters, remediation panel
-- [x] Per-secret-type **remediation guides** (rotate, revoke, purge history, move to a vault)
-- [ ] Benchmarks on large real-world repositories (see [ROADMAP](docs/ROADMAP.md))
-- [ ] Pre-commit hook and incremental scans (`--since-last-scan` baseline)
-- [ ] More liveness verifiers (AWS STS, OpenAI, SendGrid)
+### Final Project MVP Expectations
+- [x] **Multi-Repository Detection Engine:** Engine capable of scanning multiple repositories concurrently (`leaklens scan-multi`), supporting directories or `repos.txt`, producing per-repo reports and an aggregated `leaklens-multi-summary.json`.
+- [x] **Credential Cross-Checking:** Compare leaked credentials against open breach databases (Have I Been Pwned Pwned Passwords via privacy-preserving **k-anonymity**) and cross-check pinned dependencies against OSV.dev advisories, with opt-in live token verification (`--verify`).
+- [x] **Exposure Prioritization:** Differentiate between **active** exposures (present in current `HEAD`, exploitable immediately) and **archived** exposures (deleted from HEAD but recoverable from history), escalating severity accordingly and quantifying blast-radius impact (commits, authors, files, days exposed).
+- [x] **CI/CD Integration:** Enforce automated policy gates in CI/CD pipelines via a reusable **GitHub Action** (`action.yml`) with configurable failure thresholds (`--fail-on critical|high|medium`), standard exit codes (`0` clean, `1` breach, `2` error), and ready-to-use GitLab CI / Jenkins templates.
+- [x] **Results Dashboard:** Provide a modern web-based results dashboard (FastAPI + client-side rendered SPA) with real-time filtering, repository overviews, and actionable, provider-specific remediation guides (`remediation/guides.yaml`).
 
 ---
 
@@ -133,7 +123,7 @@ command: which secrets leaked, whether they are still active, and what to fix fi
 flowchart LR
     A["Target: path / git URL / repos.txt"] --> B["git/history.py<br/>streaming git log --all -p"]
     B -->|added lines per file| C[detectors/pipeline.py]
-    C --> C1["regex.py<br/>30 rules + keyword prefilter + PEM"]
+    C --> C1["regex.py<br/>34 rules + keyword prefilter + PEM"]
     C --> C2["entropy.py<br/>Shannon base64/hex"]
     C1 & C2 --> C3["filters.py<br/>placeholders, test paths, allowlist, ignore"]
     C3 --> D["scanner.py<br/>dedup fingerprint+file, first/last seen"]

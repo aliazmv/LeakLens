@@ -147,3 +147,101 @@ def test_allowlist_and_excludes() -> None:
     assert _scan([f'T = "{gh}"'], path="node_modules/x/index.js") == []
     cfg3 = LeakLensConfig(min_confidence=0.99)
     assert _scan([f'T = "{gh}"'], cfg=cfg3) == []
+
+
+def test_win3zz_false_positive_filters() -> None:
+    # 1. Stylesheets should never match generic password
+    assert _scan([".passwordInput:focus-within { outline: none; }"], path="style.css") == []
+    # 2. Sudoers NOPASSWD and Unix paths should be filtered
+    assert _scan(["usruser ALL=(ALL) NOPASSWD: /sbin/reboot"], path="sudoers.sh") == []
+    assert _scan(["app ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart nginx"], path="sudoers") == []
+    # 3. Kubernetes / object identifiers
+    assert _scan(["secretName: 'web-tls-cert'"], path="k8s/ingress.yaml") == []
+    assert _scan(["secretRef: my-secret-name"], path="k8s/deployment.yaml") == []
+    # 4. Comment prose
+    assert _scan(["# Secret: OpenSSL (Generic) Yaratmaq"], path="test.sh") == []
+    # 5. Azerbaijani / Turkish sample placeholders
+    assert _scan(['SENDGRID_API_KEY = "sizin_sendgrid_acar"'], path="README.md") == []
+    # But real passwords in python / config are still captured
+    real_pw = "Real" + "SecretP@ssw0rd123"  # built at runtime: no literal secret in source
+    real_line = f"ssh.connect('10.0.0.1', password='{real_pw}')"
+    assert len(_scan([real_line], path="app.py")) == 1
+
+
+# --- win3zz gist: precise key names, context and file types ---------------------------
+
+
+def _ids(lines: list[str], path: str = "app/settings.py") -> list[str]:
+    return [c.rule.id for c in _scan(lines, path=path)]
+
+
+def test_keyword_inside_random_token_is_not_context() -> None:
+    from leaklens.detectors.entropy import has_secret_keyword
+
+    # A certificate / base64 body line that merely contains "kEy" or "Api" by chance
+    body = "kEyrkgPH7UIBzg/YsfqikuFgba56awmqxinuaElnMIAkejEWOVt+8Rwu3WwJrfIxwYJOubv5vr8q"
+    assert not has_secret_keyword(body, [(0, len(body))])
+    assert _ids([body], path="certs/bundle.txt") == []
+    # Real key names are still recognised, including camelCase and compounds
+    assert has_secret_keyword("clientSecret = x")
+    assert has_secret_keyword("APP_KEY=x") and has_secret_keyword("authsecret: x")
+
+
+def test_identifier_constants_and_key_value_tokens_skipped() -> None:
+    assert _ids(["raise HTTPException(status_code=HTTP_401_UNAUTHORIZED)  # auth"]) == []
+    ent = fakes.high_entropy(random.Random(11))
+    assert _ids([f'auth_secret = "{ent}"']) != []  # real random value still found
+
+
+def test_certificate_bodies_and_lock_files_skipped() -> None:
+    rng = random.Random(5)
+    body = "".join(rng.choice(fakes.B64) for _ in range(64))
+    assert _ids([f"api_key_hint {body}"], path="requests/cacert.pem") == []
+    assert _scan([f'token = "{fakes.make("github-pat")}"'], path="uv.lock") == []
+    assert _scan([f'token = "{fakes.make("github-pat")}"'], path="design/logo.ai") == []
+
+
+def test_password_hashes_are_not_credentials() -> None:
+    rng = random.Random(6)
+    salt_hash = "".join(rng.choice(fakes.ALNUM + "./") for _ in range(53))
+    bcrypt = "$" + "2b$12$" + salt_hash
+    assert _ids([f'"hashed_password": "{bcrypt}",']) == []
+    assert _ids([f'stored = "{bcrypt}"  # password hash']) == []
+
+
+def test_dummy_passwords_dropped_in_code_downranked_in_config() -> None:
+    from leaklens.detectors.filters import is_dummy_password
+
+    for dummy in ("test-password", "supersecret", "secret2", "incorrect", "development-key"):
+        assert is_dummy_password(dummy), dummy
+    for real in ("Real" + "SecretP@ssw0rd123", fakes.password(random.Random(8))):
+        assert not is_dummy_password(real)
+    assert _ids(['login(user="bob", password="supersecret")'], path="app/views.py") == []
+    kept = _scan(['DB_PASSWORD="supersecret"'], path=".env")
+    assert kept and "dummy-value" in kept[0].tags  # may be a real weak password: keep it
+
+
+def test_documented_samples_and_constant_placeholders() -> None:
+    import base64
+    import json
+
+    def b64(obj: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(obj).encode()).decode().rstrip("=")
+
+    rng = random.Random(9)
+    sig = "".join(rng.choice(fakes.URLSAFE) for _ in range(43))
+    head = b64({"alg": "HS256", "typ": "JWT"})
+    sample = f"{head}.{b64({'sub': '1234567890', 'name': 'John Doe'})}.{sig}"
+    real = f"{head}.{b64({'sub': 'u-81723', 'role': 'admin'})}.{sig}"
+    assert _ids([f'jwt = "{sample}"']) == []
+    assert "jwt" in _ids([f'jwt = "{real}"'])
+    rfc = "2Yotn" + "FZFEjr1zCsicMWpAA"
+    assert _ids([f"Location: http://example.com/cb#access_token={rfc}"]) == []
+    assert _ids(["oauth_token_secret = 'USER_OAUTH_TOKEN_SECRET'"]) == []
+
+
+def test_high_risk_file_types_raise_confidence() -> None:
+    pw = fakes.password(random.Random(10))
+    base = _scan([f'DB_PASSWORD="{pw}"'], path="app/settings.py")[0].confidence
+    risky = _scan([f'DB_PASSWORD="{pw}"'], path="backup/settings.bak")[0]
+    assert "high-risk-file" in risky.tags and risky.confidence > base

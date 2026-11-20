@@ -75,6 +75,22 @@ guides:
       - "Use restricted keys with the minimum permissions per service."
     references:
       - https://docs.stripe.com/keys#rolling-keys
+  square:
+    title: Revoke the Square token and rotate the application secret
+    steps:
+      - "Developer Dashboard -> your application -> Credentials: replace the application secret, and revoke the leaked access token (`POST /oauth2/revoke`)."
+      - "Review Payments, Refunds and Payouts for activity since the first-seen date."
+      - "Store tokens in a secrets manager and request only the OAuth permissions each service needs."
+    references:
+      - https://developer.squareup.com/docs/oauth-api/revoke-tokens
+  shopify:
+    title: Rotate the Shopify token or shared secret
+    steps:
+      - "Shopify admin -> Settings -> Apps and sales channels -> Develop apps: uninstall/reinstall the custom app or rotate its Admin API access token; rotate the API secret key for shpss_ values."
+      - "Review orders, staff accounts, installed apps and webhooks for changes since the first-seen date."
+      - "Limit the app's Admin API scopes to the minimum required."
+    references:
+      - https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/generate-app-access-tokens-admin
   slack:
     title: Revoke the Slack token / webhook
     steps:

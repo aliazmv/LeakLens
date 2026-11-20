@@ -46,6 +46,8 @@ class Rule:
     base_severity: Severity
     regex: str | None = None
     keywords: tuple[str, ...] = ()
+    #: platform words; when set, one must also occur in the line (cuts dummy look-alikes)
+    context: tuple[str, ...] = ()
     detector: str = "regex"
     confidence: float = 0.8
     entropy_min: float | None = None
@@ -94,6 +96,7 @@ def _rule_from_dict(d: dict[str, Any]) -> Rule:
         base_severity=Severity.parse(d["base_severity"]),
         regex=pattern,
         keywords=tuple(str(k).lower() for k in d.get("keywords") or ()),
+        context=tuple(str(k).lower() for k in d.get("context") or ()),
         detector=detector,
         confidence=float(d.get("confidence", 0.8)),
         entropy_min=float(d["entropy_min"]) if d.get("entropy_min") is not None else None,
@@ -162,6 +165,8 @@ class RuleEngine:
         found: list[RawMatch] = []
         for rule in self.line_rules:
             if rule.keywords and not any(k in lower for k in rule.keywords):
+                continue
+            if rule.context and not any(c in lower for c in rule.context):
                 continue
             assert rule.compiled is not None
             for m in rule.compiled.finditer(text):

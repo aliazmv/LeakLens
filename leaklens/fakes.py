@@ -149,6 +149,26 @@ def database_uri(rng: random.Random) -> str:
     return "postgres" + "ql://app_user:" + _mixed(rng, ALNUM, 18) + "@db.internal:5432/app"
 
 
+def square_access_token(rng: random.Random) -> str:
+    """Fake Square access token."""
+    return "sq0" + "atp-" + _mixed(rng, URLSAFE, 22)
+
+
+def square_oauth_secret(rng: random.Random) -> str:
+    """Fake Square OAuth application secret."""
+    return "sq0" + "csp-" + _mixed(rng, URLSAFE, 43)
+
+
+def shopify_token(rng: random.Random) -> str:
+    """Fake Shopify Admin API access token."""
+    return "shp" + "at_" + _rand(rng, HEX, 32)
+
+
+def openai_context_key(rng: random.Random) -> str:
+    """Fake sk- key of 48 alphanumerics (only reported next to an OpenAI mention)."""
+    return "s" + "k-" + _mixed(rng, ALNUM, 48)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -156,6 +176,9 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "gitlab-pat": gitlab_pat,
     "slack-token": slack_bot_token,
     "slack-webhook": slack_webhook,
+    "square-access-token": square_access_token,
+    "square-oauth-secret": square_oauth_secret,
+    "shopify-token": shopify_token,
     "stripe-live-secret-key": stripe_live,
     "stripe-test-secret-key": stripe_test,
     "google-api-key": google_api_key,

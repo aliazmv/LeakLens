@@ -76,7 +76,7 @@ commit c3    ...                          <- scanners of HEAD: 0 findings
 A DevSecOps scanner that:
 
 1. **Scans the entire Git history** (all branches, tags, unmerged work) with
-   **30 regex rules + Shannon entropy**.
+   **34 regex rules + Shannon entropy**.
 2. **Classifies** every finding: severity, confidence, impact, remediation.
 3. **Prioritizes by exposure**: **ACTIVE** (still in HEAD) vs **ARCHIVED** (history
    only), plus impact radius (commits, authors, days exposed).
@@ -200,7 +200,7 @@ is exactly what attackers exploit.
 | MVP (24 h): done | Final (2 weeks) |
 |---|---|
 | Full-history streaming scan | Multi-repo engine: first version done |
-| 30 regex rules + entropy | HIBP k-anonymity + OSV.dev: first version done |
+| 34 regex rules + entropy | HIBP k-anonymity + OSV.dev: first version done |
 | 8-layer false-positive filters | Opt-in liveness verify (GitHub/Slack/Stripe): first version done |
 | Severity, confidence, impact, remediation | Reusable GitHub Action gate + SARIF: done |
 | Active vs archived + impact radius | FastAPI dashboard + remediation panel: first version done |

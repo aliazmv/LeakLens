@@ -10,6 +10,8 @@
 #   regex            Python regex. The secret is the named group (?P<secret>...),
 #                    else group 1, else the whole match.
 #   keywords         lowercase literals; the regex only runs if one occurs in the line
+#   context          optional lowercase platform words; one must ALSO occur in the line.
+#                    Used for weak prefixes (e.g. sk-) so look-alikes are not reported.
 #   base_severity    low | medium | high | critical
 #   confidence       0..1 prior that a match is a real secret
 #   entropy_min      optional: matches with lower Shannon entropy are discarded
@@ -154,6 +156,42 @@ rules:
     impact: Can upload new releases of the owner's PyPI projects (supply-chain attack).
 
   # ---------------------------------------------------------------- payments
+  - id: square-access-token
+    name: Square Access Token
+    category: payment
+    regex: '\b(?P<secret>sq0atp-[0-9A-Za-z_\-]{22})(?![0-9A-Za-z_\-])'
+    keywords: [sq0atp-]
+    base_severity: critical
+    confidence: 0.95
+    entropy_min: 3.5
+    priority: 100
+    remediation_key: square
+    impact: Acts as the Square seller - take payments, issue refunds and read customer and transaction data.
+
+  - id: square-oauth-secret
+    name: Square OAuth Application Secret
+    category: payment
+    regex: '\b(?P<secret>sq0csp-[0-9A-Za-z_\-]{43})(?![0-9A-Za-z_\-])'
+    keywords: [sq0csp-]
+    base_severity: critical
+    confidence: 0.95
+    entropy_min: 3.5
+    priority: 100
+    remediation_key: square
+    impact: Lets an attacker mint OAuth access tokens for every seller that authorized the application.
+
+  - id: shopify-token
+    name: Shopify Access Token / Shared Secret
+    category: api-key
+    # shpat_ admin API, shpca_ custom app, shppa_ private app, shpss_ shared secret
+    regex: '\b(?P<secret>shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32})\b'
+    keywords: [shpat_, shpca_, shppa_, shpss_]
+    base_severity: critical
+    confidence: 0.95
+    priority: 100
+    remediation_key: shopify
+    impact: Admin API access to the store - orders, customers, products and payment settings; a shared secret forges webhooks.
+
   - id: stripe-live-secret-key
     name: Stripe Live Secret Key
     category: payment
@@ -290,6 +328,20 @@ rules:
     remediation_key: ai-provider
     impact: Bills model usage to the organization.
 
+  - id: openai-api-key-context
+    name: OpenAI API Key (sk- with OpenAI context)
+    category: api-key
+    # sk- + exactly 48 alphanumerics, only next to an OpenAI/GPT mention (win3zz gist).
+    regex: '\b(?P<secret>sk-[A-Za-z0-9]{48})(?![A-Za-z0-9_\-])'
+    keywords: [sk-]
+    context: [openai, gpt]
+    base_severity: high
+    confidence: 0.85
+    entropy_min: 4.0
+    priority: 90
+    remediation_key: ai-provider
+    impact: Bills model usage to the organization.
+
   - id: anthropic-api-key
     name: Anthropic API Key
     category: api-key
@@ -340,7 +392,7 @@ rules:
   - id: generic-password
     name: Hardcoded Password / Secret Assignment
     category: password
-    regex: '(?i)(?<![$\w.\-])(?P<key>[a-z0-9_.\-]*(?:password|passwd|passwort|pwd|secret|api[_\-]?key|apikey|access[_\-]?token|auth[_\-]?token|client[_\-]?secret|private[_\-]?key)[a-z0-9_.\-]*)["'']?\s*(?:=|:=|:|=>)\s*(?P<q>["''`]?)(?P<secret>[^\s"''`;,<>]{6,200})(?P=q)'
+    regex: '(?i)(?<![$\w.\-])(?P<key>[a-z0-9_.\-]*(?:password|passwd|passwort|pwd|secret|api[_\-]?key|apikey|access[_\-]?token|access[_\-]?key|auth[_\-]?token|app[_\-]?key|application[_\-]?key|client[_\-]?secret|private[_\-]?key)[a-z0-9_.\-]*)["'']?\s*(?:=|:=|:|=>)\s*(?P<q>["''`]?)(?P<secret>[^\s"''`;,<>]{6,200})(?P=q)'
     keywords: [pass, pwd, secret, key, token]
     base_severity: medium
     confidence: 0.6

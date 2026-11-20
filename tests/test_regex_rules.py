@@ -110,3 +110,17 @@ def test_pem_placeholder_without_body_ignored() -> None:
 def test_disabled_rules() -> None:
     eng = RuleEngine(disabled=["jwt"])
     assert eng.rule("jwt") is None
+
+
+def test_gist_provider_rules_and_context() -> None:
+    # Square and Shopify prefixes from the win3zz gist
+    for rid in ("square-access-token", "square-oauth-secret", "shopify-token"):
+        assert rid in _ids(f'token: "{fakes.make(rid)}"')
+    # sk- + 48 chars is only an OpenAI key when OpenAI/GPT is mentioned on the line
+    key = fakes.openai_context_key(random.Random(4))
+    assert "openai-api-key-context" in _ids(f'OPENAI_API_KEY="{key}"')
+    assert "openai-api-key-context" not in _ids(f'value = "{key}"')
+    # gist key names are recognised by the generic password rule
+    pw = fakes.password(random.Random(5))
+    assert "generic-password" in _ids(f'APP_KEY="{pw}"')
+    assert "generic-password" in _ids(f'access_key: "{pw}"')
