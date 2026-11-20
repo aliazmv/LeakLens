@@ -14,7 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -269,8 +269,12 @@ def iter_added_lines(repo: Path | str, **kwargs: object) -> Iterator[AddedLine]:
             yield AddedLine(commit=fd.commit, file=fd.file, line_no=line_no, text=text)
 
 
-def iter_head_blobs(repo: Path | str, max_bytes: int = 2_000_000) -> Iterator[tuple[str, str]]:
-    """Yield ``(path, text)`` for every text file in the HEAD tree.
+def iter_head_blobs(
+    repo: Path | str,
+    max_bytes: int = 2_000_000,
+    path_filter: Callable[[str], bool] | None = None,
+) -> Iterator[tuple[str, str]]:
+    """Yield ``(path, text)`` for every text file in the HEAD tree (optionally filtered).
 
     Uses ``git ls-tree`` + a single ``git cat-file --batch`` process. Binary
     files (NUL byte in the first 8 KiB) and files over ``max_bytes`` are skipped.
@@ -288,6 +292,8 @@ def iter_head_blobs(repo: Path | str, max_bytes: int = 2_000_000) -> Iterator[tu
             continue
         size = parts[3]
         if size.isdigit() and int(size) > max_bytes:
+            continue
+        if path_filter is not None and not path_filter(path):
             continue
         entries.append((parts[2], path))
     if not entries:

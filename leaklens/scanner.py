@@ -18,15 +18,19 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from leaklens import __version__
 from leaklens.config import LeakLensConfig, load_config
 from leaklens.detectors.pipeline import Candidate, DetectionPipeline
 from leaklens.git import history
 from leaklens.git.exposure import HeadIndex, build_head_index
-from leaklens.models import ExposureStatus, Finding, ScanResult
+from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
 from leaklens.remediation.guides import remediation_steps
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
+
+if TYPE_CHECKING:
+    import httpx
 
 MAX_COMMITS_LISTED = 25
 _SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox", "dist", "build"}
@@ -93,8 +97,10 @@ class Scanner:
         config: LeakLensConfig | None = None,
         options: ScanOptions | None = None,
         progress: ProgressFn | None = None,
+        http_client: httpx.Client | None = None,
     ) -> None:
         self.options = options or ScanOptions()
+        self.http_client = http_client
         self._explicit_config = config
         self.progress = progress
         self._secrets: dict[str, str] = {}
@@ -312,8 +318,65 @@ class Scanner:
         return findings
 
     def _enrich(self, result: ScanResult, path: Path) -> None:
-        """Hook for opt-in intelligence (breach corpus, OSV, liveness). See M7."""
-        return None
+        """Opt-in intelligence: breach corpus, liveness verification, OSV advisories.
+
+        Every lookup has a timeout and failures only add a warning to
+        ``result.errors``; they never abort the scan.
+        """
+        timeout = self.config.network_timeout
+        if self.options.check_breach:
+            from leaklens.intel.breach import BREACH_CATEGORIES, BreachChecker
+
+            checker = BreachChecker(self.http_client, timeout=timeout)
+            try:
+                for f in result.findings:
+                    if f.category in BREACH_CATEGORIES and f.fingerprint in self._secrets:
+                        f.breach_status = checker.check(self._secrets[f.fingerprint])
+                        self._rescore(f)
+            finally:
+                checker.close()
+            result.errors.extend(checker.errors)
+
+        if self.options.verify:
+            from leaklens.intel.verify import Verifier
+
+            verifier = Verifier(self.http_client, timeout=timeout)
+            try:
+                for f in result.findings:
+                    if not verifier.supports(f.rule_id):
+                        f.verification = VerificationStatus.UNSUPPORTED
+                        continue
+                    secret = self._secrets.get(f.fingerprint)
+                    if secret is not None:
+                        f.verification = verifier.verify(f.rule_id, f.fingerprint, secret)
+                        if f.verification == VerificationStatus.INVALID:
+                            f.tags.append("verified-invalid")
+                        self._rescore(f)
+            finally:
+                verifier.close()
+            result.errors.extend(verifier.errors)
+
+        if self.options.check_osv:
+            from leaklens.intel.osv import OSVClient, is_manifest, parse_manifests
+
+            if result.scan_mode == "git-history":
+                files = history.iter_head_blobs(path, path_filter=is_manifest)
+            else:
+                files = (
+                    (p.relative_to(path).as_posix(), p.read_text("utf-8", errors="replace"))
+                    for p in path.rglob("*")
+                    if p.is_file()
+                    and is_manifest(p.name)
+                    and not any(part in _SKIP_DIRS for part in p.parts)
+                )
+            deps = parse_manifests(files)
+            if deps:
+                osv = OSVClient(self.http_client, timeout=max(timeout, 10.0))
+                try:
+                    result.dependency_advisories = osv.query(deps)
+                finally:
+                    osv.close()
+                result.errors.extend(osv.errors)
 
     def _rescore(self, finding: Finding) -> None:
         """Recompute severity and impact after breach/verification status changes."""
@@ -338,9 +401,10 @@ def scan_target(
     config: LeakLensConfig | None = None,
     options: ScanOptions | None = None,
     progress: ProgressFn | None = None,
+    http_client: httpx.Client | None = None,
 ) -> ScanResult:
     """Convenience wrapper: scan one target with the given config/options."""
-    return Scanner(config, options, progress).scan(target)
+    return Scanner(config, options, progress, http_client).scan(target)
 
 
 __all__ = ["ScanOptions", "Scanner", "repo_display_name", "scan_target"]
