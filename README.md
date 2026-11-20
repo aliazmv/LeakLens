@@ -3,6 +3,8 @@
 **Git-History Secret Detection and Exposure Prioritization for DevSecOps**
 
 [![LeakLens CI](https://github.com/lalamaharramli/LeakLens/actions/workflows/leaklens.yml/badge.svg)](https://github.com/lalamaharramli/LeakLens/actions/workflows/leaklens.yml)
+[![Docker image](https://github.com/lalamaharramli/LeakLens/actions/workflows/docker.yml/badge.svg)](https://github.com/lalamaharramli/LeakLens/actions/workflows/docker.yml)
+[![Docker Hub](https://img.shields.io/badge/docker-aliazmv%2Fleaklens-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/aliazmv/leaklens)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -19,6 +21,81 @@ reusable GitHub Action enforces a severity policy gate in CI/CD.
 
 > Capstone project: *"LeakLens: Git-History Secret Detection and Exposure Prioritization
 > for DevSecOps"*. Theme: Detecting Secrets and Leaked Credentials in Code and Repositories.
+
+**Quick start** (only Docker needed, run inside the repository you want to check):
+
+```bash
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .
+```
+
+---
+
+## How it works
+
+### 1. What a scan does
+
+```
+Git history ──► 1. Read ──► 2. Detect ──► 3. Filter ──► 4. Prioritize ──► 5. Report ──► gate
+```
+
+1. **Read.** `git log --all -p` is streamed and the lines *added* in every commit, on every
+   branch and tag, are extracted.
+2. **Detect.** 30 rules (AWS, GitHub, Stripe, Slack, Google, private keys, DB URIs,
+   passwords and more) plus an entropy check that catches random-looking secrets with no
+   known prefix.
+3. **Filter.** False positives are dropped: placeholders (`password="changeme"`),
+   variables (`${API_KEY}`, `$PWD`), code references (`os.environ["TOKEN"]`), test
+   fixtures, allowlists and inline `# leaklens:ignore`.
+4. **Prioritize.** Each secret is checked against the current `HEAD`:
+   - **Active**: still in the code today. Most urgent, so severity is raised one level.
+   - **Archived**: deleted later but still in history. Anyone with a clone can recover it,
+     so it is never rated below `medium`.
+   - Opt-in checks: breached passwords (HIBP, k-anonymity) and token liveness (`--verify`).
+     Either one makes the finding `critical`.
+5. **Report.** Terminal table, HTML, JSON and SARIF (GitHub Security tab). Secrets are
+   **always masked** (`AKIA****7Q`) and never printed or stored in full.
+
+The **policy gate** decides the exit code: with `--fail-on high`, any `high` or `critical`
+finding returns exit code 1 and stops the pipeline. Exit 0 = clean, 2 = scan error.
+
+### 2. How it is distributed
+
+```
+GitHub repository (source)                 Docker Hub (ready-to-run tool)
+lalamaharramli/LeakLens   ──── build ────► aliazmv/leaklens  (public, amd64 + arm64)
+                                                   ▲
+                                                   │ docker pull
+                                   developers, demos and CI pipelines
+```
+
+The image already contains Python, Git and LeakLens, so users install nothing and build
+nothing: they pull the image and run it.
+
+### 3. Ways to use it
+
+| Who / where | How |
+|---|---|
+| Developer on a laptop | Copy [`bin/leaklens`](bin/leaklens) (Linux/macOS) or [`bin/leaklens.cmd`](bin/leaklens.cmd) (Windows) onto `PATH`, then run `leaklens scan .` in any repo |
+| One-off check | `docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .` |
+| Presentation / demo | `docker compose up`: builds a demo repo with fake secrets, scans it and opens the dashboard at http://localhost:8000 |
+| Another project's CI | Copy a file from [`examples/ci/`](examples/ci) (GitHub Actions, GitLab CI, Jenkins). Every push is scanned and the build fails if a secret is found |
+| Contributors | `pip install -e ".[dev]"`, then `leaklens scan .` (see [Install](#install)) |
+
+### 4. What runs automatically in this repository
+
+On every push to GitHub:
+
+- **LeakLens CI**: ruff, the full test suite on Python 3.11 to 3.13, a demo scan that
+  must find the planted secrets, and a **self-scan** of LeakLens' own history that fails on
+  `high` or above.
+- **Docker image**: builds the image and smoke-tests it (lists the rules and scans this
+  repo). Publishing to Docker Hub from CI is optional and only runs when the
+  `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets exist. Otherwise maintainers publish
+  with `docker buildx build --platform linux/amd64,linux/arm64 -t aliazmv/leaklens:latest --push .`
+
+**In one sentence:** the source lives on GitHub, the ready image lives on Docker Hub, and
+anyone can pull it and check any repository, on a laptop or in a pipeline, with one
+command: which secrets leaked, whether they are still active, and what to fix first.
 
 ---
 
