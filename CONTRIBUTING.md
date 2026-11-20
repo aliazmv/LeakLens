@@ -46,4 +46,4 @@ See [docs/RULES.md](docs/RULES.md).
 ## Releasing
 
 The team lead tags `vX.Y.Z` on `main` after CI passes. Consumers of the GitHub Action pin
-the tag (`uses: <owner>/leaklens@vX.Y.Z`).
+the tag (`uses: lalamaharramli/LeakLens@vX.Y.Z`).

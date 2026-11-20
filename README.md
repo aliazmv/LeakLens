@@ -2,7 +2,7 @@
 
 **Git-History Secret Detection and Exposure Prioritization for DevSecOps**
 
-[![LeakLens CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue)](.github/workflows/leaklens.yml)
+[![LeakLens CI](https://github.com/lalamaharramli/LeakLens/actions/workflows/leaklens.yml/badge.svg)](https://github.com/lalamaharramli/LeakLens/actions/workflows/leaklens.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -83,7 +83,7 @@ Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Requirements: Python 3.11+ and Git on `PATH`.
 
 ```bash
-git clone <repo-url> leaklens && cd leaklens
+git clone https://github.com/lalamaharramli/LeakLens.git && cd LeakLens
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e .                 # core CLI
 pip install -e ".[dashboard]"    # + FastAPI dashboard
@@ -182,7 +182,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
-      - uses: <owner>/leaklens@v0.1.0
+      - uses: lalamaharramli/LeakLens@v0.1.0
         with:
           fail-on: high             # critical|high|medium|low|none
           format: json,html,sarif

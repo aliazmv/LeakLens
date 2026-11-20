@@ -103,7 +103,7 @@ def build_sarif(result: ScanResult) -> dict[str, Any]:
                         "name": "LeakLens",
                         "version": __version__,
                         "semanticVersion": __version__,
-                        "informationUri": "https://github.com/leaklens/leaklens",
+                        "informationUri": "https://github.com/lalamaharramli/LeakLens",
                         "rules": rules,
                     }
                 },
