@@ -260,10 +260,18 @@ Rejected candidates on the demo repository, as reported in `settings.filtered`:
 | inline-ignore | 1 | OpenAI key line marked `# leaklens:ignore` |
 
 **Self-scan:** LeakLens scans its own repository on every CI run with `--fail-on high`.
-During development the self-scan found one real false positive: an f-string
-`"{secret}"` in a test read as a password literal. The fix was the interpolation filter
-(`{name}`, `$VAR`, `%VAR%`), now covered by regression tests. This is how the
-triage-driven tuning loop is meant to work.
+During development the self-scan found four false positives in three classes, each
+fixed generically and covered by a regression test:
+
+| False positive | Root cause | Fix |
+|---|---|---|
+| `f'... = "{secret}"'` in a test | String interpolation read as a literal | Interpolation filter (`{name}`, `$VAR`, `%VAR%`) |
+| `AWS secret = critical` in a Markdown table (x2 docs) | `.md` treated as a config file, so bare words were kept | Markdown/reST are prose; bare identifiers are dropped there |
+| `"api_secret = settings.API_SECRET\n"` in generated source | Trailing literal `\n` escape defeated the code-reference check | Strip trailing `\n`/`\r`/`\t` escapes before the check |
+
+After these fixes the full-history self-scan reports **0 findings** (10+ commits, ~8,000
+added lines), while the demo results are unchanged (14/14, 0 false positives). This is
+the triage-driven tuning loop the roadmap scales up to a public-repository corpus.
 
 ### 5.4 Threats to validity
 
