@@ -44,6 +44,8 @@ CONFIG_SUFFIXES: frozenset[str] = frozenset(
 _CODE_REF_CHARS = set("()[]{}$%")
 _DOTTED_IDENT = re.compile(r"^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+$")
 _BARE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+#: f-string / format / shell / batch interpolation: {name}, {0}, $VAR, %VAR%
+_INTERPOLATION = re.compile(r"\{[A-Za-z_0-9][\w.\[\]'\"]*\}|^\$[A-Za-z_]\w*$|^%[A-Za-z_]\w*%$")
 _GENERIC_RULES = frozenset({"generic-password", "generic-high-entropy"})
 
 
@@ -64,6 +66,8 @@ def is_placeholder(secret: str) -> bool:
     if low in PLACEHOLDER_EXACT:
         return True
     if any(p in low for p in PLACEHOLDER_SUBSTRINGS):
+        return True
+    if _INTERPOLATION.search(s):
         return True
     core = re.sub(r"^(?:[a-z]{2,4}[_-])+", "", low)  # strip prefixes like sk_live_ / ghp_
     if len(core) >= 6 and len(set(core)) <= 3:

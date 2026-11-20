@@ -1,0 +1,245 @@
+{#- LeakLens HTML report. Owner: Ali Azimzada (UX) with Fizuli Gasimov (Reporting).
+    Self-contained: no external CSS/JS/fonts, works offline and as a CI artifact. -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeakLens report: {{ result.repo }}</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6673; --border: #e2e5ea;
+  --accent: #3b5bdb; --row-hover: #f1f3f7;
+  --critical: #c92a2a; --critical-bg: #ffe3e3;
+  --high: #d9480f; --high-bg: #ffe8cc;
+  --medium: #a07a00; --medium-bg: #fff3bf;
+  --low: #1c7ed6; --low-bg: #dbe9fb;
+  --active: #c92a2a; --archived: #5d6673;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --panel: #171b21; --text: #e6e9ee; --muted: #98a1ae; --border: #2a3039;
+    --accent: #7c96ff; --row-hover: #1e232b;
+    --critical: #ff8787; --critical-bg: #3b1416; --high: #ffa94d; --high-bg: #3a2312;
+    --medium: #ffd43b; --medium-bg: #342c0c; --low: #74c0fc; --low-bg: #10283d;
+    --active: #ff8787; --archived: #98a1ae;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 24px 32px 8px; }
+header h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+header h1 span { color: var(--accent); }
+.meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.meta code { font-family: var(--mono); }
+main { padding: 8px 32px 48px; max-width: 1400px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 16px 0; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.card .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.card.critical .value { color: var(--critical); } .card.high .value { color: var(--high); }
+.card.medium .value { color: var(--medium); } .card.low .value { color: var(--low); }
+.card.active .value { color: var(--active); }
+.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--border); margin: 4px 0 20px; }
+.bar div { height: 100%; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); }
+.toolbar input[type=search], .toolbar select { font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.toolbar input[type=search] { flex: 1; min-width: 200px; }
+.chip { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+button.chip { border: 1px solid transparent; cursor: pointer; font-family: inherit; }
+button.chip[aria-pressed=false] { opacity: .35; }
+.sev-critical { color: var(--critical); background: var(--critical-bg); }
+.sev-high { color: var(--high); background: var(--high-bg); }
+.sev-medium { color: var(--medium); background: var(--medium-bg); }
+.sev-low { color: var(--low); background: var(--low-bg); }
+.exp { font-size: 12px; font-weight: 600; }
+.exp-active { color: var(--active); } .exp-archived { color: var(--archived); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+tr.finding { cursor: pointer; } tr.finding:hover { background: var(--row-hover); }
+td.mono, .mono { font-family: var(--mono); font-size: 12.5px; }
+td.file { word-break: break-all; }
+tr.detail td { background: var(--bg); padding: 16px 20px; }
+tr.detail[hidden] { display: none; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .detail-grid { grid-template-columns: 1fr; } main, header { padding-left: 16px; padding-right: 16px; } }
+.detail h4 { margin: 0 0 6px; font-size: 13px; }
+.detail ol { margin: 0; padding-left: 20px; } .detail li { margin: 4px 0; }
+.kv { display: grid; grid-template-columns: 130px 1fr; gap: 2px 12px; font-size: 13px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-all; }
+pre.snippet { margin: 8px 0 0; padding: 8px 10px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 6px; white-space: pre-wrap; word-break: break-all; font-family: var(--mono); font-size: 12px; }
+.empty { padding: 40px; text-align: center; color: var(--muted); }
+.tag { display: inline-block; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin-right: 4px; color: var(--muted); }
+footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>LeakLens</span> secret exposure report: {{ result.repo }}</h1>
+  <div class="meta">
+    {{ result.scan_mode }} scan of <code>{{ result.repo_path }}</code> &middot;
+    {{ result.commits_scanned }} commits &middot; {{ result.lines_scanned }} added lines &middot;
+    {{ "%.1f"|format(result.duration_seconds) }}s &middot;
+    {{ result.scanned_at.strftime("%Y-%m-%d %H:%M UTC") }} &middot; LeakLens {{ result.version }}
+  </div>
+</header>
+<main>
+  {% set sev = summary.by_severity %}
+  <section class="cards" aria-label="Summary">
+    <div class="card"><div class="label">Findings</div><div class="value">{{ summary.total }}</div></div>
+    <div class="card critical"><div class="label">Critical</div><div class="value">{{ sev.critical }}</div></div>
+    <div class="card high"><div class="label">High</div><div class="value">{{ sev.high }}</div></div>
+    <div class="card medium"><div class="label">Medium</div><div class="value">{{ sev.medium }}</div></div>
+    <div class="card low"><div class="label">Low</div><div class="value">{{ sev.low }}</div></div>
+    <div class="card active"><div class="label">Active (in HEAD)</div><div class="value">{{ summary.active }}</div></div>
+    <div class="card"><div class="label">Archived (history)</div><div class="value">{{ summary.archived }}</div></div>
+    {% if summary.breached %}<div class="card critical"><div class="label">Breached</div><div class="value">{{ summary.breached }}</div></div>{% endif %}
+  </section>
+  {% if summary.total %}
+  <div class="bar" title="Severity distribution" role="img"
+       aria-label="critical {{ sev.critical }}, high {{ sev.high }}, medium {{ sev.medium }}, low {{ sev.low }}">
+    {% for s in ["critical", "high", "medium", "low"] %}{% if sev[s] %}<div style="width: {{ 100 * sev[s] / summary.total }}%; background: var(--{{ s }})"></div>{% endif %}{% endfor %}
+  </div>
+  {% endif %}
+
+  <section class="panel">
+    <div class="toolbar">
+      {% for s in ["critical", "high", "medium", "low"] %}
+      <button class="chip sev-{{ s }}" data-sev="{{ s }}" aria-pressed="true">{{ s }} {{ sev[s] }}</button>
+      {% endfor %}
+      <select id="exposure" aria-label="Exposure">
+        <option value="">All exposure</option>
+        <option value="active">Active only</option>
+        <option value="archived">Archived only</option>
+      </select>
+      <select id="category" aria-label="Category">
+        <option value="">All categories</option>
+        {% for c in summary.by_category %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+      <input type="search" id="q" placeholder="Filter by file, rule, author, commit..." aria-label="Search">
+      <span id="count" class="meta"></span>
+    </div>
+    {% if result.findings %}
+    <table>
+      <thead><tr>
+        <th>Severity</th><th>Rule</th><th>Location</th><th>Exposure</th><th>Secret (masked)</th>
+        <th>Commit</th><th>Author</th><th>Date</th><th>Conf.</th>
+      </tr></thead>
+      <tbody>
+      {% for f in result.findings %}
+        <tr class="finding" data-id="{{ f.id }}" data-sev="{{ f.severity.value }}" data-exp="{{ f.exposure_status.value }}"
+            data-cat="{{ f.category }}" data-text="{{ (f.file ~ ' ' ~ f.rule_id ~ ' ' ~ f.rule_name ~ ' ' ~ f.author ~ ' ' ~ f.commit_sha)|lower }}"
+            tabindex="0" aria-expanded="false">
+          <td><span class="chip sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
+          <td>{{ f.rule_name }}<br><span class="meta mono">{{ f.rule_id }}</span></td>
+          <td class="file mono">{{ f.file }}:{{ f.line }}</td>
+          <td><span class="exp exp-{{ f.exposure_status.value }}">{{ f.exposure_status.value|upper }}</span>
+            {% if f.breach_status.value == "found" %}<br><span class="chip sev-critical">breached</span>{% endif %}
+            {% if f.verification.value == "live" %}<br><span class="chip sev-critical">live</span>{% endif %}</td>
+          <td class="mono">{{ f.secret_masked }}</td>
+          <td class="mono">{{ f.commit_sha|short }}</td>
+          <td>{{ f.author }}</td>
+          <td>{{ f.commit_date|date }}</td>
+          <td>{{ f.confidence_label }}</td>
+        </tr>
+        <tr class="detail" data-for="{{ f.id }}" hidden>
+          <td colspan="9" class="detail">
+            <div class="detail-grid">
+              <div>
+                <h4>Impact</h4>
+                <p>{{ f.impact }}</p>
+                <dl class="kv">
+                  <dt>Finding ID</dt><dd class="mono">{{ f.id }}</dd>
+                  <dt>Category</dt><dd>{{ f.category }}</dd>
+                  <dt>First seen</dt><dd class="mono">{{ f.first_seen_commit|short(12) }} ({{ f.first_seen_date|date }})</dd>
+                  <dt>Last seen</dt><dd class="mono">{{ f.last_seen_commit|short(12) }} ({{ f.last_seen_date|date }})</dd>
+                  <dt>Occurrences</dt><dd>{{ f.occurrences }} commit(s), {{ f.impact_radius.authors }} author(s), {{ f.impact_radius.files }} file(s)</dd>
+                  <dt>In HEAD at</dt><dd class="mono">{{ f.head_locations|join(", ") or "-" }}</dd>
+                  <dt>Entropy</dt><dd>{{ "%.2f"|format(f.entropy) }} bits/char</dd>
+                  <dt>Confidence</dt><dd>{{ "%.2f"|format(f.confidence) }} ({{ f.confidence_label }})</dd>
+                  <dt>Breach / verify</dt><dd>{{ f.breach_status.value }} / {{ f.verification.value }}</dd>
+                  <dt>Fingerprint</dt><dd class="mono">{{ f.fingerprint|short(16) }}...</dd>
+                </dl>
+                {% if f.tags %}<p>{% for t in f.tags %}<span class="tag">{{ t }}</span>{% endfor %}</p>{% endif %}
+                <pre class="snippet">{{ f.snippet }}</pre>
+              </div>
+              <div>
+                <h4>Remediation: {{ f.remediation_title }}</h4>
+                <ol>{% for step in f.remediation %}<li>{{ step }}</li>{% endfor %}</ol>
+              </div>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="empty" id="no-match" hidden>No findings match the current filters.</div>
+    {% else %}
+    <div class="empty">No secrets found. {{ result.commits_scanned }} commits scanned.</div>
+    {% endif %}
+  </section>
+
+  {% if result.dependency_advisories %}
+  <h2 style="font-size:16px;margin-top:28px">Supply-chain context (OSV.dev)</h2>
+  <section class="panel">
+    <table>
+      <thead><tr><th>Package</th><th>Version</th><th>Ecosystem</th><th>Manifest</th><th>Advisories</th></tr></thead>
+      <tbody>
+      {% for a in result.dependency_advisories %}
+        <tr><td class="mono">{{ a.package }}</td><td class="mono">{{ a.version }}</td><td>{{ a.ecosystem }}</td>
+          <td class="mono">{{ a.manifest }}</td><td class="mono">{{ a.vuln_ids|join(", ") }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  {% if result.errors %}
+  <h2 style="font-size:16px;margin-top:28px">Scan warnings</h2>
+  <ul>{% for e in result.errors %}<li class="mono">{{ e }}</li>{% endfor %}</ul>
+  {% endif %}
+</main>
+<footer>
+  Secrets are masked (first 4 + **** + last 2) and identified by SHA-256 fingerprint. Full values are never written to this report.
+  Archived findings are no longer in HEAD but remain in Git history: rotate them too.
+</footer>
+<script>
+(function () {
+  var rows = Array.prototype.slice.call(document.querySelectorAll("tr.finding"));
+  var chips = Array.prototype.slice.call(document.querySelectorAll("button.chip[data-sev]"));
+  var q = document.getElementById("q"), exp = document.getElementById("exposure"),
+      cat = document.getElementById("category"), count = document.getElementById("count"),
+      none = document.getElementById("no-match");
+  function detail(row) { return document.querySelector('tr.detail[data-for="' + row.dataset.id + '"]'); }
+  function apply() {
+    var on = {}; chips.forEach(function (c) { on[c.dataset.sev] = c.getAttribute("aria-pressed") === "true"; });
+    var needle = (q.value || "").toLowerCase().trim(), shown = 0;
+    rows.forEach(function (r) {
+      var ok = on[r.dataset.sev] && (!exp.value || r.dataset.exp === exp.value) &&
+               (!cat.value || r.dataset.cat === cat.value) && (!needle || r.dataset.text.indexOf(needle) !== -1);
+      r.hidden = !ok; if (!ok) { detail(r).hidden = true; r.setAttribute("aria-expanded", "false"); }
+      if (ok) shown++;
+    });
+    if (count) count.textContent = shown + " of " + rows.length + " shown";
+    if (none) none.hidden = shown !== 0 || rows.length === 0;
+  }
+  chips.forEach(function (c) { c.addEventListener("click", function () {
+    c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") === "true" ? "false" : "true"); apply(); }); });
+  [q, exp, cat].forEach(function (el) { if (el) el.addEventListener("input", apply); });
+  rows.forEach(function (r) {
+    function toggle() { var d = detail(r); d.hidden = !d.hidden; r.setAttribute("aria-expanded", String(!d.hidden)); }
+    r.addEventListener("click", toggle);
+    r.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

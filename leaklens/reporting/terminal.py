@@ -1,0 +1,64 @@
+"""Rich terminal summary.
+
+Author/Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+"""
+
+from __future__ import annotations
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
+from leaklens.models import ExposureStatus, ScanResult
+
+SEV_STYLE = {
+    "critical": "bold white on red",
+    "high": "bold red",
+    "medium": "yellow",
+    "low": "cyan",
+}
+
+
+def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
+    """Print a summary panel and the top findings table (masked values only)."""
+    s = result.summary
+    sev = s.by_severity
+    head = Text()
+    head.append(f"{result.repo}", style="bold")
+    head.append(
+        f"  ({result.scan_mode}, {result.commits_scanned} commits, "
+        f"{result.lines_scanned} added lines, {result.duration_seconds:.1f}s)\n"
+    )
+    head.append(f"Findings: {s.total}   ")
+    for name in ("critical", "high", "medium", "low"):
+        head.append(f"{name}: {sev.get(name, 0)}", style=SEV_STYLE[name])
+        head.append("   ")
+    head.append(f"\nActive (in HEAD): {s.active}   Archived (history only): {s.archived}")
+    if s.breached or s.verified_live:
+        head.append(f"   Breached: {s.breached}   Verified live: {s.verified_live}", style="red")
+    console.print(Panel(head, title="LeakLens scan summary", border_style="blue"))
+
+    if not result.findings:
+        console.print("[green]No secrets found.[/green]")
+        return
+    table = Table(show_lines=False, header_style="bold")
+    table.add_column("Severity", no_wrap=True)
+    table.add_column("Rule", overflow="fold")
+    table.add_column("Location", overflow="fold")
+    table.add_column("Exposure", no_wrap=True)
+    table.add_column("Secret", no_wrap=True)
+    table.add_column("Commit", no_wrap=True)
+    for f in result.findings[:top]:
+        exp_style = "bold red" if f.exposure_status == ExposureStatus.ACTIVE else "dim"
+        table.add_row(
+            Text(f.severity.value.upper(), style=SEV_STYLE[f.severity.value]),
+            f.rule_id,
+            f"{f.file}:{f.line}",
+            Text(f.exposure_status.value, style=exp_style),
+            f.secret_masked,
+            f.commit_sha[:8],
+        )
+    console.print(table)
+    if len(result.findings) > top:
+        console.print(f"[dim]... and {len(result.findings) - top} more (see the reports)[/dim]")

@@ -48,7 +48,8 @@ def test_high_entropy_detection() -> None:
 @pytest.mark.parametrize(
     "value",
     ["changeme", "AKIAIOSFODNN7EXAMPLE", "your-api-key-here", "xxxxxxxxxxxxxxxx", "<TOKEN>",
-     "${DB_PASSWORD}", "{{ secret }}", "password", "sk_live_" + "0" * 24, "********"],
+     "${DB_PASSWORD}", "{{ secret }}", "password", "sk_live_" + "0" * 24, "********",
+     "{secret}", "{config.api_key}", "$DB_PASS", "%API_TOKEN%"],
 )
 def test_placeholders(value: str) -> None:
     assert is_placeholder(value)
