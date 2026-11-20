@@ -117,6 +117,19 @@ def test_unquoted_identifier_only_kept_in_config_files() -> None:
     ]
 
 
+def test_self_scan_regressions() -> None:
+    # prose in Markdown tables is not a config assignment
+    prose = "| Base | e.g. AWS secret = critical, Google key = medium |"
+    assert _scan([prose], path="README.md") == []
+    # code inside a Python string literal with a trailing \n escape
+    assert _scan([r'    "api_secret = settings.API_SECRET\n"'], path="leaklens/demo.py") == []
+    assert _scan([r'    "password = new_password\n"'], path="gen.py") == []
+    # a real literal password in a config file is still reported
+    assert [c.rule.id for c in _scan(["password: Wint3r2024xyz"], path="db.yml")] == [
+        "generic-password"
+    ]
+
+
 def test_test_paths_lower_confidence() -> None:
     gh = fakes.make("github-pat")
     normal = _scan([f'T = "{gh}"'], path="src/a.py")[0]

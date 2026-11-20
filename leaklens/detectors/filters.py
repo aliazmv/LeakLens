@@ -38,7 +38,7 @@ CONFIG_SUFFIXES: frozenset[str] = frozenset(
     {
         ".env", ".ini", ".cfg", ".conf", ".config", ".properties", ".yml", ".yaml", ".toml",
         ".json", ".xml", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".tf", ".tfvars",
-        ".txt", ".md", ".rst", ".sql", ".npmrc", ".pypirc", ".netrc", ".dockerfile",
+        ".txt", ".sql", ".npmrc", ".pypirc", ".netrc", ".dockerfile",
     }
 )
 _CODE_REF_CHARS = set("()[]{}$%")
@@ -75,8 +75,17 @@ def is_placeholder(secret: str) -> bool:
     return core in ("0123456789", "123456789", "1234567890", "abcdefghijklmnopqrstuvwxyz")
 
 
+_TRAILING_ESCAPES = re.compile(r"(?:\\[nrt])+$")
+
+
+def strip_trailing_escapes(value: str) -> str:
+    r"""Drop literal ``\n`` / ``\r`` / ``\t`` escapes left by matching inside a string literal."""
+    return _TRAILING_ESCAPES.sub("", value)
+
+
 def looks_like_code_reference(value: str) -> bool:
     """True if an unquoted value is an expression rather than a literal."""
+    value = strip_trailing_escapes(value)
     if any(c in _CODE_REF_CHARS for c in value):
         return True
     return bool(_DOTTED_IDENT.match(value))
@@ -154,7 +163,8 @@ class FindingFilter:
             quoted = bool(match.groups.get("q"))
             if not quoted and looks_like_code_reference(match.secret):
                 return FilterDecision(False, "code-reference")
-            if not quoted and _BARE_IDENT.match(match.secret) and not is_config_path(path):
+            bare = _BARE_IDENT.match(strip_trailing_escapes(match.secret))
+            if not quoted and bare and not is_config_path(path):
                 return FilterDecision(False, "identifier")
             if entropy < 2.5:
                 delta -= 0.2
