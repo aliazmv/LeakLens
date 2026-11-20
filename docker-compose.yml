@@ -6,9 +6,10 @@
 #
 # Reports are written to ./reports on the host.
 
+# The public image is pulled from Docker Hub; if it is unavailable, Compose builds it locally.
 x-leaklens: &leaklens
   build: .
-  image: leaklens:latest
+  image: aliazmv/leaklens:latest
 
 services:
   # 1) Builds the demo repository (FAKE secrets) and scans it.

@@ -92,7 +92,34 @@ pip install -e ".[dev]"          # + pytest, ruff (contributors)
 
 ### Docker (no local Python needed)
 
-Works the same on Linux, macOS and Windows; only Docker is required.
+Works the same on Linux, macOS and Windows; only Docker is required. A public multi-arch
+image (amd64 + arm64) is published to Docker Hub as
+[`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) by
+`.github/workflows/docker.yml` on every push to `main` (`:latest`) and every `v*` tag.
+
+```bash
+docker pull aliazmv/leaklens
+docker run --rm -v "$PWD:/target:ro" aliazmv/leaklens scan /target    # Linux/macOS
+docker run --rm -v "${PWD}:/target:ro" aliazmv/leaklens scan /target  # PowerShell
+docker run --rm aliazmv/leaklens rules list
+```
+
+Use it in any CI pipeline (checkout with full history, then run the image):
+
+```yaml
+# GitHub Actions
+- uses: actions/checkout@v4
+  with: { fetch-depth: 0 }
+- run: docker run --rm -v "$PWD:/target" aliazmv/leaklens scan /target --format json,sarif --out /target/leaklens-reports --fail-on high
+
+# GitLab CI
+leaklens:
+  image: { name: aliazmv/leaklens:latest, entrypoint: [""] }
+  variables: { GIT_DEPTH: "0" }
+  script: [leaklens scan . --fail-on high]
+```
+
+With Compose (pulls the image, or builds it locally if offline):
 
 ```bash
 docker compose up --build          # demo repo -> scan -> dashboard at http://localhost:8000

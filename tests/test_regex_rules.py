@@ -60,6 +60,14 @@ def test_generic_password_variants() -> None:
     assert "generic-password" not in _ids("password = x")  # too short
 
 
+def test_generic_password_ignores_shell_variable_references() -> None:
+    # "$PWD:/target" is the shell's working directory, not a password assignment.
+    assert "generic-password" not in _ids('docker run -v "$PWD:/target:ro" leaklens scan /target')
+    assert "generic-password" not in _ids("cp $DB_PASSWORD:/etc/app/conf /tmp")
+    pw = fakes.password(random.Random(3))
+    assert "generic-password" in _ids(f"export DB_PASSWORD={pw}")
+
+
 def test_overlap_prefers_specific_rule() -> None:
     token = fakes.github_pat(random.Random(3))
     ids = _ids(f'GITHUB_TOKEN = "{token}"')

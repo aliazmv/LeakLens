@@ -1,0 +1,80 @@
+# Build and publish the public LeakLens image (linux/amd64 + linux/arm64).
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+#
+#   push to main  -> aliazmv/leaklens:latest, :sha-<short>
+#   tag v1.2.3    -> aliazmv/leaklens:1.2.3, :1.2, :latest
+#
+# Needs two repository secrets, DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a Docker Hub access token
+# with Read & Write scope). The same image is also pushed to ghcr.io with GITHUB_TOKEN.
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths: ["Dockerfile", ".dockerignore", "pyproject.toml", "leaklens/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOCKERHUB_IMAGE: aliazmv/leaklens
+  GHCR_IMAGE: ghcr.io/lalamaharramli/leaklens
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: |
+            ${{ env.DOCKERHUB_IMAGE }}
+            ${{ env.GHCR_IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: |
+          docker build -t leaklens:smoke .
+          docker run --rm leaklens:smoke rules list | tail -n 3
