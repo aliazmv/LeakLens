@@ -3,7 +3,7 @@
 leaklens:
   stage: test
   image:
-    name: aliazmv/leaklens:0.1.0
+    name: aliazmv/leaklens:0.2.0
     entrypoint: [""]
   variables:
     GIT_DEPTH: "0"            # full history - LeakLens scans every commit

@@ -147,6 +147,12 @@ class EntropyDetector:
             # Drop candidate if it is embedded inside a URL
             if any(u_start <= start and end <= u_end for u_start, u_end in url_spans):
                 continue
+            # Drop candidate that is a segment of a Windows registry / file path (\...\) or
+            # a {GUID}: Sysmon, Wazuh and Sigma configs are full of public class IDs
+            before = text[start - 1] if start else ""
+            after = text[end] if end < len(text) else ""
+            if "\\" in (before, after) or (before == "{" and after == "}"):
+                continue
             # Drop candidate if it is a filename with common extension
             after_span = text[start : min(len(text), end + 10)]
             if _FILE_EXT_RE.match(after_span):

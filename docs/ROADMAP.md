@@ -12,7 +12,7 @@ Legend: [x] done during hackathon · [ ] planned
 ## Week 1: Hardening and evaluation
 
 ### Day 1 (Mon): Baseline and test corpus
-- [ ] Freeze v0.1.0 tag; set up branch protection plus the LeakLens self-scan as a required check. **Lala Maharramli** [Fizuli]
+- [ ] Freeze the release tag (v0.2.0 published); set up branch protection plus the LeakLens self-scan as a required check. **Lala Maharramli** [Fizuli]
 - [ ] Build an evaluation corpus: 10 public repositories (various languages/sizes) + the demo repo + 3 synthetic repos with known ground truth. **Khayyam Sharbatli** [Heydar]
 - [ ] Define metrics: precision, recall, findings/1k commits, scan time, peak RSS. **Khayyam Sharbatli**
 

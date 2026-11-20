@@ -11,7 +11,7 @@ pipeline {
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-            aliazmv/leaklens:0.1.0 \
+            aliazmv/leaklens:0.2.0 \
             scan . --format json,html,sarif --out leaklens-reports --fail-on high
         '''
       }
