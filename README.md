@@ -94,8 +94,8 @@ pip install -e ".[dev]"          # + pytest, ruff (contributors)
 
 Only Docker is required; works the same on Linux, macOS and Windows. The public multi-arch
 image (amd64 + arm64) [`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) is
-rebuilt by `.github/workflows/docker.yml` on every push to `main` (`:latest`) and every
-`v*` tag (`:X.Y.Z`). You only pull it.
+published by the maintainers; you only pull it. `.github/workflows/docker.yml` builds and
+smoke-tests the image on every change (publishing from CI is optional, see the file).
 
 **1. One-off run** (from inside the repository you want to scan):
 
