@@ -1,0 +1,50 @@
+# LeakLens with Docker Compose
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+#
+#   docker compose up --build            # build demo repo -> scan -> dashboard on http://localhost:8000
+#   TARGET=/path/to/repo docker compose run --rm scan     # scan any local repository
+#
+# Reports are written to ./reports on the host.
+
+x-leaklens: &leaklens
+  build: .
+  image: leaklens:latest
+
+services:
+  # 1) Builds the demo repository (FAKE secrets) and scans it.
+  #    --fail-on none: the demo is supposed to contain findings, so do not fail the stack.
+  demo:
+    <<: *leaklens
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        python -m leaklens.demo /work/demo/demo-repo --force &&
+        leaklens scan /work/demo/demo-repo --format json,html,sarif --out /work/reports --fail-on none
+    volumes:
+      - demo-repo:/work/demo
+      - ./reports:/work/reports
+
+  # 2) Dashboard over ./reports. Published on 127.0.0.1 only (the dashboard has no auth).
+  dashboard:
+    <<: *leaklens
+    command: ["dashboard", "--reports", "/work/reports", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./reports:/work/reports:ro
+    depends_on:
+      demo:
+        condition: service_completed_successfully
+
+  # 3) Scan any repository: TARGET=../my-repo docker compose run --rm scan
+  #    Extra flags: docker compose run --rm scan scan /target --fail-on critical
+  scan:
+    <<: *leaklens
+    profiles: ["scan"]
+    command: ["scan", "/target", "--format", "json,html,sarif", "--out", "/work/reports"]
+    volumes:
+      - ${TARGET:-.}:/target:ro
+      - ./reports:/work/reports
+
+volumes:
+  demo-repo:

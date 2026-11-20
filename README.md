@@ -90,6 +90,23 @@ pip install -e ".[dashboard]"    # + FastAPI dashboard
 pip install -e ".[dev]"          # + pytest, ruff (contributors)
 ```
 
+### Docker (no local Python needed)
+
+Works the same on Linux, macOS and Windows; only Docker is required.
+
+```bash
+docker compose up --build          # demo repo -> scan -> dashboard at http://localhost:8000
+TARGET=/path/to/repo docker compose run --rm scan              # scan your own repo
+TARGET=/path/to/repo docker compose run --rm scan scan /target --fail-on critical
+docker compose down -v             # stop and remove the demo volume
+```
+
+On Windows PowerShell set the target with `$env:TARGET="C:\path\to\repo"` first.
+Reports land in `./reports`. The target is mounted read-only, the container runs as a
+non-root user and the dashboard is published on `127.0.0.1` only (it has no auth).
+Plain `docker` works too: `docker build -t leaklens .` then
+`docker run --rm -v "$PWD:/target:ro" leaklens scan /target`.
+
 ## Usage
 
 ```bash
