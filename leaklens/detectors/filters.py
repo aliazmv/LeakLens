@@ -109,6 +109,19 @@ _PASSWORD_HASH = re.compile(
 )
 _HASH_KEY_WORDS: tuple[str, ...] = ("hash", "digest", "checksum", "fingerprint", "salted")
 _ALPHA_RUN = re.compile(r"[a-z]+")
+#: extensionless credential / config files (``~/.aws/credentials``, ``.s3cfg``, ``.netrc``)
+CREDENTIAL_FILENAMES: frozenset[str] = frozenset(
+    {
+        "credentials", "config", ".credentials", ".s3cfg", ".netrc", ".pgpass", ".boto",
+        ".git-credentials", ".esmtprc", ".ftpconfig", ".my.cnf", ".dockercfg", "htpasswd",
+    }
+)
+#: RFC 2606 / documentation hosts used in URL examples
+EXAMPLE_HOSTS: tuple[str, ...] = (
+    "example.com", "example.org", "example.net", ".example", ".test", ".invalid",
+)
+#: characters that never occur in a PEM base64 body (a header inside code / config)
+_NOT_PEM_BODY = re.compile(r"[\[\]\"'$(){}|\\<>;,]")
 #: USER_OAUTH_TOKEN, YOUR_API_SECRET: an upper-case name used as a value placeholder
 _CONSTANT_PLACEHOLDER = re.compile(r"^[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD|PASS)[A-Z0-9_]*$")
 _CODE_REF_CHARS = set("()[]{}$%")
@@ -167,6 +180,8 @@ def is_config_path(path: str) -> bool:
     name = p.name.lower()
     if name.startswith(".env") or name in {"dockerfile", "docker-compose.yml", "procfile"}:
         return True
+    if name in CREDENTIAL_FILENAMES or (name.startswith(".") and not p.suffix):
+        return True  # dotfiles without an extension are configuration (.s3cfg, .netrc)
     return p.suffix.lower() in CONFIG_SUFFIXES
 
 
@@ -264,6 +279,8 @@ class FindingFilter:
             return FilterDecision(False, "allowlist-regex")
         if rule.id != "private-key" and is_placeholder(match.secret):
             return FilterDecision(False, "placeholder")
+        if rule.id == "private-key" and _NOT_PEM_BODY.search(match.secret):
+            return FilterDecision(False, "pem-header-in-code")  # e.g. a scanner rule string
         if any(v in match.secret for v in KNOWN_SAMPLE_VALUES):
             return FilterDecision(False, "documented-sample")
         if rule.id == "jwt" and is_sample_jwt(match.secret):
@@ -292,6 +309,16 @@ class FindingFilter:
         # Ignore mock REST Client API fixtures (.rest / .http)
         if rule.id in _GENERIC_RULES and path_ext in {".rest", ".http"}:
             return FilterDecision(False, "rest-client-fixture")
+
+        if rule.id in ("url-credentials", "xml-password"):
+            host = str(match.groups.get("host") or "").lower()
+            if host.endswith(EXAMPLE_HOSTS) or host in ("host", "hostname", "proxy"):
+                return FilterDecision(False, "example-host")
+            if is_dummy_password(match.secret):
+                if not is_config_path(path):
+                    return FilterDecision(False, "dummy-password")
+                delta -= 0.3
+                tags.append("dummy-value")
 
         if rule.id == "generic-password":
             key_name = str(match.groups.get("key") or "").lower().strip()
@@ -355,8 +382,10 @@ class FindingFilter:
             if any(v in line_low for v in verif_markers):
                 return FilterDecision(False, "site-verification")
 
-            # Plain comment prose lines in non-config code
-            comment_prefixes = ("#", "//", "/*", "*")
+            # Plain comment prose lines in non-config code. In .npmrc "//registry/:" is
+            # a scoped setting, not a comment.
+            npmrc = PurePosixPath(path_posix).name == ".npmrc"
+            comment_prefixes = ("#", ";") if npmrc else ("#", "//", "/*", "*")
             assign_seps = ('="', "='", '": "', "': '", ': "', ": '")
             if stripped_line.startswith(comment_prefixes) and not any(
                 sep in stripped_line for sep in assign_seps

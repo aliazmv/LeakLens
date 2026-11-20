@@ -126,7 +126,25 @@ production secrets (flask, requests, express, fastapi): findings went from **527
 (-87%)** and `high`+ from **112 to 43**, while the demo repository still yields all 14
 planted secrets.
 
-## Current rule set (34)
+### Detection coverage: leaky-repo benchmark
+
+[Plazmaz/leaky-repo](https://github.com/Plazmaz/leaky-repo) ships a ground-truth list of
+43 files that contain secrets. Fixes made from that benchmark:
+
+| Gap | Fix |
+|---|---|
+| `~/.aws/credentials`, `.s3cfg`, `.netrc` values dropped as "identifier" | extensionless dotfiles and known credential file names count as config files |
+| `//registry.npmjs.org/:_authToken=` treated as a `//` comment | `.npmrc` comments are `#` / `;` only; new `npmrc-auth` rule |
+| `https://user:pass@host` and `.git-credentials` not detected | new `url-credentials` rule; example hosts and dummy passwords filtered outside credential files |
+| FileZilla / IDE `<Pass>...</Pass>` not detected | new `xml-password` rule |
+| A PEM header inside a scanner's rule file reported as a private key | PEM bodies containing code characters are rejected |
+
+Result: files found **22 -> 28 of 43 (51% -> 65%)**, false positives **1 -> 0**, while the
+four-project false-positive benchmark stays at 70 findings. Still out of scope by design:
+password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
+(`.pgpass`, positional `login(user, pass)` calls, bare `master.key` files).
+
+## Current rule set (37)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
@@ -134,5 +152,7 @@ token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database
-URIs with credentials, generic password/secret assignments, and the generic high-entropy
+URIs with credentials, credentials in other URLs (`https://user:pass@host`, git credential
+store), npm `_auth` / `_authToken` in `.npmrc`, passwords in XML elements (FileZilla,
+IDE configs), generic password/secret assignments, and the generic high-entropy
 detector.

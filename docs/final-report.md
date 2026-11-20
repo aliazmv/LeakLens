@@ -135,7 +135,7 @@ is excellent but tied to GitHub hosting. LeakLens runs on any Git repository, of
  [git/history.py]  git log --all -p --unified=0  --> stream of (commit, file, added lines)
           |
  [detectors/pipeline.py]
-     regex.py   : 34 rules, keyword prefilter, PEM multi-line reassembly, overlap resolution
+     regex.py   : 37 rules, keyword prefilter, PEM multi-line reassembly, overlap resolution
      entropy.py : Shannon entropy (base64/hex), char-class heuristics
      filters.py : placeholders, interpolation, code refs, test paths, allowlist, inline ignore
           |
@@ -191,7 +191,7 @@ Further detail: `docs/ARCHITECTURE.md`.
 |---|---|---|
 | CLI & config | Typer commands `scan`, `scan-multi`, `report`, `dashboard`, `rules list`; `.leaklens.yml` validated by Pydantic (unknown keys rejected) | Lala Maharramli |
 | History engine | Streaming `subprocess.Popen` parser with a header-aware state machine, `\x01`-delimited commit marker, CRLF handling, 20k-line chunking, stderr spooled to a temp file to avoid pipe deadlocks | Lala Maharramli |
-| Rules | 34 YAML rules; named `secret` group; keyword prefilter; priority-based overlap resolution; PEM bodies reassembled from consecutive added lines or `\n`-escaped single lines | Lala Aliyeva |
+| Rules | 37 YAML rules; named `secret` group; keyword prefilter; priority-based overlap resolution; PEM bodies reassembled from consecutive added lines or `\n`-escaped single lines | Lala Aliyeva |
 | Entropy & filters | Length-aware thresholds `min(cfg, k·log₂ n)`; character-class rules reject identifiers and paths; 8 filter layers; rejection counters | Khayyam Sharbatli |
 | Exposure & scoring | One `git cat-file --batch` process over the HEAD tree; a combined escaped-regex alternation finds which history secrets remain; impact radius and narrative | Heydar Ibrahimov |
 | Intelligence | HIBP range API with padding, per-prefix cache and circuit breaker; OSV batch API for `requirements*.txt` / `package.json`; verifiers for GitHub, Slack, Stripe | Heydar Ibrahimov |

@@ -245,3 +245,44 @@ def test_high_risk_file_types_raise_confidence() -> None:
     base = _scan([f'DB_PASSWORD="{pw}"'], path="app/settings.py")[0].confidence
     risky = _scan([f'DB_PASSWORD="{pw}"'], path="backup/settings.bak")[0]
     assert "high-risk-file" in risky.tags and risky.confidence > base
+
+
+# --- leaky-repo gaps: URL credentials, credential dotfiles, .npmrc, XML, PEM in code ----
+
+
+def test_url_credentials_real_vs_documentation() -> None:
+    pw = fakes.password(random.Random(21))
+    assert "url-credentials" in _ids([f"https://deploy:{pw}@git.internal.io/app.git"])
+    # documentation / test URLs: example hosts and dummy passwords
+    assert _ids(["proxies = {'http': 'http://user:pass@10.10.1.10:3128/'}"]) == []
+    assert _ids([f"see http://tobi:{pw}@example.com"]) == []
+    # in a credential store a weak value may be real: kept, but down-ranked
+    kept = _scan(["https://bob:" + "password!#@498@github.com"], path=".git-credentials")
+    assert kept and "dummy-value" in kept[0].tags
+
+
+def test_extensionless_credential_files_are_config() -> None:
+    from leaklens.detectors.filters import is_config_path
+
+    for name in ("cloud/.credentials", "cloud/.s3cfg", ".netrc", "home/.aws/credentials"):
+        assert is_config_path(name), name
+    rng = random.Random(22)
+    bare = "".join(rng.choice(fakes.ALNUM) for _ in range(40))
+    assert _ids([f"aws_secret_access_key = {bare}"], path="cloud/.credentials") != []
+
+
+def test_npmrc_registry_lines_and_xml_passwords() -> None:
+    rng = random.Random(23)
+    tok = "".join(rng.choice(fakes.HEX) for _ in range(36))
+    assert "npmrc-auth" in _ids([f"//registry.npmjs.org/:_authToken={tok}"], path=".npmrc")
+    pw = fakes.password(random.Random(24))
+    assert "xml-password" in _ids([f"<Pass>{pw}</Pass>"], path="filezilla/sitemanager.xml")
+
+
+def test_pem_header_inside_scanner_config_is_not_a_key() -> None:
+    lines = [
+        "regex = '''-----BEGIN EC PRIVATE KEY-----'''",
+        'tags = ["key", "EC"]',
+        "",
+    ]
+    assert [c for c in _scan(lines, path="gitleaks.toml") if c.rule.id == "private-key"] == []

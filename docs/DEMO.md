@@ -63,7 +63,7 @@ exit code: 1
 ```
 
 **Point at:**
-1. **14/14 planted secrets found** in 0.1 s, across 34 rules plus entropy.
+1. **14/14 planted secrets found** in 0.1 s, across 37 rules plus entropy.
 2. **Active vs archived**: the `.env` secrets are ARCHIVED but still high/critical.
 3. `app/payments.py` exists only on the **unmerged branch** `feature/payments-v2`, and
    `--all` caught it.

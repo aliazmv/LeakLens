@@ -41,7 +41,7 @@ Git history ──► 1. Read ──► 2. Detect ──► 3. Filter ──► 
 
 1. **Read.** `git log --all -p` is streamed and the lines *added* in every commit, on every
    branch and tag, are extracted.
-2. **Detect.** 34 rules (AWS, GitHub, Stripe, Square, Shopify, Slack, Google, private keys, DB URIs,
+2. **Detect.** 37 rules (AWS, GitHub, Stripe, Square, Shopify, Slack, Google, private keys, DB and URL credentials,
    passwords and more) plus an entropy check that catches random-looking secrets with no
    known prefix.
 3. **Filter.** False positives are dropped: placeholders (`password="changeme"`),
@@ -104,7 +104,7 @@ command: which secrets leaked, whether they are still active, and what to fix fi
 
 ### 24-Hour Hackathon MVP Expectations
 - [x] **Repository Scanning:** Analyze a single repository's full Git commit history across all branches and tags (`git log --all -p`, streamed with constant memory overhead).
-- [x] **Secret Detection:** Identify hardcoded API keys, tokens, passwords, and private certificates using 34 provider-specific regex rules and Shannon entropy heuristics for high-entropy secrets without known prefixes.
+- [x] **Secret Detection:** Identify hardcoded API keys, tokens, passwords, and private certificates using 37 provider-specific regex rules and Shannon entropy heuristics for high-entropy secrets without known prefixes.
 - [x] **Findings Classification:** Categorize findings with severity levels (`critical`, `high`, `medium`, `low`), confidence scores (0..1), and impact metadata (blast radius, compromised capabilities).
 - [x] **Report Generation:** Generate structured machine-readable JSON reports, self-contained interactive HTML dashboards, SARIF 2.1.0 (for GitHub code scanning), and formatted Rich terminal summaries. Masked secrets only (`first4****last2`); raw secrets are never persisted.
 
@@ -123,7 +123,7 @@ command: which secrets leaked, whether they are still active, and what to fix fi
 flowchart LR
     A["Target: path / git URL / repos.txt"] --> B["git/history.py<br/>streaming git log --all -p"]
     B -->|added lines per file| C[detectors/pipeline.py]
-    C --> C1["regex.py<br/>34 rules + keyword prefilter + PEM"]
+    C --> C1["regex.py<br/>37 rules + keyword prefilter + PEM"]
     C --> C2["entropy.py<br/>Shannon base64/hex"]
     C1 & C2 --> C3["filters.py<br/>placeholders, test paths, allowlist, ignore"]
     C3 --> D["scanner.py<br/>dedup fingerprint+file, first/last seen"]

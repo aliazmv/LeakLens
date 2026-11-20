@@ -389,6 +389,41 @@ rules:
     remediation_key: database
     impact: Direct login to the database server; read, modify or delete application data, often including user PII and password hashes.
 
+  - id: url-credentials
+    name: Credentials in URL (user:password@host)
+    category: password
+    # https://user:pass@host, ftp://..., git credential store lines. Database schemes are
+    # reported by database-uri (higher priority). The password may itself contain "@".
+    regex: '(?i)\b(?:https?|ftps?|sftp|ssh|git|smtps?|imaps?|ldaps?|wss?)://(?P<user>[^\s:/@''"]{1,128}(?:@[^\s:/@''"]+)?):(?P<secret>[^\s/''"]{3,256})@(?P<host>[A-Za-z0-9][A-Za-z0-9.\-]*[A-Za-z0-9])'
+    keywords: ['://']
+    base_severity: high
+    confidence: 0.75
+    priority: 60
+    remediation_key: password
+    impact: Logs in to the service at that URL as the embedded user (git hosting, FTP, mail, admin panels).
+
+  - id: npmrc-auth
+    name: npm _auth / _authToken in .npmrc
+    category: vcs-token
+    regex: '(?i)(?:^|[\s:/])_auth(?:token)?\s*=\s*(?P<q>["'']?)(?P<secret>[A-Za-z0-9+/=._\-]{8,512})(?P=q)'
+    keywords: [_auth]
+    base_severity: high
+    confidence: 0.85
+    priority: 80
+    remediation_key: package-registry
+    impact: Publishes packages and reads private packages as the token owner (supply-chain attack).
+
+  - id: xml-password
+    name: Password in XML element (FileZilla, IDE and server configs)
+    category: password
+    regex: '<(?P<key>[A-Za-z_:]*(?:[Pp]ass(?:word|wd)?|PASSWORD|PASS))(?:\s[^>]*)?>(?P<secret>[^<\s]{3,256})</(?P=key)>'
+    keywords: [pass]
+    base_severity: high
+    confidence: 0.7
+    priority: 20
+    remediation_key: password
+    impact: Logs in to the server or service configured in this file.
+
   - id: generic-password
     name: Hardcoded Password / Secret Assignment
     category: password
