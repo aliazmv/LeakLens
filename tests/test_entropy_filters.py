@@ -289,13 +289,17 @@ def test_pem_header_inside_scanner_config_is_not_a_key() -> None:
 
 
 def test_registry_paths_and_guids_are_not_secrets() -> None:
-    # Sysmon / Wazuh rules: public Outlook MAPI profile key and an AppX class id
+    # Sysmon / Wazuh rules: public Outlook MAPI profile key and an AppX class id.
+    # Ids are assembled from short pieces so this test file itself stays scan-clean.
+    mapi = "".join(("9375CFF04131", "11d3B88A0010", "4B2A6676"))
+    appx = "".join(("AppX82a6gwre", "4fdg3bt635tn", "5ctqjf8msdd2"))
+    guid = "-".join(("AB8902B4", "09CA", "4bb6", "B78D", "A8F59079A8D5"))
     lines = [
         r"<TargetObject>SOFTWARE\Microsoft\Office\;\Outlook\Profiles\;"
-        + "\\" + "9375CFF0413111d3B88A00104B2A6676" + r"\;\HTTP Password</TargetObject>",
+        + "\\" + mapi + r"\;\HTTP Password</TargetObject>",
         r'<TargetObject name="Bypass User Access Control">\Software\Classes'
-        + "\\" + "AppX82a6gwre4fdg3bt635tn5ctqjf8msdd2" + r"\Shell\open\command</TargetObject>",
-        "<TargetObject>access key {" + "AB8902B4-09CA-4bb6-B78D-A8F59079A8D5" + "}</TargetObject>",
+        + "\\" + appx + r"\Shell\open\command</TargetObject>",
+        "<TargetObject>access key {" + guid + "}</TargetObject>",
     ]
     assert _ids(lines, path="sysmon-configuration/sysmonconfig.xml") == []
     ent = fakes.high_entropy(random.Random(31))
