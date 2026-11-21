@@ -108,7 +108,7 @@ scanning, and the job fails on high or above. Our own repo is scanned on every p
 ## 6. Final-phase preview: dashboard + intel (60 s)
 
 ```bash
-leaklens dashboard --reports reports/          # open http://127.0.0.1:8000
+leaklens dashboard --reports reports/showcase  # open http://127.0.0.1:8000
 ```
 
 Show severity-by-exposure chart, repository table, and the remediation panel.
@@ -127,6 +127,10 @@ characters of a SHA-1 hash leave the machine."*
 now, and blocks the merge. Questions?"*
 
 ## Final presentation: the dashboard with real data
+
+> **Before presenting:** point the dashboard at a folder that holds *only* demo or
+> public reports (`reports/showcase`, `reports/demo`). It shows every report in the folder,
+> so a scan of a private repository in the same folder would appear on screen.
 
 Build a showcase once before the session (needs network, about 1 minute): the demo repo
 plus public repositories that exist to test secret scanners.

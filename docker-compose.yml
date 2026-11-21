@@ -4,7 +4,8 @@
 #   docker compose up                    # build demo repo -> scan -> dashboard on http://localhost:8000
 #   TARGET=/path/to/repo docker compose run --rm scan     # scan any local repository
 #
-# Reports are written to ./reports on the host.
+# The demo and the dashboard use ./reports/demo only, so reports of other (possibly private)
+# scans in ./reports never appear on the demo screen. `scan` writes to ./reports.
 
 # Uses the public image from Docker Hub - nothing is built. Developers testing local changes:
 #   docker build -t aliazmv/leaklens:latest .   (then docker compose up as usual)
@@ -24,16 +25,16 @@ services:
         leaklens scan /work/demo/demo-repo --format json,html,sarif --out /work/reports --fail-on none
     volumes:
       - demo-repo:/work/demo
-      - ./reports:/work/reports
+      - ./reports/demo:/work/reports
 
-  # 2) Dashboard over ./reports. Published on 127.0.0.1 only (the dashboard has no auth).
+  # 2) Dashboard over ./reports/demo. Published on 127.0.0.1 only (the dashboard has no auth).
   dashboard:
     <<: *leaklens
     command: ["dashboard", "--reports", "/work/reports", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - ./reports:/work/reports:ro
+      - ./reports/demo:/work/reports:ro
     depends_on:
       demo:
         condition: service_completed_successfully
