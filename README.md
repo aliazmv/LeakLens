@@ -322,6 +322,9 @@ mitigated while its archived (history) finding stays open:
 export DD_URL=https://defectdojo.example.org DD_API_KEY=...
 leaklens scan . --format json,defectdojo --out reports
 leaklens defectdojo-upload reports/my-repo.defectdojo.json --product my-repo
+
+# or in one step: scan, upload and open the findings in the browser
+leaklens scan https://github.com/org/repo --defectdojo --open
 ```
 
 The CI templates in `examples/ci/` include this step (it runs when `DD_URL` / `DD_API_KEY`

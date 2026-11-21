@@ -175,11 +175,25 @@ use the moon/sun button (remembered per browser).
 
 ## Live scan into DefectDojo (2 minutes)
 
-One command scans a public repository live, sends the findings to DefectDojo, where the
-product is **created automatically**, and opens them in the browser:
+One `scan` command scans a public repository live, sends the findings to DefectDojo, where
+the product is **created automatically**, and opens them in the browser:
 
 ```powershell
 cd C:\Users\aliaz\leaklens
+$env:DD_URL = "http://127.0.0.1:9080"
+$env:DD_API_KEY = "..."          # DefectDojo -> user menu -> API v2 Key (set before the talk)
+
+.\.venv\Scripts\leaklens.exe scan https://github.com/trufflesecurity/test_keys --format json,html --out reports\live --defectdojo --open
+```
+
+`--defectdojo` uploads after the scan (product = repository name, or `--dd-product`);
+`--open` opens the DefectDojo findings in the browser (without `--defectdojo` it opens the
+HTML report). The exit code is still the policy gate: 1 here, because the build would be
+blocked.
+
+Same flow as a script, with an offline fallback:
+
+```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\live_demo.ps1            # needs internet
 powershell -ExecutionPolicy Bypass -File .\scripts\live_demo.ps1 -Offline   # local mirror
 ```
@@ -197,7 +211,8 @@ build would stop), and DefectDojo shows a new `test_keys` product with 5 finding
 2. Copy the key from DefectDojo -> user menu -> **API v2 Key** and set it:
    `$env:DD_API_KEY = "..."` (otherwise the script asks for it, input hidden).
 3. Make sure no `test_keys` product exists yet (DefectDojo -> Products), so the audience
-   sees it appear.
+   sees it appear. Delete it **at least a few minutes before** the talk: DefectDojo deletes
+   in the background, and an upload during that window reports "0 created, 5 untouched".
 4. Offline mirrors live in `$env:USERPROFILE\leaklens-demo-mirrors` (prepare with
    `git clone --mirror https://github.com/trufflesecurity/test_keys.git <dir>\test_keys.git`).
 

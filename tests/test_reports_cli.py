@@ -226,3 +226,40 @@ def test_defectdojo_upload_cli_prints_link(tmp_path: Path, monkeypatch) -> None:
     assert res.exit_code == 0, res.output
     assert "{'imported': 5}" in res.output
     assert "Open: http://dd.local/test/9" in res.output
+
+
+@requires_git
+def test_scan_with_defectdojo_and_open(leaky_repo, tmp_path: Path, monkeypatch) -> None:
+    import webbrowser
+
+    from leaklens.reporting import defectdojo
+
+    repo, secrets = leaky_repo
+    out = tmp_path / "out"
+    # without DD_URL / DD_API_KEY it fails fast, before scanning
+    monkeypatch.delenv("DD_URL", raising=False)
+    monkeypatch.delenv("DD_API_KEY", raising=False)
+    res = runner.invoke(app, ["scan", str(repo), "--out", str(out), "--defectdojo"])
+    assert res.exit_code == 2 and "DD_URL" in res.output and not out.exists()
+
+    sent: dict = {}
+
+    def fake_upload(report, url, key, product, *a, **k):
+        sent.update(report=report, product=product, text=report.read_text(encoding="utf-8"))
+        return {"product_id": 1, "engagement_id": 1, "test_id": 42,
+                "statistics": {"after": {"total": {"total": 2}}}}
+
+    opened: list[str] = []
+    monkeypatch.setattr(defectdojo, "upload_defectdojo", fake_upload)
+    monkeypatch.setattr(webbrowser, "open", lambda u: opened.append(u) or True)
+    res = runner.invoke(
+        app,
+        ["scan", str(repo), "--out", str(out), "-f", "json,html", "--defectdojo", "--open"],
+        env={"DD_URL": "http://dd.local", "DD_API_KEY": "k" + "ey"},
+    )
+    assert res.exit_code == 1, res.output          # the gate still decides the exit code
+    assert sent["product"] == "leaky" and sent["report"].name == "leaky.defectdojo.json"
+    for s in secrets:
+        assert_no_leak(sent["text"], s)
+    assert "Open: http://dd.local/test/42" in res.output
+    assert opened == ["http://dd.local/test/42"]

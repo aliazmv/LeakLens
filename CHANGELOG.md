@@ -2,6 +2,15 @@
 
 All notable changes to LeakLens. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `scan --defectdojo`: upload to DefectDojo right after the scan (uses `DD_URL` /
+  `DD_API_KEY`, fails before scanning if they are missing; `--dd-product` overrides the
+  product name). `scan --open` opens the DefectDojo findings, or the HTML report.
+- `defectdojo-upload` prints a link to the uploaded test.
+- `scripts/live_demo.ps1`: presentation script with an offline mirror fallback.
+
 ## [0.4.0] - 2026-11-21
 
 Dashboard redesign.

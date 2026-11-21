@@ -90,8 +90,20 @@ def scan(
     ),
     top: int = typer.Option(25, "--top", help="Findings to show in the terminal table."),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Only print the gate verdict."),
+    defectdojo: bool = typer.Option(
+        False, "--defectdojo",
+        help="Also upload to DefectDojo (DD_URL, DD_API_KEY); the product is auto-created.",
+    ),
+    dd_product: str | None = typer.Option(
+        None, "--dd-product", help="DefectDojo product name (default: repository name)."
+    ),
+    open_result: bool = typer.Option(
+        False, "--open", help="Open the result in the browser (DefectDojo, else HTML report)."
+    ),
 ) -> None:
     """Scan a repository's FULL Git history for secrets and gate on severity."""
+    import os
+
     from leaklens.config import load_config
     from leaklens.git.history import GitError
     from leaklens.reporting import parse_formats, write_reports
@@ -109,6 +121,12 @@ def scan(
         evaluate_gate([], threshold)  # validate early
     except (ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
+    dd_url, dd_key = os.environ.get("DD_URL", ""), os.environ.get("DD_API_KEY", "")
+    if defectdojo:
+        if not (dd_url and dd_key):  # fail before spending time on the scan
+            raise _fail("--defectdojo needs the DD_URL and DD_API_KEY environment variables")
+        if "defectdojo" not in formats:
+            formats.append("defectdojo")
 
     if verify:
         err_console.print(VERIFY_WARNING)
@@ -141,6 +159,23 @@ def scan(
     _step_summary([result], gate)
     style = "bold red" if gate.violated else "bold green"
     console.print(f"[{style}]{gate.message}[/{style}]")
+
+    link: str | None = None
+    if defectdojo:
+        from leaklens.reporting.defectdojo import DefectDojoError
+
+        report = next(p for p in written if p.name.endswith(".defectdojo.json"))
+        try:
+            link = _upload_and_report(report, dd_url, dd_key, dd_product or result.repo)
+        except (DefectDojoError, OSError) as exc:
+            raise _fail(f"DefectDojo upload failed: {exc}") from exc
+    if open_result:
+        import webbrowser
+
+        html = next((p for p in written if p.suffix == ".html"), None)
+        target_url = link or (html.resolve().as_uri() if html else None)
+        if target_url:
+            webbrowser.open(target_url)
     raise typer.Exit(EXIT_POLICY_VIOLATION if gate.violated else EXIT_OK)
 
 
@@ -262,18 +297,31 @@ def defectdojo_upload(
     engagement: str = typer.Option("Secrets (CI)", "--engagement", envvar="DD_ENGAGEMENT"),
 ) -> None:
     """Upload a report to DefectDojo; product/engagement/test are created automatically."""
-    from leaklens.reporting.defectdojo import DefectDojoError, upload_defectdojo, upload_summary
+    from leaklens.reporting.defectdojo import DefectDojoError
 
     try:
-        resp = upload_defectdojo(report_file, url, api_key, product, product_type, engagement)
+        _upload_and_report(report_file, url, api_key, product, product_type, engagement)
     except (DefectDojoError, OSError) as exc:
         raise _fail(str(exc)) from exc
+
+
+def _upload_and_report(
+    report_file: Path, url: str, api_key: str, product: str,
+    product_type: str = "LeakLens", engagement: str = "Secrets (CI)",
+) -> str | None:
+    """Upload to DefectDojo, print what happened and return the link to the test."""
+    from leaklens.reporting.defectdojo import upload_defectdojo, upload_summary
+
+    resp = upload_defectdojo(report_file, url, api_key, product, product_type, engagement)
     console.print(
         f"DefectDojo: product_id={resp.get('product_id')} engagement_id="
         f"{resp.get('engagement_id')} test_id={resp.get('test_id')} {upload_summary(resp)}"
     )
-    if resp.get("test_id"):
-        console.print(f"Open: {url.rstrip('/')}/test/{resp['test_id']}", soft_wrap=True)
+    if not resp.get("test_id"):
+        return None
+    link = f"{url.rstrip('/')}/test/{resp['test_id']}"
+    console.print(f"Open: {link}", soft_wrap=True)
+    return link
 
 
 @app.command()
