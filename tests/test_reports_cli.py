@@ -263,3 +263,24 @@ def test_scan_with_defectdojo_and_open(leaky_repo, tmp_path: Path, monkeypatch) 
         assert_no_leak(sent["text"], s)
     assert "Open: http://dd.local/test/42" in res.output
     assert opened == ["http://dd.local/test/42"]
+
+
+@requires_git
+def test_same_secret_in_two_files_counts_once_as_unique(make_repo) -> None:
+    from rich.console import Console
+
+    from leaklens.reporting.terminal import print_summary
+
+    repo = make_repo("copies")
+    gh = fakes.make("github-pat", seed=77)
+    commit_file(repo, "a.py", f'TOKEN = "{gh}"\n', "a")
+    commit_file(repo, "b.py", f'TOKEN = "{gh}"\n', "b")
+    result = scan_target(str(repo))
+    assert result.summary.total == 2 and result.summary.unique_secrets == 1
+    console = Console(record=True, width=200)
+    print_summary(result, console)
+    text = console.export_text()
+    fp = result.findings[0].fingerprint[:6]
+    assert text.count(f"#{fp}") == 2              # same id on both rows = same secret
+    assert "2 findings = 1 unique secrets" in text
+    assert_no_leak(text, gh)

@@ -94,6 +94,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
   {% set sev = summary.by_severity %}
   <section class="cards" aria-label="Summary">
     <div class="card"><div class="label">Findings</div><div class="value">{{ summary.total }}</div></div>
+    {% if summary.unique_secrets and summary.unique_secrets < summary.total %}<div class="card"><div class="label">Unique secrets</div><div class="value">{{ summary.unique_secrets }}</div></div>{% endif %}
     <div class="card critical"><div class="label">Critical</div><div class="value">{{ sev.critical }}</div></div>
     <div class="card high"><div class="label">High</div><div class="value">{{ sev.high }}</div></div>
     <div class="card medium"><div class="label">Medium</div><div class="value">{{ sev.medium }}</div></div>

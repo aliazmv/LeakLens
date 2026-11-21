@@ -146,6 +146,8 @@ class RepoSummary(BaseModel):
 
     repo: str
     total: int = 0
+    #: distinct secret values (one finding is reported per file a secret appears in)
+    unique_secrets: int = 0
     by_severity: dict[str, int] = Field(default_factory=dict)
     by_category: dict[str, int] = Field(default_factory=dict)
     active: int = 0
@@ -192,6 +194,7 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
     return RepoSummary(
         repo=repo,
         total=len(findings),
+        unique_secrets=len({f.fingerprint for f in findings}),
         by_severity=by_sev,
         by_category=dict(sorted(by_cat.items(), key=lambda kv: -kv[1])),
         active=sum(1 for f in findings if f.exposure_status == ExposureStatus.ACTIVE),

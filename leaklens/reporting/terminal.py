@@ -30,7 +30,10 @@ def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
         f"  ({result.scan_mode}, {result.commits_scanned} commits, "
         f"{result.lines_scanned} added lines, {result.duration_seconds:.1f}s)\n"
     )
-    head.append(f"Findings: {s.total}   ")
+    head.append(f"Findings: {s.total}")
+    if s.unique_secrets and s.unique_secrets < s.total:
+        head.append(f" ({s.unique_secrets} unique secrets)", style="dim")
+    head.append("   ")
     for name in ("critical", "high", "medium", "low"):
         head.append(f"{name}: {sev.get(name, 0)}", style=SEV_STYLE[name])
         head.append("   ")
@@ -56,9 +59,15 @@ def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
             f.rule_id,
             f"{f.file}:{f.line}",
             Text(f.exposure_status.value, style=exp_style),
-            f.secret_masked,
+            # short fingerprint: look-alike masks (every PEM body starts "MIIE") stay distinct
+            Text.assemble(f.secret_masked, (f" #{f.fingerprint[:6]}", "dim")),
             f.commit_sha[:8],
         )
     console.print(table)
     if len(result.findings) > top:
         console.print(f"[dim]... and {len(result.findings) - top} more (see the reports)[/dim]")
+    if s.unique_secrets < s.total:
+        console.print(
+            f"[dim]One finding per file a secret appears in: {s.total} findings = "
+            f"{s.unique_secrets} unique secrets (same #id = same secret).[/dim]"
+        )

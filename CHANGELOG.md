@@ -2,6 +2,14 @@
 
 All notable changes to LeakLens. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Unique secret count: `summary.unique_secrets` in JSON, a "Unique secrets" card in the HTML
+  report, and "N findings (M unique secrets)" in the terminal summary.
+- The terminal table shows a short fingerprint id next to each masked value (`MIIE****0= #017151`),
+  so different secrets that mask alike (every PEM body starts with `MIIE`) stay distinguishable.
+
 ## [0.5.0] - 2026-11-21
 
 One-command live scan into DefectDojo.
