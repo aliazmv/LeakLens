@@ -187,7 +187,7 @@ $env:DD_API_KEY = "..."          # DefectDojo -> user menu -> API v2 Key (set be
 ```
 
 `--defectdojo` uploads after the scan (product = repository name, or `--dd-product`). Then
-switch to the browser and open **Products -> test_keys** ("the product did not exist a
+switch to the browser and open **Assets -> All Assets -> test_keys** ("it did not exist a
 second ago"), or paste the `Open: .../test/<id>` link the command prints. Add `--open` to
 have the browser open it automatically. The exit code is still the policy gate: 1 here,
 because the build would be blocked.
@@ -211,7 +211,7 @@ build would stop), and DefectDojo shows a new `test_keys` product with 5 finding
    Logged in, the script's link opens the findings directly.
 2. Copy the key from DefectDojo -> user menu -> **API v2 Key** and set it:
    `$env:DD_API_KEY = "..."` (otherwise the script asks for it, input hidden).
-3. Make sure no `test_keys` product exists yet (DefectDojo -> Products), so the audience
+3. Make sure no `test_keys` asset exists yet (DefectDojo -> Assets -> All Assets), so the audience
    sees it appear. Delete it **at least a few minutes before** the talk: DefectDojo deletes
    in the background, and an upload during that window reports "0 created, 5 untouched".
 4. Offline mirrors live in `$env:USERPROFILE\leaklens-demo-mirrors` (prepare with
@@ -228,7 +228,7 @@ In DefectDojo, open a finding: *Severity Justification* explains active vs archi
 | Live-demo problem | Fallback |
 |---|---|
 | No internet | `-Offline` (local mirror) |
-| `test_keys` already exists in DefectDojo | delete it under Products, or show the re-import: "0 created, 5 untouched" = no duplicates |
+| `test_keys` already exists in DefectDojo | delete it under Assets, or show the re-import: "0 created, 5 untouched" = no duplicates |
 | DefectDojo down | `docker compose start` in `$env:USERPROFILE\defectdojo` (about 1 minute) |
 | Script blocked by execution policy | always start it with `powershell -ExecutionPolicy Bypass -File ...` |
 

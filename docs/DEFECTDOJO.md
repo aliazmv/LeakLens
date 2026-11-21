@@ -38,6 +38,10 @@ Open http://localhost:8080 and log in as `admin`.
 
 Get an API key: user menu (top right) -> **API v2 Key**.
 
+> **Names in the UI.** DefectDojo 3.x shows *products* as **Assets** and *product types* as
+> **Organizations** (sidebar: Assets -> All Assets / All Organizations). The API and this
+> guide still use the API names: `product_name` = asset, `product_type_name` = organization.
+
 ## 2. Scan and upload
 
 ```bash
