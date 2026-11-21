@@ -173,6 +173,34 @@ Walk-through (2 minutes):
 Projector too dark or too bright? Append `?theme=light` or `?theme=dark` to the URL, or
 use the moon/sun button (remembered per browser).
 
+## One screen: scan from the dashboard (recommended)
+
+Everything happens in the browser: type a URL, press **Scan**, and the audience watches
+clone → scan history → reports → DefectDojo → Telegram light up; then the dashboard
+focuses on the new repository and the phone buzzes.
+
+```powershell
+cd $HOME\leaklens
+$env:DD_URL = "http://127.0.0.1:9080"
+$env:DD_API_KEY = "..."           # DefectDojo -> user menu -> API v2 Key
+# TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID: set once as user variables (README, Alerts)
+.\.venv\Scripts\leaklens.exe dashboard --reports reports\showcase
+```
+
+Check the line it prints: `Scan from the browser: on | DefectDojo: on (http://127.0.0.1:9080) | Alerts: telegram`.
+Open http://127.0.0.1:8000/?theme=light, click **Try: github.com/trufflesecurity/test_keys**
+(or type any public repository) and press **Scan**. Expected for test_keys: 7 commits,
+5 findings (4 critical, 1 high; 3 active, 2 archived), *Policy gate failed*, DefectDojo
+"5 findings in asset 'test_keys' (5 created)", Alert "sent: telegram". Then:
+
+1. **Open in DefectDojo** → the asset that did not exist a second ago, with 5 findings.
+2. Show the Telegram message on the phone (masked values, DefectDojo link).
+3. Back in the dashboard: the hero, the timeline and the findings now show test_keys;
+   click a finding for its lifecycle. Pick "All repositories" for the full picture.
+
+If a step fails, its card turns red with the reason (for example DefectDojo stopped, or a
+private repository). The other steps still run, and the CLI commands below are the backup.
+
 ## Live scan into DefectDojo (2 minutes)
 
 One `scan` command scans a public repository live, sends the findings to DefectDojo, where

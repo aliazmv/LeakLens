@@ -473,6 +473,10 @@ def dashboard(
     reports: Path = typer.Option(Path("reports"), "--reports", "-r", help="Reports directory."),
     host: str = typer.Option("127.0.0.1", "--host", help="Bind address (keep local)."),
     port: int = typer.Option(8000, "--port", "-p", help="Port."),
+    scan: bool | None = typer.Option(
+        None, "--scan/--no-scan",
+        help="Allow starting scans from the browser (default: on when bound to 127.0.0.1).",
+    ),
 ) -> None:
     """Serve the results dashboard over the JSON reports in a directory."""
     try:
@@ -486,8 +490,17 @@ def dashboard(
             "[yellow]warning:[/yellow] the dashboard has no authentication; binding to "
             f"{host} exposes masked findings to your network."
         )
+    allow_scan = scan if scan is not None else host in ("127.0.0.1", "localhost", "::1")
     console.print(f"LeakLens dashboard on [bold]http://{host}:{port}[/bold]  (Ctrl+C to stop)")
-    run(reports, host=host, port=port)
+    if allow_scan:
+        from leaklens.dashboard.jobs import ScanJobs
+
+        cfg = ScanJobs(reports).config()
+        dd = (f"on ({cfg['defectdojo_url']})" if cfg["defectdojo"]
+              else "off (set DD_URL, DD_API_KEY)")
+        alerts = ", ".join(cfg["channels"]) or "off (e.g. TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)"
+        console.print(f"Scan from the browser: on | DefectDojo: {dd} | Alerts: {alerts}")
+    run(reports, host=host, port=port, allow_scan=allow_scan)
 
 
 @rules_app.command("list")

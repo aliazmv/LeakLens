@@ -4,6 +4,32 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-21
+
+Scan from the dashboard.
+
+### Added
+- **Scan a repository** panel in the dashboard: paste a git URL (or a local repository
+  path), press Scan and follow the steps live (clone, scan history, reports, DefectDojo,
+  alert). Reports land in the served folder, so the dashboard focuses on the new
+  repository at once; an **Open in DefectDojo** button links the uploaded test. The
+  DefectDojo and alert switches use the server's `DD_*` / alert environment variables.
+- API: `GET /api/scans/config`, `POST /api/scans`, `GET /api/scans/{id}`,
+  `GET /api/scans/latest` (progress survives a page reload). `leaklens dashboard --scan /
+  --no-scan` (default: on when bound to loopback) and a startup line that says what is
+  configured.
+
+### Security
+- Scan requests need the `X-LeakLens: scan` header, a loopback `Host` (DNS rebinding) and
+  a loopback `Origin` when present, so other websites cannot start scans; strict target
+  validation (`https://` URLs or existing local folders); one scan at a time; DefectDojo
+  keys and alert tokens never reach the browser.
+- `git clone` now passes `--` before the URL and disables credential prompts
+  (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`), so a private repository fails fast.
+
+### Fixed
+- Elements with the `hidden` attribute stay hidden even when their class sets `display`.
+
 ## [0.6.0] - 2026-11-21
 
 Alerts to chat apps and webhooks.

@@ -31,6 +31,27 @@
 </header>
 
 <main>
+  <section class="panel scan" id="scan-panel" aria-labelledby="scan-title" hidden>
+    <form id="scan-form" class="scan-form" novalidate>
+      <div class="scan-head">
+        <div><h2 id="scan-title">Scan a repository</h2>
+          <p class="hint">Full Git history, every branch and tag. The result appears in this dashboard.</p></div>
+        <button type="button" class="link-btn" id="scan-try">Try: github.com/trufflesecurity/test_keys</button>
+      </div>
+      <div class="scan-row">
+        <input id="scan-target" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+               placeholder="https://github.com/org/repo" aria-label="Repository URL or local path">
+        <button id="scan-btn" class="btn-primary" type="submit">Scan</button>
+      </div>
+      <div class="scan-opts" id="scan-opts" role="group" aria-label="After the scan"></div>
+      <p class="scan-msg" id="scan-msg" role="alert" hidden></p>
+    </form>
+    <div class="scan-progress" id="scan-progress" hidden>
+      <ol class="steps" id="scan-steps" aria-label="Scan progress"></ol>
+      <div class="scan-result" id="scan-result" aria-live="polite"></div>
+    </div>
+  </section>
+
   <section class="hero" aria-label="Summary">
     <div class="hero-main">
       <p class="hero-label">Secrets exposed in Git history</p>

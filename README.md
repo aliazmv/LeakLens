@@ -87,6 +87,7 @@ nothing: they pull the image and run it.
 | Python, no Docker | `pip install -e ".[dashboard]"` in a clone, then `leaklens scan .` (see [Install](#install), option B) |
 | Presentation / demo | `docker compose up`: builds a demo repo with fake secrets, scans it and opens the dashboard at http://localhost:8000. Live scan into DefectDojo: [docs/DEMO.md](docs/DEMO.md) |
 | Another project's CI | Copy a file from [`examples/ci/`](examples/ci) (GitHub Actions, GitLab CI, Jenkins). Every push is scanned and the build fails if a secret is found |
+| Browser only | `leaklens dashboard`: paste a repository URL into **Scan a repository**; the result appears in the dashboard and, if configured, in DefectDojo and Telegram |
 | Phone / team chat | `--notify telegram` (or `slack`, `discord`, `webhook`): the verdict and the secrets to fix first arrive as a message (see [Alerts](#alerts-telegram-slack-discord-webhook)) |
 | Contributors | `pip install -e ".[dev]"`, see [CONTRIBUTING.md](CONTRIBUTING.md) |
 
@@ -366,6 +367,12 @@ a timeline of when the secrets were committed, and per finding its lifecycle (co
 still in the code / deleted but in history → next step). Stop with Ctrl+C. The dashboard
 shows every report in the folder, so keep private scans out of `reports\showcase`.
 
+Everything on one screen: start the dashboard in the PowerShell window where `DD_URL`,
+`DD_API_KEY` (and optionally `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) are set, type a
+repository URL into **Scan a repository** and press **Scan**: the scan, the DefectDojo
+upload and the Telegram alert run from the browser, and the dashboard focuses on the new
+repository.
+
 ### Step 6. Stop and start again later
 
 ```powershell
@@ -453,6 +460,28 @@ docker run --rm -p 127.0.0.1:8000:8000 -v "${PWD}/reports:/work/reports:ro" alia
 The dashboard shows every report in the folder: point it at a folder that holds only the
 scans you want to show.
 
+**Scan from the dashboard.** With the Python install the dashboard (on 127.0.0.1) has a
+**Scan a repository** panel: paste a URL such as `https://github.com/org/repo` (or the full
+path of a local repository), press **Scan**, and watch the steps: clone → scan history →
+reports → DefectDojo → alert. The new repository appears in the dashboard at once, with
+an **Open in DefectDojo** button. The DefectDojo and alert switches are enabled when the
+dashboard was started with their environment variables:
+
+```powershell
+$env:DD_URL = "http://127.0.0.1:9080"; $env:DD_API_KEY = "..."      # optional: DefectDojo
+$env:TELEGRAM_BOT_TOKEN = "..."; $env:TELEGRAM_CHAT_ID = "..."      # optional: Telegram alert
+.\.venv\Scripts\leaklens.exe dashboard --reports reports
+# prints: Scan from the browser: on | DefectDojo: on (...) | Alerts: telegram
+```
+
+Safety: scanning from the browser is on only when the dashboard listens on loopback
+(`--no-scan` turns it off, `--scan` forces it). Scan requests must come from the dashboard
+page itself (custom header, loopback `Host` and `Origin`), so another website open in the
+same browser cannot start scans and DNS rebinding is refused. Targets must be `https://`
+URLs or existing local folders (never git options); one scan runs at a time; private
+repositories fail at once instead of waiting for a password. The browser only learns
+*whether* DefectDojo and alerts are configured, never the keys.
+
 **Exit codes:** `0` = no findings at or above `--fail-on`, `1` = policy violation, `2` = error.
 
 ### Try the demo
@@ -519,7 +548,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
-      - uses: lalamaharramli/LeakLens@v0.6.0
+      - uses: lalamaharramli/LeakLens@v0.7.0
         with:
           fail-on: high             # critical|high|medium|low|none
           format: json,html,sarif

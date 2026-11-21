@@ -238,7 +238,7 @@
       tr.addEventListener("keydown", function (e) { if (e.key === "Enter") pick(); });
       tb.appendChild(tr);
     });
-    select.value = current;
+    select.value = state.report || current;
   }
 
   // ---------------------------------------------------------------- findings
@@ -322,6 +322,124 @@
     }).catch(function () {});
   }
 
+  // ---------------------------------------------------------------- scan from the browser
+  // The server never sends DefectDojo keys or alert tokens: only whether they are configured.
+  var scan = { config: null, timer: null };
+  var CHANNEL_LABELS = { telegram: "Telegram alert", slack: "Slack alert", discord: "Discord alert", webhook: "Webhook alert" };
+  var STEP_ICON = { done: "✓", failed: "!", skipped: "–" };
+  var STATE_WORD = { pending: "waiting", running: "working…", done: "done", failed: "failed", skipped: "skipped" };
+  function getPref(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function setPref(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+  function post(path, body) {
+    return fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json", "X-LeakLens": "scan" },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "HTTP " + r.status);
+        return data;
+      });
+    });
+  }
+  function option(id, label, sub, enabled) {
+    var input = el("input", { type: "checkbox", id: id });
+    input.disabled = !enabled;
+    input.checked = enabled && getPref("leaklens-" + id) !== "0";
+    input.addEventListener("change", function () { setPref("leaklens-" + id, input.checked ? "1" : "0"); });
+    return el("label", { class: "opt" + (enabled ? "" : " off"), for: id }, [
+      input, el("span", { class: "switch", "aria-hidden": "true" }),
+      el("span", { class: "opt-text" }, [el("b", { text: label }), el("small", { text: sub })])
+    ]);
+  }
+  function setupScan(cfg) {
+    scan.config = cfg;
+    if (!cfg || !cfg.enabled) return;
+    $("scan-panel").hidden = false;
+    var opts = $("scan-opts"); clear(opts);
+    opts.appendChild(option("opt-defectdojo", "Send to DefectDojo",
+      cfg.defectdojo ? cfg.defectdojo_url.replace(/^https?:\/\//, "") : "not configured (DD_URL, DD_API_KEY)", cfg.defectdojo));
+    var channels = ["telegram"].concat(cfg.channels.filter(function (c) { return c !== "telegram"; }));
+    channels.forEach(function (c) {
+      var on = cfg.channels.indexOf(c) >= 0;
+      opts.appendChild(option("opt-" + c, CHANNEL_LABELS[c] || c, on ? "configured" : "not configured", on));
+    });
+    var last = getPref("leaklens-last-target");
+    if (last) $("scan-target").value = last;
+  }
+  function scanMessage(text) {
+    var m = $("scan-msg");
+    m.textContent = text || ""; m.hidden = !text;
+  }
+  function setBusy(busy) {
+    $("scan-btn").disabled = busy; $("scan-target").disabled = busy;
+    $("scan-btn").textContent = busy ? "Scanning…" : "Scan";
+    Array.prototype.forEach.call($("scan-opts").querySelectorAll("input"), function (i) {
+      if (!i.closest(".off")) i.disabled = busy;
+    });
+  }
+  function renderJob(job) {
+    $("scan-progress").hidden = false;
+    var ol = $("scan-steps"); clear(ol);
+    job.steps.forEach(function (s) {
+      ol.appendChild(el("li", { class: "st " + s.state }, [
+        el("span", { class: "st-node", "aria-hidden": "true", text: STEP_ICON[s.state] || "" }),
+        el("span", { class: "st-text" }, [el("b", { text: s.label }), el("small", { text: s.detail || STATE_WORD[s.state] || s.state })])
+      ]));
+    });
+    var box = $("scan-result"); clear(box);
+    if (job.status === "running") {
+      box.appendChild(el("p", { class: "hint", text: job.target + " · " + job.elapsed + " s" }));
+      return;
+    }
+    if (job.status === "failed" || !job.result) {
+      box.appendChild(el("div", { class: "callout active", text: "Scan failed: " + (job.error || "unknown error") }));
+      return;
+    }
+    var r = job.result, b = r.by_severity || {};
+    box.appendChild(el("div", { class: "res-head" }, [
+      el("b", { class: "res-repo", text: r.repo }),
+      el("span", { class: "res-total", text: plural(r.total, "finding") + " · " + plural(r.unique, "unique secret") }),
+      el("span", { class: "pill", title: r.gate }, [dot(r.violated ? "critical" : "good"), r.violated ? "Policy gate failed" : "Policy gate passed"])
+    ]));
+    var bits = SEVERITIES.filter(function (s) { return b[s]; }).map(function (s) { return fmt(b[s]) + " " + s; });
+    bits.push(fmt(r.active) + " active", fmt(r.archived) + " archived", plural(r.commits, "commit"), job.elapsed + " s in total");
+    box.appendChild(el("p", { class: "res-sub", text: bits.join(" · ") }));
+    var link = job.links && job.links.DefectDojo;
+    if (link && /^https?:\/\//.test(link)) {
+      box.appendChild(el("div", { class: "res-actions" }, [
+        el("a", { class: "btn", href: link, target: "_blank", rel: "noopener noreferrer", text: "Open in DefectDojo ↗" })
+      ]));
+    }
+  }
+  function poll(id) {
+    scan.timer = setTimeout(function () {
+      api("/api/scans/" + encodeURIComponent(id)).then(function (job) {
+        renderJob(job);
+        if (job.status === "running") { poll(id); return; }
+        scan.timer = null; setBusy(false);
+        if (job.report_id) { state.report = job.report_id; refresh(); }
+      }).catch(function (err) { scan.timer = null; setBusy(false); scanMessage(String(err)); });
+    }, 700);
+  }
+  $("scan-try").addEventListener("click", function () {
+    $("scan-target").value = "https://github.com/trufflesecurity/test_keys"; $("scan-target").focus();
+  });
+  $("scan-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (scan.timer || !scan.config) return;
+    var target = $("scan-target").value.trim();
+    if (!target) { scanMessage("Enter a repository URL, e.g. https://github.com/org/repo"); return; }
+    scanMessage("");
+    var dd = $("opt-defectdojo");
+    var notify = scan.config.channels.filter(function (c) { var i = $("opt-" + c); return i && i.checked; });
+    setPref("leaklens-last-target", target);
+    setBusy(true);
+    post("/api/scans", { target: target, defectdojo: !!(dd && dd.checked), notify: notify })
+      .then(function (job) { renderJob(job); poll(job.id); })
+      .catch(function (err) { setBusy(false); scanMessage(err.message); });
+  });
+
   // ---------------------------------------------------------------- wiring
   function refresh() {
     var p = qs({ report: state.report });
@@ -363,5 +481,14 @@
     clearTimeout(rt); rt = setTimeout(function () { if (state.overview) renderTimeline(state.overview); }, 150);
   });
   api("/api/health").then(function (h) { $("version").textContent = "LeakLens " + h.version; }).catch(function () {});
+  api("/api/scans/config").then(function (cfg) {
+    setupScan(cfg);
+    if (!cfg.enabled) return null;
+    return api("/api/scans/latest").then(function (job) {  // survive a page reload mid-scan
+      if (!job || !job.id) return;
+      renderJob(job);
+      if (job.status === "running") { setBusy(true); poll(job.id); }
+    });
+  }).catch(function () { /* scanning disabled or not on localhost */ });
   refresh();
 })();

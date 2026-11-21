@@ -10,6 +10,7 @@ ever committed is visible in history from the commit that added it.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -119,10 +120,16 @@ def head_sha(path: Path | str) -> str | None:
 
 
 def clone_repo(url: str, dest: Path) -> Path:
-    """Bare-clone ``url`` into ``dest`` (all branches and tags) and return the path."""
+    """Bare-clone ``url`` into ``dest`` (all branches and tags) and return the path.
+
+    ``--`` keeps a URL from ever being read as a git option, and credential prompts are
+    disabled so a private repository fails fast instead of waiting for a password.
+    """
     git = git_executable()
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
     proc = subprocess.run(
-        [git, "clone", "--bare", "--quiet", url, str(dest)], capture_output=True, check=False
+        [git, "clone", "--bare", "--quiet", "--", url, str(dest)],
+        capture_output=True, check=False, env=env, stdin=subprocess.DEVNULL,
     )
     if proc.returncode != 0:
         raise GitError(f"git clone failed: {proc.stderr.decode('utf-8', 'replace').strip()}")

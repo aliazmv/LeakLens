@@ -2,9 +2,12 @@
 
 Author/Owner: Ali Azimzada (UX, Dashboard & Documentation)
 
-Run with ``leaklens dashboard --reports reports/``. The dashboard is read-only,
-binds to 127.0.0.1 by default, and serves only masked data (reports never
-contain full secrets). All report text is rendered client-side with
+Run with ``leaklens dashboard --reports reports/``. The dashboard binds to 127.0.0.1 by
+default and serves only masked data (reports never contain full secrets). When it listens
+on loopback it can also start scans (``/api/scans``, see ``jobs.py``): those requests must
+carry the ``X-LeakLens: scan`` header (a cross-site page cannot add it without a CORS
+preflight, which is never granted), a loopback ``Host`` (defeats DNS rebinding) and, if
+present, a loopback ``Origin``. All report text is rendered client-side with
 ``textContent`` (never ``innerHTML``) because file names, authors and
 snippets come from scanned repositories and are untrusted.
 """
@@ -16,14 +19,35 @@ from collections import Counter
 from importlib import resources
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from leaklens import __version__
 from leaklens.models import SEVERITY_ORDER, ScanResult, Severity
 from leaklens.remediation.guides import all_guides, get_guide
+
+LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+class ScanRequest(BaseModel):
+    """Body of ``POST /api/scans``."""
+
+    target: str = Field(max_length=500)
+    defectdojo: bool = False
+    notify: list[str] = Field(default_factory=list, max_length=4)
+
+
+def _host_only(value: str) -> str:
+    """``127.0.0.1:8000`` -> ``127.0.0.1``; ``[::1]:8000`` -> ``::1``."""
+    value = value.strip().lower()
+    if value.startswith("["):
+        return value[1:].split("]", 1)[0]
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
 
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -102,9 +126,15 @@ def _finding_row(report_id: str, f: Any) -> dict[str, Any]:
     return row
 
 
-def create_app(reports_dir: Path) -> FastAPI:
-    """Build the dashboard application for a reports directory."""
+def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
+    """Build the dashboard application for a reports directory.
+
+    ``allow_scan`` enables starting scans from the browser (local use only).
+    """
+    from leaklens.dashboard.jobs import BusyError, ScanJobs
+
     store = ReportStore(reports_dir)
+    jobs = ScanJobs(Path(reports_dir)) if allow_scan else None
     app = FastAPI(title="LeakLens Dashboard", version=__version__, docs_url="/api/docs")
     static_dir = resources.files("leaklens.dashboard").joinpath("static")
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
@@ -227,6 +257,47 @@ def create_app(reports_dir: Path) -> FastAPI:
         rows.sort(key=lambda x: (-Severity(x["severity"]).rank, x["exposure_status"], x["file"]))
         return {"total": len(rows), "findings": rows[:limit]}
 
+    def _scan_guard(request: Request, write: bool) -> ScanJobs:
+        if jobs is None:
+            raise HTTPException(404, "scanning from the dashboard is disabled")
+        if _host_only(request.headers.get("host", "")) not in LOOPBACK:
+            raise HTTPException(403, "scans are accepted only on localhost")
+        if write:
+            if request.headers.get("x-leaklens") != "scan":
+                raise HTTPException(403, "missing X-LeakLens header")
+            origin = request.headers.get("origin")
+            if origin and (urlsplit(origin).hostname or "") not in LOOPBACK:
+                raise HTTPException(403, "cross-origin request refused")
+        return jobs
+
+    @app.get("/api/scans/config")
+    def scan_config(request: Request) -> dict[str, Any]:
+        if jobs is None:
+            return {"enabled": False}
+        return {"enabled": True, **_scan_guard(request, write=False).config()}
+
+    @app.post("/api/scans", status_code=202)
+    def start_scan(body: ScanRequest, request: Request) -> dict[str, Any]:
+        manager = _scan_guard(request, write=True)
+        try:
+            return manager.start(body.target, body.defectdojo, body.notify).to_dict()
+        except BusyError as exc:
+            raise HTTPException(409, "a scan is already running") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/scans/latest")
+    def scan_latest(request: Request) -> dict[str, Any]:
+        job = _scan_guard(request, write=False).latest()
+        return job.to_dict() if job else {}
+
+    @app.get("/api/scans/{job_id}")
+    def scan_status(job_id: str, request: Request) -> dict[str, Any]:
+        job = _scan_guard(request, write=False).get(job_id)
+        if job is None:
+            raise HTTPException(404, "scan not found")
+        return job.to_dict()
+
     @app.get("/api/remediation")
     def remediation_index() -> list[dict[str, Any]]:
         return [g.model_dump() for g in all_guides()]
@@ -238,8 +309,9 @@ def create_app(reports_dir: Path) -> FastAPI:
     return app
 
 
-def run(reports_dir: Path, host: str = "127.0.0.1", port: int = 8000) -> None:
+def run(reports_dir: Path, host: str = "127.0.0.1", port: int = 8000,
+        allow_scan: bool = False) -> None:
     """Serve the dashboard with uvicorn."""
     import uvicorn
 
-    uvicorn.run(create_app(reports_dir), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(reports_dir, allow_scan), host=host, port=port, log_level="warning")
