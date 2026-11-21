@@ -126,11 +126,55 @@ characters of a SHA-1 hash leave the machine."*
 *"LeakLens finds every secret ever committed, tells you which ones are exploitable right
 now, and blocks the merge. Questions?"*
 
+## Final presentation: the dashboard with real data
+
+Build a showcase once before the session (needs network, about 1 minute): the demo repo
+plus public repositories that exist to test secret scanners.
+
+```bash
+cat > showcase.txt <<'LIST'
+./demo-repo
+https://github.com/Plazmaz/leaky-repo.git
+https://github.com/trufflesecurity/test_keys.git
+https://github.com/GitGuardian/sample_secrets.git
+https://github.com/dustin-decker/secretsandstuff.git
+https://github.com/OWASP/NodeGoat.git
+https://github.com/OWASP/railsgoat.git
+LIST
+leaklens scan-multi showcase.txt --workers 4 --format json,html --out reports/showcase --fail-on none
+leaklens dashboard --reports reports/showcase     # http://127.0.0.1:8000
+```
+
+PowerShell: put the same seven lines in `showcase.txt` with Notepad, then run the last two
+commands with `.\.venv\Scripts\leaklens.exe`.
+
+Expected: **179 findings, 143 unique secrets, 7 repositories, 2,624 commits**; 85 need
+action now (high/critical and still in the code); the oldest active leak has been in the
+code for about 13.7 years (railsgoat).
+
+Walk-through (2 minutes):
+
+1. **Hero + tiles.** *"179 secrets across 7 repositories. 85 need action now: they are
+   high or critical and still in the current code."*
+2. **Severity by exposure.** Pink = active, blue = archived. *"77 secrets were deleted, but
+   every clone still has them."*
+3. **When the secrets were committed.** *"Leaks are not a one-off: they accumulate over
+   a decade of history."*
+4. **Repositories by risk.** Click `leaky-repo`: the whole dashboard focuses on it. Click
+   it again to go back.
+5. **Findings + lifecycle.** Click *Slack Token* (critical, active): committed in 2019,
+   still in the code today, next step "revoke". Then filter *Archived* and click one:
+   *"deleted from the code, still recoverable: rotate it."*
+
+Projector too dark or too bright? Append `?theme=light` or `?theme=dark` to the URL, or
+use the moon/sun button (remembered per browser).
+
 ## Fallbacks
 
 | Problem | Fallback |
 |---|---|
 | No network | Skip `--check-breach`; everything else is offline |
-| Dashboard port busy | `leaklens dashboard --reports reports/ --port 8080` |
+| Dashboard port busy | `leaklens dashboard --reports reports/showcase --port 8765` (on Windows avoid 8048-8247, often reserved by Hyper-V) |
+| No network for the showcase | build `reports/showcase` the day before; the dashboard itself is fully offline |
 | Terminal too narrow | `leaklens scan ./demo-repo -q` then open the HTML report |
 | Demo repo broken | `bash scripts/make_demo_repo.sh ./demo-repo` rebuilds it in about 2 s |

@@ -9,44 +9,85 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="logo" aria-hidden="true"></span><h1>LeakLens</h1>
-    <span class="muted">Secret exposure dashboard</span></div>
-  <label class="repo-select">Repository
-    <select id="report-select"><option value="">All repositories</option></select>
-  </label>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="13.5" cy="13.5" r="8.5" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M20 20l7 7" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M10 14.5h7M13.5 11v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>LeakLens</h1>
+      <p class="tagline">Git-history secret exposure</p>
+    </div>
+  </div>
+  <div class="controls">
+    <label class="repo-select"><span class="sr">Repository</span>
+      <select id="report-select" aria-label="Repository"><option value="">All repositories</option></select>
+    </label>
+    <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch to dark theme">
+      <span class="icon-moon" aria-hidden="true">&#9790;</span><span class="icon-sun" aria-hidden="true">&#9728;</span>
+    </button>
+  </div>
 </header>
 
 <main>
-  <section class="cards" id="cards" aria-label="Summary"></section>
+  <section class="hero" aria-label="Summary">
+    <div class="hero-main">
+      <p class="hero-label">Secrets exposed in Git history</p>
+      <p class="hero-value" id="hero-total">-</p>
+      <p class="hero-sub" id="hero-sub"></p>
+    </div>
+    <div class="tiles" id="tiles"></div>
+  </section>
 
   <section class="grid">
     <article class="panel">
-      <h2>Severity by exposure</h2>
-      <p class="muted small">Active = still in HEAD. Archived = only in Git history (still must be rotated).</p>
-      <div class="legend" aria-hidden="true">
-        <span><i class="sw sw-active"></i>Active</span><span><i class="sw sw-archived"></i>Archived</span>
-      </div>
-      <div id="sev-chart" class="hbars" role="img" aria-label="Findings per severity split by exposure"></div>
+      <header class="panel-head">
+        <div><h2>Severity by exposure</h2>
+          <p class="hint">Active = still in the current code. Archived = deleted, but recoverable from history.</p></div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="sw sw-active"></i>Active</span><span><i class="sw sw-archived"></i>Archived</span>
+        </div>
+      </header>
+      <div id="sev-chart" class="hbars" role="img" aria-label="Findings per severity, split into active and archived"></div>
     </article>
     <article class="panel">
-      <h2>Findings by category</h2>
-      <p class="muted small">What kind of credential leaked.</p>
-      <div id="cat-chart" class="hbars"></div>
+      <header class="panel-head">
+        <div><h2>When the secrets were committed</h2>
+          <p class="hint" id="timeline-hint">First commit of each leaked secret.</p></div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="sw sw-active"></i>Active</span><span><i class="sw sw-archived"></i>Archived</span>
+        </div>
+      </header>
+      <div id="timeline-chart" class="timeline" role="img" aria-label="Leaked secrets per period of first commit"></div>
     </article>
   </section>
 
-  <section class="panel">
-    <h2>Repositories</h2>
-    <div class="table-wrap"><table id="repo-table">
-      <thead><tr><th>Repository</th><th class="num">Findings</th><th class="num">Critical</th>
-        <th class="num">High</th><th class="num">Active</th><th class="num">Archived</th>
-        <th class="num">Commits</th><th>Scanned</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
+  <section class="grid">
+    <article class="panel">
+      <header class="panel-head"><div><h2>Most leaked secret types</h2>
+        <p class="hint">Findings per detection rule.</p></div></header>
+      <div id="type-chart" class="hbars single" role="img" aria-label="Findings per secret type"></div>
+    </article>
+    <article class="panel">
+      <header class="panel-head"><div><h2>Repositories by risk</h2>
+        <p class="hint">Click a repository to focus the dashboard on it.</p></div></header>
+      <div class="table-wrap"><table id="repo-table" class="repo-table">
+        <thead><tr><th>Repository</th><th>Severity mix</th><th class="num">Findings</th>
+          <th class="num">Active</th><th class="num">Archived</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="legend sev-legend" aria-hidden="true">
+        <span><i class="sw sev-critical"></i>Critical</span><span><i class="sw sev-high"></i>High</span>
+        <span><i class="sw sev-medium"></i>Medium</span><span><i class="sw sev-low"></i>Low</span>
+      </div>
+    </article>
   </section>
 
-  <section class="panel">
-    <h2>Findings</h2>
+  <section class="panel findings">
+    <header class="panel-head"><div><h2>Findings</h2>
+      <p class="hint">Select a finding to see how far it spread and what to do now.</p></div>
+      <span id="f-count" class="count"></span></header>
     <div class="filters" role="group" aria-label="Filters">
       <span class="chips" id="sev-chips"></span>
       <select id="f-exposure" aria-label="Exposure">
@@ -54,23 +95,25 @@
       </select>
       <select id="f-category" aria-label="Category"><option value="">All categories</option></select>
       <input id="f-q" type="search" placeholder="Search file, rule, author, commit" aria-label="Search">
-      <span id="f-count" class="muted small"></span>
     </div>
     <div class="split">
       <div class="table-wrap"><table id="finding-table">
-        <thead><tr><th>Severity</th><th>Rule</th><th>Repository</th><th>Location</th><th>Exposure</th>
-          <th>Secret</th><th>Commit</th><th>Confidence</th></tr></thead>
+        <thead><tr><th>Severity</th><th>Secret type</th><th>Location</th><th>Exposure</th>
+          <th>Secret</th><th>Committed</th></tr></thead>
         <tbody></tbody>
       </table>
       <p class="empty" id="no-findings" hidden>No findings match these filters.</p></div>
       <aside class="detail" id="detail" aria-live="polite">
-        <p class="muted">Select a finding to see its impact and remediation steps.</p>
+        <div class="detail-empty">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13.5" cy="13.5" r="8.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M20 20l7 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+          <p>Select a finding to see its lifecycle, impact and remediation steps.</p>
+        </div>
       </aside>
     </div>
   </section>
 </main>
 <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
-<footer class="muted small">Secrets are masked; reports never contain full values. LeakLens <span id="version"></span></footer>
+<footer>Secrets are always masked; LeakLens never stores or shows full values. <span id="version"></span></footer>
 <script src="/static/app.js"></script>
 </body>
 </html>

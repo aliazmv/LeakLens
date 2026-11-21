@@ -191,7 +191,7 @@ The CI gate fails when `severity ≥ --fail-on` and `confidence ≥ --min-confid
    `docker run`, `bin/leaklens` wrappers that behave like an installed command, a
    `docker compose` stack (demo repo, scan, dashboard), and ready pipeline files for
    GitHub Actions, GitLab CI and Jenkins in `examples/ci/`. Pipelines pin a release
-   (`:0.3.0`) so detection changes never alter a build unexpectedly.
+   (`:0.4.0`) so detection changes never alter a build unexpectedly.
 
 Further detail: `docs/ARCHITECTURE.md`.
 
@@ -208,7 +208,7 @@ Further detail: `docs/ARCHITECTURE.md`.
 | Exposure & scoring | One `git cat-file --batch` process over the HEAD tree; a combined escaped-regex alternation finds which history secrets remain; impact radius and narrative | Heydar Ibrahimov |
 | Intelligence | HIBP range API with padding, per-prefix cache and circuit breaker; OSV batch API for `requirements*.txt` / `package.json`; verifiers for GitHub, Slack, Stripe | Heydar Ibrahimov |
 | Reporting & CI | JSON, Jinja2 self-contained HTML, SARIF 2.1.0 with `security-severity`, DefectDojo Generic Findings Import (dedup-stable identity, exposure in the title) with an `httpx` uploader, Markdown job summary, composite action with env-only inputs | Fizuli Gasimov |
-| Dashboard & UX | FastAPI API (`/api/overview`, `/api/findings`, `/api/remediation`), vanilla JS SPA (no build tooling), strict CSP, `textContent`-only rendering; remediation guides for 17 secret types | Ali Azimzada |
+| Dashboard & UX | FastAPI API (`/api/overview` with timeline and KPIs, `/api/findings`, `/api/remediation`), vanilla JS SPA (no build tooling): hero KPIs, severity-by-exposure bars, commit timeline (SVG), secret-type and repository-risk views, and a per-finding lifecycle (committed -> spread -> today -> next step); light and dark themes with a CVD-validated exposure palette; strict CSP, `textContent`-only rendering; remediation guides for 17 secret types | Ali Azimzada |
 | Multi-repo | Thread pool over targets, unique report names, aggregated summary, combined gate | Lala Maharramli |
 | Distribution | Multi-arch Dockerfile (non-root user), compose stack, `bin/` wrappers, CI templates, image smoke test in CI, releases v0.2.0 and v0.3.0 with `CHANGELOG.md` | Fizuli Gasimov |
 
@@ -453,7 +453,7 @@ breach checks, OSV context, opt-in verification, a reusable GitHub Action and a 
 On real code, triage-driven tuning cut noise by 87 % over 27,052 commits of four popular
 projects (527 to 70 findings) and raised file-level coverage on the leaky-repo benchmark
 from 51 % to 65 % with zero false positives, without losing any planted demo secret.
-LeakLens is released as v0.3.0, including a public Docker image and ready pipeline
+LeakLens is released as v0.4.0, including a public Docker image and ready pipeline
 templates, so any team can adopt it with a single `docker pull`. The next step is an
 unbiased evaluation: a larger held-out corpus and a head-to-head comparison with gitleaks
 and TruffleHog.
@@ -504,7 +504,7 @@ leaklens dashboard --reports reports/
 With Docker only (no Python):
 
 ```bash
-docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.3.0 scan .
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.4.0 scan .
 docker compose up        # demo repo -> scan -> dashboard at http://localhost:8000
 ```
 

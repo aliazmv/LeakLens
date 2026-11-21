@@ -55,7 +55,7 @@ With Docker only:
 
 ```bash
 docker run --rm -e DD_URL -e DD_API_KEY -v "$PWD:/src/my-repo" -w /src/my-repo \
-  aliazmv/leaklens:0.3.0 defectdojo-upload reports/my-repo.defectdojo.json --product my-repo
+  aliazmv/leaklens:0.4.0 defectdojo-upload reports/my-repo.defectdojo.json --product my-repo
 ```
 
 `--product-type` (default `LeakLens`) and `--engagement` (default `Secrets (CI)`) can be set

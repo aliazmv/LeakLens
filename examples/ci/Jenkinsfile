@@ -14,7 +14,7 @@ pipeline {
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-            aliazmv/leaklens:0.3.0 \
+            aliazmv/leaklens:0.4.0 \
             scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
         '''
       }
@@ -29,7 +29,7 @@ pipeline {
             sh '''
               docker run --rm -e DD_URL -e DD_API_KEY \
                 -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-                aliazmv/leaklens:0.3.0 \
+                aliazmv/leaklens:0.4.0 \
                 defectdojo-upload "leaklens-reports/$(basename "$PWD").defectdojo.json" \
                 --product "$(basename "$PWD")"
             '''

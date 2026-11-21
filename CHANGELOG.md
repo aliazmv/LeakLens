@@ -2,6 +2,25 @@
 
 All notable changes to LeakLens. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-11-21
+
+Dashboard redesign.
+
+### Added
+- New dashboard: hero figure with KPI tiles (need action now, critical, active, archived,
+  longest active exposure), severity-by-exposure bars, a timeline of when secrets were
+  committed (SVG, monthly or yearly), most leaked secret types, repositories by risk with
+  a severity mix bar, and a finding panel with the secret's lifecycle (committed, spread,
+  today, next step) plus impact and remediation.
+- Light and dark themes (toggle, remembered per browser; `?theme=light|dark` for
+  projectors). The active/archived colour pair is CVD-validated in both themes.
+- `/api/overview` returns `timeline`, `unique_secrets`, `needs_action`,
+  `max_days_exposed` and `top_types`.
+- `docs/DEMO.md`: showcase data set and a 2-minute dashboard walk-through.
+
+### Fixed
+- Timeline buckets for multi-year spans include the last year.
+
 ## [0.3.0] - 2026-11-21
 
 DefectDojo integration.

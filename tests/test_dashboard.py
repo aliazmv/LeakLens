@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("fastapi")
+from datetime import UTC
+
 from fastapi.testclient import TestClient
 
 from leaklens.dashboard.app import create_app
@@ -75,3 +77,25 @@ def test_missing_reports_dir_is_empty(tmp_path: Path) -> None:
     c = TestClient(create_app(tmp_path / "nope"))
     assert c.get("/api/reports").json() == []
     assert c.get("/api/overview").json()["total"] == 0
+
+
+def test_timeline_buckets_cover_every_period() -> None:
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from leaklens.dashboard.app import _timeline
+
+    def f(y: int, m: int, exposure: str) -> SimpleNamespace:
+        d = datetime(y, m, 15, tzinfo=UTC)
+        return SimpleNamespace(first_seen_date=d, commit_date=d,
+                               exposure_status=SimpleNamespace(value=exposure))
+
+    # > 3 years and the last month earlier in the year than the first: yearly buckets
+    t = _timeline([f(2019, 11, "active"), f(2026, 3, "archived"), f(2022, 6, "active")])
+    assert t["granularity"] == "year"
+    assert [b["period"] for b in t["buckets"]] == [str(y) for y in range(2019, 2027)]
+    assert sum(b["active"] + b["archived"] for b in t["buckets"]) == 3
+    # short span: monthly buckets with empty months filled in
+    t = _timeline([f(2025, 11, "active"), f(2026, 2, "active")])
+    assert [b["period"] for b in t["buckets"]] == ["2025-11", "2025-12", "2026-01", "2026-02"]
+    assert _timeline([])["buckets"] == []

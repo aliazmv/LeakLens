@@ -1,10 +1,12 @@
 // LeakLens dashboard frontend. Owner: Ali Azimzada (UX, Dashboard & Documentation)
 // Report content (file names, authors, snippets) comes from scanned repositories and is
-// UNTRUSTED: everything is rendered with textContent / createElement, never innerHTML.
+// UNTRUSTED: everything is rendered with textContent / createElement(NS), never innerHTML.
 (function () {
   "use strict";
   var SEVERITIES = ["critical", "high", "medium", "low"];
-  var state = { report: "", severities: new Set(SEVERITIES), exposure: "", category: "", q: "", selected: null };
+  var SVGNS = "http://www.w3.org/2000/svg";
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var state = { report: "", severities: new Set(SEVERITIES), exposure: "", category: "", q: "", overview: null };
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, attrs, children) {
@@ -14,7 +16,16 @@
       else if (k === "class") node.className = attrs[k];
       else node.setAttribute(k, attrs[k]);
     });
-    (children || []).forEach(function (c) { if (c) node.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    (children || []).forEach(function (c) {
+      if (c !== null && c !== undefined) node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    });
+    return node;
+  }
+  function svg(tag, attrs) {
+    var node = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") node.textContent = attrs[k]; else node.setAttribute(k, attrs[k]);
+    });
     return node;
   }
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
@@ -28,79 +39,177 @@
     var parts = [];
     Object.keys(params).forEach(function (k) {
       var v = params[k];
-      (Array.isArray(v) ? v : [v]).forEach(function (x) { if (x !== "" && x != null) parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(x)); });
+      (Array.isArray(v) ? v : [v]).forEach(function (x) {
+        if (x !== "" && x != null) parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(x));
+      });
     });
     return parts.length ? "?" + parts.join("&") : "";
   }
-  function sevDot(s) { return el("span", { class: "sev-dot " + s, "aria-hidden": "true" }); }
-  function sevChip(s) { return el("span", { class: "chip" }, [sevDot(s), s]); }
+  function fmt(n) { return Number(n || 0).toLocaleString("en-US"); }
   function short(s, n) { return (s || "").slice(0, n || 8); }
-  function fmtDate(s) { return s ? s.slice(0, 10) : "-"; }
+  function fmtDate(s) {
+    if (!s) return "-";
+    var d = new Date(s);
+    return isNaN(d) ? s.slice(0, 10) : d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+  }
+  function monthYear(s) {
+    if (!s) return "-";
+    var d = new Date(s);
+    return isNaN(d) ? s.slice(0, 7) : MONTHS[d.getMonth()] + " " + d.getFullYear();
+  }
+  function plural(n, word) { return fmt(n) + " " + word + (n === 1 ? "" : "s"); }
+  function dot(cls) { return el("span", { class: "dot " + cls, "aria-hidden": "true" }); }
+  function sevPill(s) { return el("span", { class: "pill" }, [dot(s), s]); }
+  function expPill(e) { return el("span", { class: "pill" }, [dot(e), e]); }
+
+  // ---------------------------------------------------------------- theme
+  var root = document.documentElement;
+  function storedTheme() { try { return localStorage.getItem("leaklens-theme"); } catch (e) { return null; } }
+  function applyTheme(t) {
+    root.setAttribute("data-theme", t);
+    $("theme-toggle").setAttribute("aria-label", t === "dark" ? "Switch to light theme" : "Switch to dark theme");
+  }
+  var urlTheme = (location.search.match(/[?&]theme=(light|dark)/) || [])[1];  // ?theme=light for projectors
+  applyTheme(urlTheme || storedTheme() || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  $("theme-toggle").addEventListener("click", function () {
+    var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(next);
+    try { localStorage.setItem("leaklens-theme", next); } catch (e) { /* private mode */ }
+  });
 
   // ---------------------------------------------------------------- tooltip
   var tip = $("tooltip");
   function bindTip(node, text) {
-    node.addEventListener("mousemove", function (e) {
+    function show(x, y) {
       tip.textContent = text; tip.hidden = false;
-      tip.style.left = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8) + "px";
-      tip.style.top = (e.clientY + 14) + "px";
-    });
+      tip.style.left = Math.min(x + 14, window.innerWidth - tip.offsetWidth - 8) + "px";
+      tip.style.top = Math.min(y + 16, window.innerHeight - tip.offsetHeight - 8) + "px";
+    }
+    node.addEventListener("mousemove", function (e) { show(e.clientX, e.clientY); });
     node.addEventListener("mouseleave", function () { tip.hidden = true; });
+    node.addEventListener("focus", function () { var r = node.getBoundingClientRect(); show(r.left, r.top); });
+    node.addEventListener("blur", function () { tip.hidden = true; });
   }
 
-  // ---------------------------------------------------------------- cards + charts
-  function card(label, value, sub, dotClass) {
-    return el("div", { class: "card" }, [
-      el("div", { class: "label" }, [dotClass ? el("span", { class: "dot sev-dot " + dotClass, "aria-hidden": "true" }) : null, label]),
-      el("div", { class: "value", text: String(value) }),
+  // ---------------------------------------------------------------- hero + tiles
+  function tile(label, value, sub, dotCls, alert) {
+    return el("div", { class: "tile" + (alert ? " alert" : "") }, [
+      el("div", { class: "label" }, [dotCls ? dot(dotCls) : null, label]),
+      el("div", { class: "value", text: value }),
       sub ? el("div", { class: "sub", text: sub }) : null
     ]);
   }
-  function renderCards(o) {
-    var c = $("cards"); clear(c);
-    c.appendChild(card("Repositories", o.repos, o.commits_scanned + " commits scanned"));
-    c.appendChild(card("Findings", o.total));
-    SEVERITIES.forEach(function (s) { c.appendChild(card(s, o.by_severity[s] || 0, null, s)); });
-    c.appendChild(card("Active (HEAD)", o.active, "exploitable now"));
-    c.appendChild(card("Archived", o.archived, "history only"));
-    if (o.breached || o.verified_live) c.appendChild(card("Breached / live", o.breached + " / " + o.verified_live));
+  function renderHero(o) {
+    $("hero-total").textContent = fmt(o.total);
+    $("hero-sub").textContent = plural(o.unique_secrets, "unique secret") + " · " +
+      plural(o.repos, "repository").replace("repositorys", "repositories") + " · " +
+      plural(o.commits_scanned, "commit") + " scanned";
+    var t = $("tiles"); clear(t);
+    var crit = o.by_severity.critical || 0;
+    t.appendChild(tile("Need action now", fmt(o.needs_action), "high or critical, still in the code", "critical pulse", o.needs_action > 0));
+    t.appendChild(tile("Critical", fmt(crit), "highest severity", "critical"));
+    t.appendChild(tile("Active", fmt(o.active), "in the current code (HEAD)", "active"));
+    t.appendChild(tile("Archived", fmt(o.archived), "deleted, still in history", "archived"));
+    var days = o.max_days_exposed || 0;
+    t.appendChild(tile("Longest active exposure", days >= 365 ? (days / 365.25).toFixed(1) + " yrs" : days ? fmt(days) + " d" : "-",
+      days ? fmt(days) + " days since the first commit" : "no active findings", null));
   }
-  function renderSeverityChart(o) {
+
+  // ---------------------------------------------------------------- severity x exposure
+  function renderSeverity(o) {
     var box = $("sev-chart"); clear(box);
     var max = Math.max.apply(null, SEVERITIES.map(function (s) { return o.by_severity[s] || 0; }).concat([1]));
     SEVERITIES.forEach(function (s) {
       var split = o.severity_by_exposure[s] || { active: 0, archived: 0 };
       var total = split.active + split.archived;
       var track = el("div", { class: "track" });
-      [["active", split.active], ["archived", split.archived]].forEach(function (pair) {
-        if (!pair[1]) return;
-        var seg = el("div", { class: "seg " + pair[0] });
-        seg.style.width = (100 * pair[1] / max) + "%";
-        bindTip(seg, s + " / " + pair[0] + ": " + pair[1]);
+      [["active", split.active], ["archived", split.archived]].forEach(function (p) {
+        if (!p[1]) return;
+        var seg = el("div", { class: "seg " + p[0], tabindex: "0" });
+        seg.style.width = (100 * p[1] / max) + "%";
+        bindTip(seg, s + " · " + p[0] + ": " + p[1] + "\n" + Math.round(100 * p[1] / total) + "% of " + s);
         track.appendChild(seg);
       });
       box.appendChild(el("div", { class: "hbar" }, [
-        el("div", { class: "name" }, [sevDot(s), s]), track, el("div", { class: "val", text: String(total) })
+        el("div", { class: "name" }, [dot(s), el("span", { text: s.charAt(0).toUpperCase() + s.slice(1) })]),
+        track, el("div", { class: "val", text: fmt(total) })
       ]));
     });
   }
-  function renderCategoryChart(o) {
-    var box = $("cat-chart"); clear(box);
-    var entries = Object.keys(o.by_category).map(function (k) { return [k, o.by_category[k]]; });
-    if (!entries.length) { box.appendChild(el("p", { class: "muted", text: "No findings." })); return; }
-    var max = entries[0][1];
-    entries.forEach(function (e) {
+
+  // ---------------------------------------------------------------- secret types
+  function renderTypes(o) {
+    var box = $("type-chart"); clear(box);
+    var rows = o.top_types || [];
+    if (!rows.length) { box.appendChild(el("p", { class: "hint", text: "No findings." })); return; }
+    var max = rows[0].count;
+    rows.forEach(function (r) {
       var track = el("div", { class: "track" });
-      var seg = el("div", { class: "seg single" });
-      seg.style.width = (100 * e[1] / max) + "%";
-      bindTip(seg, e[0] + ": " + e[1]);
+      var seg = el("div", { class: "seg series", tabindex: "0" });
+      seg.style.width = (100 * r.count / max) + "%";
+      bindTip(seg, r.name + "\n" + plural(r.count, "finding") + " (rule " + r.rule_id + ")");
       track.appendChild(seg);
-      box.appendChild(el("div", { class: "hbar" }, [el("div", { class: "name", text: e[0], title: e[0] }), track, el("div", { class: "val", text: String(e[1]) })]));
+      box.appendChild(el("div", { class: "hbar" }, [
+        el("div", { class: "name", title: r.name }, [el("span", { text: r.name })]),
+        track, el("div", { class: "val", text: fmt(r.count) })
+      ]));
     });
     var sel = $("f-category"), current = sel.value; clear(sel);
     sel.appendChild(el("option", { value: "", text: "All categories" }));
-    entries.forEach(function (e) { sel.appendChild(el("option", { value: e[0], text: e[0] })); });
+    Object.keys(o.by_category).forEach(function (c) { sel.appendChild(el("option", { value: c, text: c })); });
     sel.value = current;
+  }
+
+  // ---------------------------------------------------------------- timeline (SVG columns)
+  function niceStep(max, ticks) {
+    var raw = Math.max(max, 1) / ticks, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    var m = raw / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+  }
+  function periodLabel(period, gran) {
+    if (gran !== "month") return period;
+    var parts = period.split("-");
+    return MONTHS[Number(parts[1]) - 1] + " '" + parts[0].slice(2);
+  }
+  function renderTimeline(o) {
+    var box = $("timeline-chart"); clear(box);
+    var tl = o.timeline || { buckets: [] }, b = tl.buckets;
+    $("timeline-hint").textContent = "First commit of each leaked secret, per " + (tl.granularity || "month") + ".";
+    if (!b.length) { box.appendChild(el("p", { class: "hint", text: "No dated findings." })); return; }
+    var W = Math.max(box.clientWidth, 280), H = 220, L = 34, R = 6, T = 10, B = 26;
+    var iw = W - L - R, ih = H - T - B;
+    var max = Math.max.apply(null, b.map(function (x) { return x.active + x.archived; }).concat([1]));
+    var step = niceStep(max, 4), top = Math.ceil(max / step) * step;
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H });
+    for (var v = 0; v <= top; v += step) {
+      var y = T + ih - ih * v / top;
+      s.appendChild(svg("line", { x1: L, x2: W - R, y1: y, y2: y, class: v === 0 ? "baseline" : "gridline" }));
+      s.appendChild(svg("text", { x: L - 8, y: y + 4, "text-anchor": "end", class: "tick", text: fmt(v) }));
+    }
+    var slot = iw / b.length, bw = Math.max(3, Math.min(24, slot * 0.62));
+    var every = Math.max(1, Math.ceil(44 / slot));
+    b.forEach(function (x, i) {
+      var cx = L + slot * i + slot / 2, x0 = cx - bw / 2, yBase = T + ih;
+      var hA = ih * x.active / top, hR = ih * x.archived / top;
+      var gap = x.active && x.archived ? 2 : 0;
+      if (x.active) s.appendChild(colRect(x0, yBase - hA, bw, hA, !x.archived, "c-active"));
+      if (x.archived) s.appendChild(colRect(x0, yBase - hA - gap - hR, bw, hR, true, "c-archived"));
+      if (i % every === 0) {
+        s.appendChild(svg("text", { x: cx, y: H - 8, "text-anchor": "middle", class: "tick", text: periodLabel(x.period, tl.granularity) }));
+      }
+      var hit = svg("rect", { x: L + slot * i, y: T, width: slot, height: ih, class: "hit", tabindex: "0" });
+      bindTip(hit, periodLabel(x.period, tl.granularity) + "\nActive: " + x.active + "\nArchived: " + x.archived +
+        "\nTotal: " + (x.active + x.archived));
+      s.appendChild(hit);
+    });
+    box.appendChild(s);
+  }
+  function colRect(x, y, w, h, roundTop, cls) {
+    // square at the baseline, 4px rounded data end (top) for the topmost segment
+    var r = roundTop ? Math.min(4, w / 2, h) : 0;
+    var d = "M" + x + "," + (y + h) + "V" + (y + r) + (r ? "Q" + x + "," + y + " " + (x + r) + "," + y : "") +
+      "H" + (x + w - r) + (r ? "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) : "") + "V" + (y + h) + "Z";
+    return svg("path", { d: d, class: cls });
   }
 
   // ---------------------------------------------------------------- repositories
@@ -110,12 +219,18 @@
     select.appendChild(el("option", { value: "", text: "All repositories" }));
     reports.forEach(function (r) {
       select.appendChild(el("option", { value: r.id, text: r.repo }));
-      var s = r.summary, b = s.by_severity;
+      var sm = r.summary, b = sm.by_severity, mix = el("div", { class: "mix", tabindex: "0" });
+      var parts = [];
+      SEVERITIES.forEach(function (s) {
+        var n = b[s] || 0;
+        if (!n) return;
+        var part = el("span", { class: "sev-" + s }); part.style.flexGrow = String(n); part.style.flexBasis = "0";
+        mix.appendChild(part); parts.push(s + ": " + n);
+      });
+      bindTip(mix, r.repo + "\n" + (parts.join("\n") || "no findings"));
       var tr = el("tr", { tabindex: "0" }, [
-        el("td", { text: r.repo }), el("td", { class: "num", text: String(s.total) }),
-        el("td", { class: "num", text: String(b.critical || 0) }), el("td", { class: "num", text: String(b.high || 0) }),
-        el("td", { class: "num", text: String(s.active) }), el("td", { class: "num", text: String(s.archived) }),
-        el("td", { class: "num", text: String(r.commits_scanned) }), el("td", { text: fmtDate(r.scanned_at) })
+        el("td", { text: r.repo }), el("td", {}, [mix]), el("td", { class: "num", text: fmt(sm.total) }),
+        el("td", { class: "num", text: fmt(sm.active) }), el("td", { class: "num", text: fmt(sm.archived) })
       ]);
       if (r.id === state.report) tr.className = "selected";
       var pick = function () { state.report = state.report === r.id ? "" : r.id; select.value = state.report; refresh(); };
@@ -129,18 +244,16 @@
   // ---------------------------------------------------------------- findings
   function renderFindings(data) {
     var tb = $("finding-table").querySelector("tbody"); clear(tb);
-    $("f-count").textContent = data.findings.length + " of " + data.total + " shown";
+    $("f-count").textContent = fmt(data.findings.length) + " of " + fmt(data.total) + " shown";
     $("no-findings").hidden = data.findings.length !== 0;
-    data.findings.forEach(function (f) {
+    data.findings.forEach(function (f, i) {
       var tr = el("tr", { tabindex: "0", "aria-selected": "false" }, [
-        el("td", {}, [sevChip(f.severity)]),
-        el("td", { text: f.rule_id }),
-        el("td", { text: f.repo }),
-        el("td", { class: "mono loc", text: f.file + ":" + f.line }),
-        el("td", {}, [el("span", { class: "exp " + f.exposure_status, text: f.exposure_status })]),
+        el("td", {}, [sevPill(f.severity)]),
+        el("td", {}, [el("div", { class: "type-cell" }, [el("span", { text: f.rule_name }), el("small", { text: f.repo })])]),
+        el("td", { class: "mono loc", title: f.file + ":" + f.line, text: f.file + ":" + f.line }),
+        el("td", {}, [expPill(f.exposure_status)]),
         el("td", { class: "mono", text: f.secret_masked }),
-        el("td", { class: "mono", text: short(f.commit_sha) }),
-        el("td", { text: f.confidence_label })
+        el("td", { class: "date", text: monthYear(f.first_seen_date || f.commit_date) })
       ]);
       var open = function () {
         Array.prototype.forEach.call(tb.children, function (r) { r.className = ""; r.setAttribute("aria-selected", "false"); });
@@ -150,37 +263,61 @@
       tr.addEventListener("click", open);
       tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       tb.appendChild(tr);
+      if (i === 0 && window.innerWidth > 1100) open();
     });
+    if (!data.findings.length) {
+      var d = $("detail"); clear(d);
+      d.appendChild(el("div", { class: "detail-empty" }, [el("p", { text: "No finding selected." })]));
+    }
+  }
+  function step(nodeCls, title, sub) {
+    return el("li", {}, [el("span", { class: "node " + nodeCls, "aria-hidden": "true" }), el("b", { text: title }), el("span", { text: sub })]);
   }
   function renderDetail(f) {
     var d = $("detail"); clear(d);
+    var r = f.impact_radius || {}, active = f.exposure_status === "active";
+    d.appendChild(el("div", {}, [sevPill(f.severity), " ", expPill(f.exposure_status)]));
     d.appendChild(el("h3", { text: f.rule_name }));
-    d.appendChild(el("div", {}, [sevChip(f.severity), " ", el("span", { class: "exp " + f.exposure_status, text: f.exposure_status })]));
-    d.appendChild(el("h4", { text: "Impact" }));
-    d.appendChild(el("p", { class: "small", text: f.impact }));
-    var dl = el("dl");
-    [["Repository", f.repo], ["Location", f.file + ":" + f.line], ["Secret", f.secret_masked],
-     ["Introduced", short(f.first_seen_commit, 12) + " by " + (f.author || "?") + " on " + fmtDate(f.first_seen_date)],
-     ["Last seen", short(f.last_seen_commit, 12) + " (" + fmtDate(f.last_seen_date) + ")"],
-     ["Radius", f.impact_radius.commits + " commit(s), " + f.impact_radius.authors + " author(s), " + f.impact_radius.days_exposed + " day(s)"],
-     ["In HEAD at", (f.head_locations || []).join(", ") || "-"],
-     ["Confidence", f.confidence.toFixed(2) + " (" + f.confidence_label + ")"],
-     ["Breach", f.breach_status], ["Verified", f.verification]
-    ].forEach(function (kv) { dl.appendChild(el("dt", { text: kv[0] })); dl.appendChild(el("dd", { text: kv[1] })); });
-    d.appendChild(dl);
+    d.appendChild(el("p", { class: "where", text: f.repo + " › " + f.file + ":" + f.line }));
+    d.appendChild(el("div", { class: "facts" }, [
+      el("div", { class: "fact" }, [el("b", { text: fmt(r.days_exposed) }), el("span", { text: "days exposed" })]),
+      el("div", { class: "fact" }, [el("b", { text: fmt(r.commits) }), el("span", { text: "commits" })]),
+      el("div", { class: "fact" }, [el("b", { text: fmt(r.authors) }), el("span", { text: "authors" })])
+    ]));
+
+    d.appendChild(el("h4", { text: "Lifecycle" }));
+    var life = el("ol", { class: "life" });
+    life.appendChild(step("done", "Committed " + fmtDate(f.first_seen_date || f.commit_date),
+      "by " + (f.author || "unknown") + " in " + short(f.first_seen_commit || f.commit_sha, 10)));
+    if (r.commits > 1 || r.files > 1) {
+      life.appendChild(step("done", "Spread", plural(r.commits, "commit") + ", " + plural(r.files, "file") + ", " + plural(r.authors, "author")));
+    }
+    if (f.last_seen_commit && f.last_seen_commit !== f.first_seen_commit) {
+      life.appendChild(step("done", "Last added " + fmtDate(f.last_seen_date), "in " + short(f.last_seen_commit, 10)));
+    }
+    life.appendChild(active
+      ? step("now-active", "Today: still in the code", (f.head_locations || []).join(", ") || f.file)
+      : step("now-archived", "Today: deleted from the code", "still recoverable with git log / any clone or fork"));
+    life.appendChild(step("next", "Next: " + (f.remediation_title || "rotate the secret"), "rotate first, then clean up"));
+    d.appendChild(life);
+    d.appendChild(el("div", { class: "callout " + f.exposure_status, text: active
+      ? "Anyone who can read the current code can use this secret right now."
+      : "Deleting it was not enough: the value is still in every clone. Rotate it." }));
+
+    d.appendChild(el("h4", { text: "Secret (masked)" }));
+    d.appendChild(el("p", { class: "mono", text: f.secret_masked + "   · confidence " + f.confidence.toFixed(2) + " (" + f.confidence_label + ")" }));
     if (f.snippet) d.appendChild(el("pre", { text: f.snippet }));
-    d.appendChild(el("h4", { text: "Remediation: " + (f.remediation_title || "") }));
+    if (f.impact) { d.appendChild(el("h4", { text: "Impact" })); d.appendChild(el("p", { text: f.impact })); }
+    d.appendChild(el("h4", { text: "What to do" }));
     var ol = el("ol");
     (f.remediation || []).forEach(function (s) { ol.appendChild(el("li", { text: s })); });
     d.appendChild(ol);
     api("/api/remediation/" + encodeURIComponent(f.remediation_key)).then(function (g) {
-      if (!g.references || !g.references.length) return;
+      var refs = (g.references || []).filter(function (u) { return /^https:\/\//.test(u); });
+      if (!refs.length) return;
       d.appendChild(el("h4", { text: "References" }));
       var ul = el("ul");
-      g.references.forEach(function (u) {
-        if (!/^https:\/\//.test(u)) return;
-        ul.appendChild(el("li", {}, [el("a", { href: u, target: "_blank", rel: "noopener noreferrer", text: u })]));
-      });
+      refs.forEach(function (u) { ul.appendChild(el("li", {}, [el("a", { href: u, target: "_blank", rel: "noopener noreferrer", text: u })])); });
       d.appendChild(ul);
     }).catch(function () {});
   }
@@ -189,7 +326,8 @@
   function refresh() {
     var p = qs({ report: state.report });
     Promise.all([api("/api/reports"), api("/api/overview" + p)]).then(function (res) {
-      renderRepos(res[0]); renderCards(res[1]); renderSeverityChart(res[1]); renderCategoryChart(res[1]);
+      state.overview = res[1];
+      renderRepos(res[0]); renderHero(res[1]); renderSeverity(res[1]); renderTypes(res[1]); renderTimeline(res[1]);
     }).catch(showError);
     loadFindings();
   }
@@ -198,16 +336,19 @@
       category: state.category, q: state.q })).then(renderFindings).catch(showError);
   }
   function showError(err) {
-    var c = $("cards"); clear(c);
-    c.appendChild(el("div", { class: "card" }, [el("div", { class: "label", text: "Error" }), el("div", { class: "sub", text: String(err) })]));
+    $("hero-total").textContent = "!";
+    $("hero-sub").textContent = "Could not load reports: " + String(err);
   }
   var chips = $("sev-chips");
   SEVERITIES.forEach(function (s) {
-    var b = el("button", { class: "chip", "aria-pressed": "true", type: "button" }, [sevDot(s), s]);
+    var b = el("button", { class: "chip", "aria-pressed": "true", type: "button" }, [dot(s), s]);
     b.addEventListener("click", function () {
       if (state.severities.has(s)) state.severities.delete(s); else state.severities.add(s);
       b.setAttribute("aria-pressed", String(state.severities.has(s)));
-      if (!state.severities.size) { state.severities = new Set(SEVERITIES); Array.prototype.forEach.call(chips.children, function (c) { c.setAttribute("aria-pressed", "true"); }); }
+      if (!state.severities.size) {
+        state.severities = new Set(SEVERITIES);
+        Array.prototype.forEach.call(chips.children, function (c) { c.setAttribute("aria-pressed", "true"); });
+      }
       loadFindings();
     });
     chips.appendChild(b);
@@ -217,6 +358,10 @@
   $("f-category").addEventListener("change", function (e) { state.category = e.target.value; loadFindings(); });
   var t = null;
   $("f-q").addEventListener("input", function (e) { clearTimeout(t); t = setTimeout(function () { state.q = e.target.value; loadFindings(); }, 200); });
-  api("/api/health").then(function (h) { $("version").textContent = h.version; }).catch(function () {});
+  var rt = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(rt); rt = setTimeout(function () { if (state.overview) renderTimeline(state.overview); }, 150);
+  });
+  api("/api/health").then(function (h) { $("version").textContent = "LeakLens " + h.version; }).catch(function () {});
   refresh();
 })();

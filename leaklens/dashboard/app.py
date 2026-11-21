@@ -64,6 +64,37 @@ class ReportStore:
             return None
 
 
+def _timeline(findings: list[Any]) -> dict[str, Any]:
+    """Findings per period of first commit, split by exposure, with empty periods filled.
+
+    Months for spans up to three years, otherwise years, so the axis stays readable.
+    """
+    dated = [(f.first_seen_date or f.commit_date, f) for f in findings]
+    dated = [(d, f) for d, f in dated if d is not None]
+    if not dated:
+        return {"granularity": "month", "buckets": []}
+    lo = min(d for d, _ in dated)
+    hi = max(d for d, _ in dated)
+    months = (hi.year - lo.year) * 12 + hi.month - lo.month
+    by_month = months <= 36
+
+    def key(d: Any) -> str:
+        return f"{d.year:04d}-{d.month:02d}" if by_month else f"{d.year:04d}"
+
+    periods: list[str] = []
+    if by_month:
+        y, m = lo.year, lo.month
+        while (y, m) <= (hi.year, hi.month):
+            periods.append(f"{y:04d}-{m:02d}")
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    else:
+        periods = [f"{y:04d}" for y in range(lo.year, hi.year + 1)]
+    counts = {k: {"period": k, "active": 0, "archived": 0} for k in periods}
+    for d, f in dated:
+        counts[key(d)][f.exposure_status.value] += 1
+    return {"granularity": "month" if by_month else "year", "buckets": list(counts.values())}
+
+
 def _finding_row(report_id: str, f: Any) -> dict[str, Any]:
     row = f.model_dump(mode="json")
     row["report_id"] = report_id
@@ -129,6 +160,8 @@ def create_app(reports_dir: Path) -> FastAPI:
         findings = [f for r in selected.values() for f in r.findings]
         sev = Counter(f.severity.value for f in findings)
         by_rule = Counter(f.rule_id for f in findings)
+        rule_names = {f.rule_id: f.rule_name for f in findings}
+        active = [f for f in findings if f.exposure_status.value == "active"]
         by_cat = Counter(f.category for f in findings)
         sev_exp = {
             s.value: {
@@ -155,6 +188,14 @@ def create_app(reports_dir: Path) -> FastAPI:
             "by_category": dict(by_cat.most_common()),
             "top_rules": dict(by_rule.most_common(8)),
             "commits_scanned": sum(r.commits_scanned for r in selected.values()),
+            "unique_secrets": len({f.fingerprint for f in findings}),
+            "needs_action": sum(1 for f in active if f.severity.rank >= Severity.HIGH.rank),
+            "max_days_exposed": max((f.impact_radius.days_exposed for f in active), default=0),
+            "top_types": [
+                {"rule_id": rid, "name": rule_names[rid], "count": n}
+                for rid, n in by_rule.most_common(8)
+            ],
+            "timeline": _timeline(findings),
         }
 
     @app.get("/api/findings")

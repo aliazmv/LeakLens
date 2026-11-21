@@ -6,7 +6,7 @@
 #   - uses: actions/checkout@v4
 #     with:
 #       fetch-depth: 0              # full history is required!
-#   - uses: lalamaharramli/LeakLens@v0.3.0
+#   - uses: lalamaharramli/LeakLens@v0.4.0
 #     with:
 #       fail-on: high
 #
