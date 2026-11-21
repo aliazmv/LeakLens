@@ -4,6 +4,23 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-21
+
+Fewer false positives from the generic password rule.
+
+### Changed
+- Values that name, locate or template a secret are no longer reported by the generic
+  rules: object names (`foo-credentials`, `ClientSecretReference`; under a password key
+  only with a credential noun), file paths and names, lower-case property names, template
+  syntax (`{{ }}`, `[[ ]]`, `#{ }`, `{.path}`, closed `$(params.X)` / `@@VAR@@`,
+  `$ENV_VAR-suffix`, `[NAME]`), upper-case constants, code fragments, shebangs, enum values,
+  CSS selectors, sequential placeholders and base64 that decodes to `EXAMPLE`.
+- `# nosec`, `//nolint:gosec` and `# notsecret` comments silence the generic rules (not the
+  provider-specific ones).
+- gitleaks generic false-positive corpus: 92 -> 22 of 3,285 values flagged; `fake-leaks`
+  528 -> 312 findings; noise corpus 70 -> 66; no finding lost on the demo or benchmark
+  repositories.
+
 ## [0.7.0] - 2026-11-21
 
 Scan from the dashboard.

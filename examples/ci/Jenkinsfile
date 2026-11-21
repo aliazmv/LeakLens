@@ -16,7 +16,7 @@ pipeline {
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-            aliazmv/leaklens:0.7.0 \
+            aliazmv/leaklens:0.7.1 \
             scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
         '''
       }
@@ -31,7 +31,7 @@ pipeline {
             sh '''
               docker run --rm -e DD_URL -e DD_API_KEY \
                 -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-                aliazmv/leaklens:0.7.0 \
+                aliazmv/leaklens:0.7.1 \
                 defectdojo-upload "leaklens-reports/$(basename "$PWD").defectdojo.json" \
                 --product "$(basename "$PWD")"
             '''
@@ -43,7 +43,7 @@ pipeline {
             sh '''
               docker run --rm -e TELEGRAM_BOT_TOKEN -e TELEGRAM_CHAT_ID -e BUILD_URL \
                 -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-                aliazmv/leaklens:0.7.0 \
+                aliazmv/leaklens:0.7.1 \
                 notify "leaklens-reports/$(basename "$PWD").json" --to "$ALERT_TO" --fail-on high || true
             '''
           }

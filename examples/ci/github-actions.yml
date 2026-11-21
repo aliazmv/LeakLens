@@ -34,7 +34,7 @@ jobs:
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
-            aliazmv/leaklens:0.7.0 \
+            aliazmv/leaklens:0.7.1 \
             scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
 
       - name: Upload reports
@@ -59,7 +59,7 @@ jobs:
         run: |
           docker run --rm -e DD_URL -e DD_API_KEY \
             -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
-            aliazmv/leaklens:0.7.0 \
+            aliazmv/leaklens:0.7.1 \
             defectdojo-upload "leaklens-reports/$REPO_NAME.defectdojo.json" --product "$REPO_NAME"
 
       - name: Send alert (optional)
@@ -76,5 +76,5 @@ jobs:
             -e DISCORD_WEBHOOK_URL -e LEAKLENS_WEBHOOK_URL \
             -e GITHUB_SERVER_URL -e GITHUB_REPOSITORY -e GITHUB_RUN_ID \
             -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
-            aliazmv/leaklens:0.7.0 \
+            aliazmv/leaklens:0.7.1 \
             notify "leaklens-reports/$REPO_NAME.json" --to "$ALERT_TO" --fail-on high

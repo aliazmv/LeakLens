@@ -343,6 +343,22 @@ documentation (for example a 64-hex `SECRET_KEY` in the Flask and FastAPI tutori
 real private keys used by the `requests` test suite. These are reported on purpose:
 developers copy tutorial keys into production, and a private key is a private key.
 
+**Second pass: names, paths and templates (2026-11-21).** gitleaks publishes the corpus
+it uses to tune its own generic rule: `gitleaks/fake-leaks/some.yaml` holds 3,285 values,
+every one labelled "placeholder or non-secret value". LeakLens flagged 92 of them. The
+causes were values that *name*, *locate* or *template* a secret instead of being one:
+Kubernetes object names (`foo-credentials`), file paths (`/secrets/sa.json`), template
+syntax (`[[.Build.Secret]]`, `$(params.X)`), upper-case constants, code fragments and
+base64 that decodes to `EXAMPLE`. Generic filters for these cut the corpus to **22 flagged
+values (99.3 % correctly ignored)**, `fake-leaks` as a whole from 528 to 312 findings and
+the noise corpus from 70 to 66. Two of the first filter versions removed real secrets and
+were narrowed before release: "unbalanced parentheses = code" dropped a random Django key
+(leaky-repo), and "inside `{{ }}` = template" dropped a `secret_id` hard-coded in an Ansible
+lookup. After the fix every finding on the demo and ground-truth repositories is kept.
+The 22 that remain are deliberate: passphrase-like values under a password key, a UUID, a
+Django `django-insecure-` key and dummy values in configuration files (kept at confidence
+0.3 because they may be real weak passwords).
+
 #### 5.4.2 Detection coverage (ground-truth corpora)
 
 | Corpus | Ground truth | Result | False positives |

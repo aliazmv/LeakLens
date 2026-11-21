@@ -11,6 +11,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
+from itertools import pairwise
 from pathlib import PurePosixPath
 
 from leaklens.config import LeakLensConfig
@@ -29,6 +30,8 @@ PLACEHOLDER_SUBSTRINGS: tuple[str, ...] = (
     "redacted", "sample", "insert_", "insert-", "replace_me", "replaceme", "replace-me",
     "todo", "fixme", "****", "...", "foobar", "lorem", "notreal", "not_real", "not-a-real",
     "fake", "mock", "secret_here", "key_here", "token_here", "password_here",
+    "not-real", "notactually", "not-actually", "not_actually", "to_replace", "to-replace",
+    "toreplace",
     "sizin", "senin", "acar", "numune", "ornek",
 )
 PLACEHOLDER_EXACT: frozenset[str] = frozenset(
@@ -36,7 +39,7 @@ PLACEHOLDER_EXACT: frozenset[str] = frozenset(
         "password", "passwd", "secret", "changeme", "none", "null", "nil", "true", "false",
         "undefined", "empty", "string", "value", "required", "optional", "default", "env",
         "test", "testing", "demo", "username", "user", "admin", "token", "apikey", "api_key",
-        "focus", "hover", "active", "visited", "button", "input",
+        "focus", "hover", "active", "visited", "button", "input", "base64string",
     }
 )
 STYLE_SUFFIXES: frozenset[str] = frozenset(
@@ -131,6 +134,45 @@ _BARE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _INTERPOLATION = re.compile(r"\{[A-Za-z_0-9][\w.\[\]'\"]*\}|^\$[A-Za-z_]\w*$|^%[A-Za-z_]\w*%$")
 _GENERIC_RULES = frozenset({"generic-password", "generic-high-entropy"})
 
+# ---- values that name, locate or template a secret instead of being one (generic rules)
+#: another tool's explicit "not a secret" annotation inside a comment (bandit, gosec, ...)
+_FOREIGN_IGNORE = re.compile(
+    r"(?:#|//|/\*|--|;)\s*(?:nosec\b|nolint:\s*gosec|not[\s_-]?a?[\s_-]?secret\b)", re.I
+)
+#: template / expression syntax: Jinja, Helm, Go, Ruby, JSONPath. Only brace and bracket
+#: markers: random keys (Django, base64) never contain these, but often contain "$(" or "@@"
+_TEMPLATE_MARKERS: tuple[str, ...] = ("{{", "}}", "[[", "]]", "#{", "%{", "{.", "[*]")
+#: shell / Tekton $(params.X) and Maven/Ansible @@VAR@@: only as a complete, closed pair
+_PAIRED_TEMPLATE = re.compile(r"\$\([\w.\s]+\)|@@[\w:/.\-]+@@")
+_ENV_REFERENCE = re.compile(r"^\$[A-Z_][A-Z0-9_]*(?![a-z])")  # $SOME_ENV_VAR-suffix
+_BRACKET_NAME = re.compile(r"^\[[A-Z0-9_%\-\s]+\]$")  # [SOME_RANDOM_SECRET]
+_METHOD_CALL = re.compile(r"\.[A-Za-z_]\w*\(")  # ").append(x)"
+_ALTERNATION = re.compile(r"^\w+(?:\|\w+)+$")  # true|false
+_CSS_SELECTOR = re.compile(r"^[.#][a-z][a-z0-9_]*(?:-[a-z0-9_]+)+$")  # .odc-key-selector
+_FILE_NAME = re.compile(
+    r"^[\w.~/\-]+\.(?:json|ya?ml|tmpl|tpl|j2|conf|cfg|ini|toml|txt|svg|png|jpe?g|gif|ico|xml"
+    r"|pem|crt|cer|key|p12|pfx|jks|keystore|sh|py|js|ts|rb|go|java|properties|env|log|md|html?"
+    r"|css|csv|db|sqlite)$",
+    re.I,
+)
+_PATH_VALUE = re.compile(r"^(?:~|\.{1,2})?/?[a-z0-9_.\-]+(?:/[a-z0-9_.\-]+)+/?$")  # lower-case
+_UPPER_CONSTANT = re.compile(r"^_*[A-Z]+(?:[_\-][A-Z]+)*_*$")  # APPLICATION_RESOURCES
+_WORD_SEQUENCE = re.compile(r"^[a-z][a-z0-9]*(?:[_\-][a-z0-9]+)+$")  # foo-credentials
+_CAMEL_WORDS = re.compile(r"^(?:[A-Z][a-z]+){3,}(?:_?[vV]\d+)?$")  # SomeClientSecretYo
+_PASSWORD_KEY = re.compile(r"pass|pwd")
+_BASE64_VALUE = re.compile(r"^[A-Za-z0-9+/]{16,}={0,2}$")
+_DECODED_MARKERS: tuple[str, ...] = ("example", "placeholder", "dummy", "changeme", "notreal")
+_VOWELS = set("AEIOU")
+#: words that make a value the *name* of a credential object, even under a password key
+_REFERENCE_NOUNS: frozenset[str] = frozenset(
+    {
+        "credential", "credentials", "secret", "secrets", "key", "keys", "cert", "certs",
+        "certificate", "certification", "auth", "authentication", "configuration",
+        "kubeconfig", "registry", "encryption", "uuid", "vault", "keystore", "truststore",
+        "password", "passwd", "token", "tokens",
+    }
+)
+
 
 @dataclass
 class FilterDecision:
@@ -155,7 +197,14 @@ def is_placeholder(secret: str) -> bool:
     core = re.sub(r"^(?:[a-z]{2,4}[_-])+", "", low)  # strip prefixes like sk_live_ / ghp_
     if len(core) >= 6 and len(set(core)) <= 3:
         return True  # aaaaaa, 000000, abababab
+    if len(core) >= 12 and _ascending_runs(core) <= 2:
+        return True  # abcdef0123456789, 0123456789abcdef
     return core in ("0123456789", "123456789", "1234567890", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _ascending_runs(s: str) -> int:
+    """Number of runs of consecutive characters (``abcdef0123`` has two)."""
+    return 1 + sum(1 for a, b in pairwise(s) if ord(b) != ord(a) + 1)
 
 
 _TRAILING_ESCAPES = re.compile(r"(?:\\[nrt])+$")
@@ -234,6 +283,68 @@ def is_sample_jwt(token: str) -> bool:
     return any(marker in text for marker in SAMPLE_JWT_MARKERS)
 
 
+def is_encoded_placeholder(value: str) -> bool:
+    """True if a base64 value decodes to text containing ``EXAMPLE`` / ``placeholder`` / ...."""
+    if not _BASE64_VALUE.match(value) or len(value) % 4:
+        return False
+    try:
+        text = base64.b64decode(value, validate=True).decode("ascii")
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return False
+    text = text.strip()
+    return text.isprintable() and any(m in text.lower() for m in _DECODED_MARKERS)
+
+
+def non_secret_value(
+    value: str, key_name: str, line: str, start: int, end: int, quoted: bool
+) -> str | None:
+    """Why an assigned value is a name, path, template or code rather than a secret.
+
+    Returns a filter reason, or ``None`` if the value may be a real secret. Machine secrets
+    are random; values that *name* a secret (``foo-credentials``, ``SomeClientSecret``) are
+    only treated as names under ``secret`` / ``key`` style keys, because a human passphrase
+    under a password key can be a few ordinary words. Under a password key a word sequence
+    is a name only when it contains a credential noun (``reposure-registry-secrets``).
+    """
+    v = value
+    if any(m in v for m in _TEMPLATE_MARKERS) or _PAIRED_TEMPLATE.search(v):
+        return "template-expression"
+    if _ENV_REFERENCE.match(v):
+        return "template-expression"
+    if _BRACKET_NAME.match(v):
+        return "placeholder-name"
+    if v.startswith("#!"):
+        return "shebang"
+    if _METHOD_CALL.search(v):
+        return "code-fragment"
+    if _ALTERNATION.match(v):
+        return "enum-values"
+    if _CSS_SELECTOR.match(v):
+        return "css-selector"
+    if _FILE_NAME.match(v) or _PATH_VALUE.match(v):
+        return "file-path"
+    bare = v.rstrip("=")
+    if _DOTTED_IDENT.match(bare) and bare == bare.lower():
+        return "property-name"  # "config.db.password": a reference to a setting
+    if _UPPER_CONSTANT.match(v) and len(v) >= 6:
+        letters = [c for c in v if c.isalpha()]
+        if "_" in v or "-" in v or sum(c in _VOWELS for c in letters) >= 0.25 * len(letters):
+            return "constant-name"
+    prose_next = re.match(r"\s+[A-Za-z][A-Za-z-]*(?:\s|$)", line[end:])
+    if not quoted and re.fullmatch(r"[a-z]+", v) and prose_next:
+        return "prose"  # "secret=insert user Secret"
+    words: list[str] = []
+    if _WORD_SEQUENCE.match(v):
+        words = re.split(r"[_-]", v)
+        if any(len(w) >= 12 and any(c.isdigit() for c in w) for w in words):
+            words = []  # a random chunk (quickstart-9b5a699bc0dc...): may be a real token
+    elif _CAMEL_WORDS.match(v):
+        words = [w.lower() for w in re.findall(r"[A-Z][a-z]+", v)]
+    if words and (not _PASSWORD_KEY.search(key_name) or _REFERENCE_NOUNS.intersection(words)):
+        return "resource-name"
+    return None
+
+
 def is_password_hash(secret: str, line: str) -> bool:
     """True if ``secret`` is (part of) a bcrypt / argon2 / pbkdf2 / crypt(3) hash on ``line``."""
     return any(secret in m.group(0) for m in _PASSWORD_HASH.finditer(line))
@@ -271,6 +382,8 @@ class FindingFilter:
         rule = match.rule
         if has_inline_ignore(match.line):
             return FilterDecision(False, "inline-ignore")
+        if rule.id in _GENERIC_RULES and _FOREIGN_IGNORE.search(match.line):
+            return FilterDecision(False, "inline-ignore-other-tool")
         if rule.id in self._allow_rules:
             return FilterDecision(False, "allowlist-rule")
         if fingerprint in self._allow_fp:
@@ -306,6 +419,10 @@ class FindingFilter:
         if rule.id in _GENERIC_RULES and is_password_hash(match.secret, match.line):
             return FilterDecision(False, "password-hash")
 
+        # base64 of "EXAMPLE..." / "placeholder": an encoded dummy
+        if rule.id in _GENERIC_RULES and is_encoded_placeholder(match.secret.strip("\"'`")):
+            return FilterDecision(False, "encoded-placeholder")
+
         # Ignore mock REST Client API fixtures (.rest / .http)
         if rule.id in _GENERIC_RULES and path_ext in {".rest", ".http"}:
             return FilterDecision(False, "rest-client-fixture")
@@ -337,6 +454,14 @@ class FindingFilter:
 
             if _CONSTANT_PLACEHOLDER.match(secret_val):
                 return FilterDecision(False, "placeholder-constant")
+
+            # names, paths, templates and code: they point at a secret, they are not one
+            reason = non_secret_value(
+                secret_val, key_name, match.line, match.start, match.end,
+                quoted=bool(match.groups.get("q")),
+            )
+            if reason:
+                return FilterDecision(False, reason)
 
             # Dummy values ("test-password", "supersecret", "secret2"): dropped in code and
             # docs; in config files they may be a real (weak) password, so only down-ranked.

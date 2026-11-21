@@ -7,7 +7,7 @@
 #   leaklens scan .                       reports go to ./reports
 #   leaklens rules list
 # The current directory is mounted into the container; paths must be inside it (use "." for the repo).
-# Pin a version with:  LEAKLENS_IMAGE=aliazmv/leaklens:0.7.0 leaklens scan .
+# Pin a version with:  LEAKLENS_IMAGE=aliazmv/leaklens:0.7.1 leaklens scan .
 set -e
 IMAGE="${LEAKLENS_IMAGE:-aliazmv/leaklens:latest}"
 # Git Bash on Windows: give Docker a Windows path and stop MSYS rewriting /target.

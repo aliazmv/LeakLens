@@ -304,3 +304,62 @@ def test_registry_paths_and_guids_are_not_secrets() -> None:
     assert _ids(lines, path="sysmon-configuration/sysmonconfig.xml") == []
     ent = fakes.high_entropy(random.Random(31))
     assert _ids([f'api_secret = "{ent}"'], path="sysmonconfig.xml") != []
+
+
+# --- names, paths, templates and code (gitleaks generic false-positive corpus) ----------
+
+
+def test_names_paths_templates_and_code_are_not_secrets() -> None:
+    import base64
+
+    encoded = base64.b64encode(b"EXAMPLEiiuWREHFcrHI3zK0Ldeno/sKf9oZz8amv2cok6PckQ=\n").decode()
+    negatives = [
+        "secret: foo-credentials",                          # Kubernetes object name
+        "secret: ClientSecretReference",                    # CamelCase type / object name
+        "password: reposure-registry-secrets",              # names a credential object
+        "secret: /secrets/some/service-account.json",       # file path
+        "secret: material/form-textbox-password.svg",       # file name
+        "secret: '$(params.SOME_PASSWORD)'",                 # Tekton parameter
+        "secret: '[[.Some.Build.Secret]]'",                 # Go template
+        "secret: '@@FILE:/some/file/path@@'",               # Maven / Ansible marker
+        "secret: '$SOME_ENV_VARIABLE-optional-text'",       # environment reference
+        "secret: '[SOME_RANDOM_SECRET]'",                   # bracketed name
+        "secret: ALL_UPPER_LETTERS_OR_UNDERSCORES",         # constant name
+        "secret: '#!/usr/bin/python3'",                     # shebang
+        "secret: 'true|false'",                             # enum values
+        "secret: abcdef0123456789",                         # sequential placeholder
+        f"aws_secret: {encoded}",                           # base64 of EXAMPLE...
+        "secret=insert user Secret",                        # prose
+        "secret: \").append(toIndentedString(password)).append(\"",  # generated code
+    ]
+    for line in negatives:
+        assert _ids([line], path="deploy/values.yaml") == [], line
+
+
+def test_other_tools_not_a_secret_comments_only_silence_generic_rules() -> None:
+    ent = fakes.high_entropy(random.Random(41))
+    for marker in ("# nosec", "//nolint:gosec", "# notsecret", "# not a secret"):
+        assert _ids([f'api_secret = "{ent}"  {marker}']) == [], marker
+    assert _ids([f'api_secret = "{ent}"  # noqa']) != []        # flake8 marker: not ours
+    gh = fakes.make("github-pat", seed=41)
+    assert "github-pat" in _ids([f'TOKEN = "{gh}"  # nosec'])   # provider formats stay
+
+
+def test_random_keys_uuids_and_passphrases_are_still_found() -> None:
+    import uuid
+
+    rng = random.Random(77)
+    alphabet = "abcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*-_=+"
+    raw = "".join(rng.choice(alphabet) for _ in range(46))
+    django_key = raw[:15] + "((" + raw[15:30] + ")" + raw[30:]  # unbalanced, like real keys
+    assert "generic-password" in _ids([f"SECRET_KEY = '{django_key}'"])
+
+    secret_id = str(uuid.UUID(int=rng.getrandbits(128)))
+    lookup = ("msg: \"{{ lookup('vault_read', 'auth/approle/role-id', secret_id='"
+              + secret_id + "') }}\"")
+    assert "generic-password" in _ids([lookup], path="playbook.yml")
+
+    passphrase = "-".join(["correct", "horse", "battery", "staple"])
+    assert "generic-password" in _ids([f"password: {passphrase}"], path="deploy/values.yaml")
+    chunk = "".join(rng.choice("0123456789abcdef") for _ in range(32))
+    assert "generic-password" in _ids([f"secret: quickstart-{chunk}"], path="deploy/values.yaml")

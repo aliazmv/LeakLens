@@ -119,11 +119,24 @@ key name and a high-risk file type are combined. LeakLens uses these signals to 
 | Dummy passwords made only of dummy words (`test-password`, `supersecret`, `secret2`) | `filters.py` | dropped in code and docs; in config files kept with -0.3 (`dummy-value`) because it may be a real weak password |
 | Documented samples (RFC 6749 tokens, jwt.io signature) and tutorial JWTs (`John Doe`, `1234567890`) | `filters.py` | dropped |
 | Upper-case name used as a value (`'USER_OAUTH_TOKEN'`) and constants like `HTTP_401_UNAUTHORIZED` | `filters.py`, `entropy.py` | dropped |
+| Values that *name* a credential object under a `secret` / `key` style key (`foo-credentials`, `ClientSecretReference`); under a `password` key only when the name contains a credential noun (`reposure-registry-secrets`) | `filters.py` (`resource-name`) | dropped; a passphrase made of ordinary words under a password key is still reported |
+| File paths and file names (`/secrets/sa.json`, `material/form-password.svg`), lower-case dotted property names (`config.db.password`) | `filters.py` | dropped |
+| Template syntax (`{{ }}`, `[[ ]]`, `#{ }`, `%{ }`, `{.path}`, `[*]`, a closed `$(params.X)` or `@@VAR@@`, `$ENV_VAR-suffix`, `[SOME_NAME]`) | `filters.py` | dropped. Open `$(` or `@@` alone are not template markers, because random keys (Django) contain them |
+| Code fragments (`).append(x)`), shebangs, `true|false`, CSS selectors, prose after an unquoted word | `filters.py` | dropped |
+| Sequential placeholders (`abcdef0123456789`) and base64 that decodes to `EXAMPLE` / `placeholder` | `filters.py` | dropped |
+| Another tool's "not a secret" comment: `# nosec` (bandit), `//nolint:gosec`, `# notsecret` | `filters.py` | silences the generic rules only; provider formats (`ghp_...`, `AKIA...`) are still reported |
 
 Measured on the full history of four popular open-source projects that contain no real
-production secrets (flask, requests, express, fastapi): findings went from **527 to 70
-(-87%)** and `high`+ from **112 to 43**, while the demo repository still yields all 14
-planted secrets.
+production secrets (flask, requests, express, fastapi): findings went from **527 to 66
+(-87%)**, while the demo repository still yields all 14 planted secrets.
+
+The gitleaks generic-rule false-positive corpus (`gitleaks/fake-leaks`, `some.yaml`:
+3,285 values labelled "placeholder or non-secret value") is the reference for the name /
+path / template filters: LeakLens flags **22** of them (99.3 % correctly ignored; it was
+92). On the whole `fake-leaks` repository findings went from 528 to 312, and every
+benchmark repository (demo, leaky-repo, test_keys, sample_secrets, secretsandstuff,
+NodeGoat, railsgoat) keeps every finding it had, including a random Django `SECRET_KEY`
+that contains `(` and a `secret_id` hard-coded inside an Ansible `{{ lookup(...) }}`.
 
 ### Detection coverage: leaky-repo benchmark
 
