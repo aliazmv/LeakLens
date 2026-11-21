@@ -152,6 +152,20 @@ Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
 
+## Prerequisites
+
+| Tool | Version | Needed for | Download | Check |
+|---|---|---|---|---|
+| **Git** | any recent | everything (LeakLens reads Git history) | https://git-scm.com/downloads | `git --version` |
+| **Python** | 3.11 or newer | install option B, dashboard, live demo | https://www.python.org/downloads/ (Windows: tick *Add python.exe to PATH*) | `python --version` |
+| **Docker Desktop** | recent; Compose 2.24 or newer | install option A, `docker compose` demo, DefectDojo | https://www.docker.com/products/docker-desktop/ (Windows: uses WSL 2) | `docker --version` and `docker compose version` |
+
+- **Just scanning** needs only one of them: Docker (option A) *or* Python + Git (option B).
+- **The full demo with DefectDojo** needs all three, about **8 GB RAM** (DefectDojo uses ~3 GB
+  while running), about **5 GB of free disk** and internet for the first download.
+- Windows commands in this README are for **PowerShell**; Linux/macOS equivalents are given
+  next to them.
+
 ## Install
 
 Two ways; both give the same `leaklens` command.
@@ -232,8 +246,8 @@ On Windows, call `.\.venv\Scripts\leaklens.exe` directly (no need to activate th
 Everything needed to reproduce the presentation on a fresh computer, with nothing but this
 README. Commands are for **Windows PowerShell**; Linux/macOS equivalents are in the comments.
 
-**You need:** Git, Python 3.11+ (on Windows tick "Add python.exe to PATH" in the installer)
-and Docker Desktop (running). About 15 minutes the first time, mostly the DefectDojo download.
+**You need:** Git, Python 3.11+ and Docker Desktop, see [Prerequisites](#prerequisites)
+(Docker running). About 15 minutes the first time, mostly the DefectDojo download.
 
 ### Step 1. Install LeakLens (one time)
 
