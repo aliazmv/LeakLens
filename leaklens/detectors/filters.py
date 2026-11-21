@@ -70,7 +70,7 @@ CONFIG_SUFFIXES: frozenset[str] = frozenset(
         ".envrc", ".prod", ".secret", ".private", ".bak", ".backup",
     }
 )
-#: file types the win3zz GitHub-dork list targets: secrets found here are rarely examples
+#: high-risk file types: secrets found here are rarely examples
 HIGH_RISK_SUFFIXES: frozenset[str] = frozenset(
     {".env", ".envrc", ".secret", ".private", ".key", ".bak", ".backup", ".prod", ".enc"}
 )
@@ -294,7 +294,7 @@ class FindingFilter:
         path_posix = path.replace("\\", "/").lower()
         path_ext = PurePosixPath(path_posix).suffix
 
-        # Win3zz standard: Ignore styling / assets for generic credential and entropy rules
+        # Ignore styling / assets for generic credential and entropy rules
         if rule.id in _GENERIC_RULES and path_ext in STYLE_SUFFIXES:
             return FilterDecision(False, "stylesheet-asset")
 

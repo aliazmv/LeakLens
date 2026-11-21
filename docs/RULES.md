@@ -39,7 +39,7 @@ the variable name, so the fingerprint is stable when the same value moves to ano
 |---|---|
 | `regex` | Anchor on the provider's fixed **prefix** (`ghp_`, `xoxb-`, `AKIA`, `sk_live_`) and exact length/charset. Use `\b` or a negative look-ahead `(?![A-Za-z0-9_\-])` at the end so longer tokens do not partially match. Use YAML single quotes; write a literal `'` as `''`. |
 | `keywords` | Lowercase substrings that **must** appear for a match to be possible (usually the prefix). This is the main performance lever. Never leave keywords empty for a regex rule. |
-| `context` | Optional lowercase platform words; one must **also** appear in the line. Use it when the prefix alone is weak (`sk-` + 48 chars needs `openai`/`gpt`). This is the "signature AND platform tag" technique from the win3zz GitHub-dork list and removes most dummy look-alikes. |
+| `context` | Optional lowercase platform words; one must **also** appear in the line. Use it when the prefix alone is weak (`sk-` + 48 chars needs `openai`/`gpt`). This "signature AND platform tag" check removes most dummy look-alikes. |
 | `base_severity` | What the credential can do by itself: money movement / full cloud control = critical; repo or workspace access = high; billing abuse or posting = medium; test-mode = low. Exposure adjusts it later. |
 | `confidence` | ~0.95 for unique prefixes + checksums, 0.7-0.85 for shorter or ambiguous formats, 0.45-0.6 for generic. |
 | `entropy_min` | Set it for context-based rules without a unique prefix (e.g. AWS secret key = 3.5) to reject `AAAA...`. |
@@ -102,11 +102,10 @@ Placeholders (`changeme`, `your-...`, `xxxx`, `<...>`, `${...}`, `{name}`, `$VAR
 confidence penalty all live in `detectors/filters.py`. New rules get them for free. Do
 not duplicate placeholder logic inside a regex.
 
-### Reductions inspired by the win3zz secret-dork list
+### False-positive reductions
 
-[win3zz's GitHub-dork list](https://gist.github.com/win3zz/0a1c70589fcbea64dba4588b93095855)
-finds real leaks by combining an exact token signature, a platform word, a precise key
-name and a high-risk file type. LeakLens applies the same ideas to cut noise:
+Real leaks stand out from noise when an exact token signature, a platform word, a precise
+key name and a high-risk file type are combined. LeakLens uses these signals to cut noise:
 
 | Technique | Where | Effect |
 |---|---|---|

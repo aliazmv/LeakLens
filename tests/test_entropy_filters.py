@@ -149,7 +149,7 @@ def test_allowlist_and_excludes() -> None:
     assert _scan([f'T = "{gh}"'], cfg=cfg3) == []
 
 
-def test_win3zz_false_positive_filters() -> None:
+def test_stylesheet_false_positive_filters() -> None:
     # 1. Stylesheets should never match generic password
     assert _scan([".passwordInput:focus-within { outline: none; }"], path="style.css") == []
     # 2. Sudoers NOPASSWD and Unix paths should be filtered
@@ -168,7 +168,7 @@ def test_win3zz_false_positive_filters() -> None:
     assert len(_scan([real_line], path="app.py")) == 1
 
 
-# --- win3zz gist: precise key names, context and file types ---------------------------
+# --- precise key names, context and file types -----------------------------------------
 
 
 def _ids(lines: list[str], path: str = "app/settings.py") -> list[str]:

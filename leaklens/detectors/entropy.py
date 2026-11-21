@@ -27,7 +27,7 @@ _CANDIDATE_RE = re.compile(r"[A-Za-z0-9+/_\-]{16,}={0,2}")
 _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 _WORD_PARTS = re.compile(r"[_\-]")
-#: compound key names from the win3zz GitHub-dork list that no prefix above covers
+#: compound key names that no prefix above covers
 EXTRA_KEYNAMES: frozenset[str] = frozenset({"appkey", "appsecret", "authsecret", "passphrase"})
 _URL_RE = re.compile(r"https?://[^\s\"'>]+")
 _FILE_EXT_RE = re.compile(

@@ -331,7 +331,7 @@ rules:
   - id: openai-api-key-context
     name: OpenAI API Key (sk- with OpenAI context)
     category: api-key
-    # sk- + exactly 48 alphanumerics, only next to an OpenAI/GPT mention (win3zz gist).
+    # sk- + exactly 48 alphanumerics, only next to an OpenAI/GPT mention.
     regex: '\b(?P<secret>sk-[A-Za-z0-9]{48})(?![A-Za-z0-9_\-])'
     keywords: [sk-]
     context: [openai, gpt]
