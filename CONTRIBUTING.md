@@ -7,11 +7,15 @@ Thanks for helping make secret leaks rarer. This guide covers the workflow the t
 ```bash
 git clone <your-fork-url> leaklens && cd leaklens
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate          # Windows: see below
 pip install -e ".[dev]"
 pytest                              # all tests must pass
 ruff check .                        # must be clean
 ```
+
+Windows PowerShell often blocks `Activate.ps1` (execution policy). You do not need it: call
+the tools in the venv directly, e.g. `.\.venv\Scripts\python.exe -m pip install -e ".[dev]"`,
+`.\.venv\Scripts\python.exe -m pytest`, `.\.venv\Scripts\ruff.exe check .`.
 
 Git must be on your `PATH`. The dashboard needs the `dashboard` extra (included in `dev`).
 
