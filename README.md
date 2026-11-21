@@ -763,12 +763,12 @@ Other documents: [Architecture](docs/ARCHITECTURE.md) · [Adding rules](docs/RUL
 ## Team & Contributions
 | Member | Role | Responsibilities (owned modules) |
 |---|---|---|
-| Lala Maharramli | Team Lead / Core Architect | Overall architecture, CLI (`cli.py`, `config.py`), Git history engine (`git/history.py`), integration, code reviews, release |
+| Lala Maharramli | Team Lead / UX, Dashboard & Documentation | Team coordination, dashboard (`dashboard/`), HTML report UX, remediation guides (`remediation/`), presentation and final report |
 | Lala Aliyeva | Detection Rules Engineer | Regex rule library (`detectors/rules.yaml`, `detectors/regex.py`), provider-specific patterns, `docs/RULES.md` |
 | Khayyam Sharbatli | Entropy & Quality Engineer | Entropy analysis (`detectors/entropy.py`), false-positive filters (`detectors/filters.py`), test suite, demo repo script |
 | Heydar Ibrahimov | Risk & Threat Intelligence | Severity/impact scoring (`scoring/`), active vs archived exposure (`git/exposure.py`), breach/OSV/verification (`intel/`) |
 | Fizuli Gasimov | Reporting & CI/CD Engineer | JSON/HTML/SARIF reports (`reporting/`), GitHub Actions workflow and reusable action, policy gates |
-| Ali Azimzada | UX, Dashboard & Documentation | Dashboard (`dashboard/`), HTML report UX, remediation guides (`remediation/`), presentation and final report |
+| Ali Azimzada | Core Architect | Overall architecture, CLI (`cli.py`, `config.py`), Git history engine (`git/history.py`), integration, code reviews, release |
 
 ## License
 
