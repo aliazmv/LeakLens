@@ -173,6 +173,49 @@ Walk-through (2 minutes):
 Projector too dark or too bright? Append `?theme=light` or `?theme=dark` to the URL, or
 use the moon/sun button (remembered per browser).
 
+## Live scan into DefectDojo (2 minutes)
+
+One command scans a public repository live, sends the findings to DefectDojo, where the
+product is **created automatically**, and opens them in the browser:
+
+```powershell
+cd C:\Users\aliaz\leaklens
+powershell -ExecutionPolicy Bypass -File .\scripts\live_demo.ps1            # needs internet
+powershell -ExecutionPolicy Bypass -File .\scripts\live_demo.ps1 -Offline   # local mirror
+```
+
+Default target: `trufflesecurity/test_keys`. Its history tells the story by itself:
+commits *"doing some dev work"* -> *"woops, some keys"* -> *"adding stuff"*. Expected:
+**5 findings: 4 critical, 1 high; 3 active, 2 archived**. The policy gate fails (in CI the
+build would stop), and DefectDojo shows a new `test_keys` product with 5 findings.
+
+**Before the session (T-15 min):**
+
+1. `cd $env:USERPROFILE\defectdojo; docker compose start`, then open http://127.0.0.1:9080
+   and **log in** (password: `docker compose logs initializer | Select-String "Admin password"`).
+   Logged in, the script's link opens the findings directly.
+2. Copy the key from DefectDojo -> user menu -> **API v2 Key** and set it:
+   `$env:DD_API_KEY = "..."` (otherwise the script asks for it, input hidden).
+3. Make sure no `test_keys` product exists yet (DefectDojo -> Products), so the audience
+   sees it appear.
+4. Offline mirrors live in `$env:USERPROFILE\leaklens-demo-mirrors` (prepare with
+   `git clone --mirror https://github.com/trufflesecurity/test_keys.git <dir>\test_keys.git`).
+
+**Say while it runs:** *"LeakLens reads every commit, including the ones where the keys
+were 'deleted'. 3 secrets are still in the code, 2 only in history, and all of them must
+be rotated. DefectDojo did not know this repository a second ago: the product, the
+engagement and the test were created by the upload."*
+
+In DefectDojo, open a finding: *Severity Justification* explains active vs archived,
+*Mitigation* lists the rotation steps, and only the masked value was sent.
+
+| Live-demo problem | Fallback |
+|---|---|
+| No internet | `-Offline` (local mirror) |
+| `test_keys` already exists in DefectDojo | delete it under Products, or show the re-import: "0 created, 5 untouched" = no duplicates |
+| DefectDojo down | `docker compose start` in `$env:USERPROFILE\defectdojo` (about 1 minute) |
+| Script blocked by execution policy | always start it with `powershell -ExecutionPolicy Bypass -File ...` |
+
 ## Fallbacks
 
 | Problem | Fallback |

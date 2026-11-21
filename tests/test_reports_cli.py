@@ -207,3 +207,22 @@ def test_defectdojo_upload_request_and_errors(tmp_path: Path) -> None:
         pytest.raises(DefectDojoError, match="HTTP 403"),
     ):
         upload_defectdojo(report, "http://dd.local", key, "my-repo", client=client)
+
+
+def test_defectdojo_upload_cli_prints_link(tmp_path: Path, monkeypatch) -> None:
+    from leaklens.reporting import defectdojo
+
+    report = tmp_path / "repo.defectdojo.json"
+    report.write_text('{"findings": []}', encoding="utf-8")
+    monkeypatch.setattr(
+        defectdojo, "upload_defectdojo",
+        lambda *a, **k: {"product_id": 3, "engagement_id": 4, "test_id": 9,
+                         "statistics": {"after": {"total": {"total": 5}}}},
+    )
+    res = runner.invoke(
+        app, ["defectdojo-upload", str(report), "--product", "repo"],
+        env={"DD_URL": "http://dd.local/", "DD_API_KEY": "k" + "ey"},
+    )
+    assert res.exit_code == 0, res.output
+    assert "{'imported': 5}" in res.output
+    assert "Open: http://dd.local/test/9" in res.output

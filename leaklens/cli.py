@@ -272,6 +272,8 @@ def defectdojo_upload(
         f"DefectDojo: product_id={resp.get('product_id')} engagement_id="
         f"{resp.get('engagement_id')} test_id={resp.get('test_id')} {upload_summary(resp)}"
     )
+    if resp.get("test_id"):
+        console.print(f"Open: {url.rstrip('/')}/test/{resp['test_id']}", soft_wrap=True)
 
 
 @app.command()
