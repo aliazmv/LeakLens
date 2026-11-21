@@ -2,7 +2,9 @@
 
 All notable changes to LeakLens. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2026-11-21
+
+One-command live scan into DefectDojo.
 
 ### Added
 - `scan --defectdojo`: upload to DefectDojo right after the scan (uses `DD_URL` /
@@ -10,6 +12,9 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
   product name). `scan --open` opens the DefectDojo findings, or the HTML report.
 - `defectdojo-upload` prints a link to the uploaded test.
 - `scripts/live_demo.ps1`: presentation script with an offline mirror fallback.
+- The `bin/leaklens` and `bin/leaklens.cmd` Docker wrappers pass `DD_URL`, `DD_API_KEY`,
+  `DD_PRODUCT_TYPE` and `DD_ENGAGEMENT` through to the container.
+- Upload output starts with the number of findings now in the DefectDojo asset.
 
 ## [0.4.0] - 2026-11-21
 

@@ -287,7 +287,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
-      - uses: lalamaharramli/LeakLens@v0.4.0
+      - uses: lalamaharramli/LeakLens@v0.5.0
         with:
           fail-on: high             # critical|high|medium|low|none
           format: json,html,sarif

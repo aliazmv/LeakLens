@@ -31,7 +31,7 @@ jobs:
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
-            aliazmv/leaklens:0.4.0 \
+            aliazmv/leaklens:0.5.0 \
             scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
 
       - name: Upload reports
@@ -56,5 +56,5 @@ jobs:
         run: |
           docker run --rm -e DD_URL -e DD_API_KEY \
             -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
-            aliazmv/leaklens:0.4.0 \
+            aliazmv/leaklens:0.5.0 \
             defectdojo-upload "leaklens-reports/$REPO_NAME.defectdojo.json" --product "$REPO_NAME"

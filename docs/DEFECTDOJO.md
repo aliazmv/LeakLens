@@ -55,11 +55,20 @@ leaklens defectdojo-upload reports/my-repo.defectdojo.json --product my-repo
 
 PowerShell: `$env:DD_URL="http://127.0.0.1:9080"; $env:DD_API_KEY="..."`.
 
-With Docker only:
+One step (scan + upload), the command used in the live demo:
 
 ```bash
+leaklens scan https://github.com/trufflesecurity/test_keys --format json,html --out reports/live --defectdojo
+```
+
+With Docker only (the `bin/leaklens` wrappers pass `DD_URL` / `DD_API_KEY` through too).
+Inside a container `127.0.0.1` is the container itself, so point `DD_URL` at
+`host.docker.internal` when DefectDojo runs on the same machine:
+
+```bash
+export DD_URL=http://host.docker.internal:9080
 docker run --rm -e DD_URL -e DD_API_KEY -v "$PWD:/src/my-repo" -w /src/my-repo \
-  aliazmv/leaklens:0.4.0 defectdojo-upload reports/my-repo.defectdojo.json --product my-repo
+  aliazmv/leaklens:0.5.0 scan . --format json,html --out reports --defectdojo
 ```
 
 `--product-type` (default `LeakLens`) and `--engagement` (default `Secrets (CI)`) can be set

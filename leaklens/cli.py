@@ -313,9 +313,11 @@ def _upload_and_report(
     from leaklens.reporting.defectdojo import upload_defectdojo, upload_summary
 
     resp = upload_defectdojo(report_file, url, api_key, product, product_type, engagement)
+    total = resp.get("statistics", {}).get("after", {}).get("total", {}).get("total")
     console.print(
-        f"DefectDojo: product_id={resp.get('product_id')} engagement_id="
-        f"{resp.get('engagement_id')} test_id={resp.get('test_id')} {upload_summary(resp)}"
+        f"DefectDojo: {total if total is not None else '?'} findings in asset '{product}' "
+        f"(product_id={resp.get('product_id')} test_id={resp.get('test_id')}) "
+        f"{upload_summary(resp)}"
     )
     if not resp.get("test_id"):
         return None
