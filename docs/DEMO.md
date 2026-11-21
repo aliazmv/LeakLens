@@ -183,13 +183,14 @@ cd C:\Users\aliaz\leaklens
 $env:DD_URL = "http://127.0.0.1:9080"
 $env:DD_API_KEY = "..."          # DefectDojo -> user menu -> API v2 Key (set before the talk)
 
-.\.venv\Scripts\leaklens.exe scan https://github.com/trufflesecurity/test_keys --format json,html --out reports\live --defectdojo --open
+.\.venv\Scripts\leaklens.exe scan https://github.com/trufflesecurity/test_keys --format json,html --out reports\live --defectdojo
 ```
 
-`--defectdojo` uploads after the scan (product = repository name, or `--dd-product`);
-`--open` opens the DefectDojo findings in the browser (without `--defectdojo` it opens the
-HTML report). The exit code is still the policy gate: 1 here, because the build would be
-blocked.
+`--defectdojo` uploads after the scan (product = repository name, or `--dd-product`). Then
+switch to the browser and open **Products -> test_keys** ("the product did not exist a
+second ago"), or paste the `Open: .../test/<id>` link the command prints. Add `--open` to
+have the browser open it automatically. The exit code is still the policy gate: 1 here,
+because the build would be blocked.
 
 Same flow as a script, with an offline fallback:
 
