@@ -287,7 +287,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
-      - uses: lalamaharramli/LeakLens@v0.2.0
+      - uses: lalamaharramli/LeakLens@v0.3.0
         with:
           fail-on: high             # critical|high|medium|low|none
           format: json,html,sarif
@@ -307,8 +307,25 @@ script injection. This repository dogfoods it in
 | JSON | `reports/<repo>.json` | Machine-readable `ScanResult` (findings, summary, settings, advisories); dashboard input |
 | HTML | `reports/<repo>.html` | Self-contained, offline report: summary cards, severity bar, filters (severity, exposure, category, search), expandable impact + remediation |
 | SARIF 2.1.0 | `reports/<repo>.sarif` | GitHub code scanning alerts with `security-severity` |
+| DefectDojo | `reports/<repo>.defectdojo.json` | Generic Findings Import for DefectDojo; upload with `leaklens defectdojo-upload` |
 | Markdown | `$GITHUB_STEP_SUMMARY` | CI job summary (written automatically inside GitHub Actions) |
 | Multi-repo | `reports/leaklens-multi-summary.json` | Aggregated `scan-multi` results |
+
+### DefectDojo
+
+Send findings to [DefectDojo](https://github.com/DefectDojo/django-DefectDojo) for
+dashboards, history and triage. Product, engagement and test are created automatically,
+re-uploads do not duplicate findings, and a secret removed from the code is closed as
+mitigated while its archived (history) finding stays open:
+
+```bash
+export DD_URL=https://defectdojo.example.org DD_API_KEY=...
+leaklens scan . --format json,defectdojo --out reports
+leaklens defectdojo-upload reports/my-repo.defectdojo.json --product my-repo
+```
+
+The CI templates in `examples/ci/` include this step (it runs when `DD_URL` / `DD_API_KEY`
+are set). Setup, Windows notes and field mapping: [docs/DEFECTDOJO.md](docs/DEFECTDOJO.md).
 
 ## Configuration
 

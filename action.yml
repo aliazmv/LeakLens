@@ -6,7 +6,7 @@
 #   - uses: actions/checkout@v4
 #     with:
 #       fetch-depth: 0              # full history is required!
-#   - uses: lalamaharramli/LeakLens@v0.2.0
+#   - uses: lalamaharramli/LeakLens@v0.3.0
 #     with:
 #       fail-on: high
 #
@@ -26,7 +26,7 @@ inputs:
     description: "Fail the job on findings at or above this severity: critical|high|medium|low|none."
     default: "high"
   format:
-    description: "Report formats (comma separated): json,html,sarif."
+    description: "Report formats (comma separated): json,html,sarif,defectdojo."
     default: "json,html,sarif"
   output-dir:
     description: "Directory for reports."
@@ -113,7 +113,8 @@ runs:
         total = 0
         for p in pathlib.Path(sys.argv[1]).glob("*.json"):
             data = json.loads(p.read_text(encoding="utf-8"))
-            total += len(data.get("findings", []))
+            if data.get("tool") == "LeakLens":  # skip *.defectdojo.json and summaries
+                total += len(data.get("findings", []))
         print(total)
         PY
         )

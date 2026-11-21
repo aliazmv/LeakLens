@@ -1,6 +1,9 @@
 # LeakLens secret scan for any GitHub repository.
 # Copy to .github/workflows/leaklens.yml - nothing is built, the public image is pulled.
 # Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+#
+# Optional DefectDojo upload: add the repository secrets DD_URL and DD_API_KEY.
+# Without them that step is skipped.
 name: LeakLens
 
 on:
@@ -15,20 +18,21 @@ permissions:
 jobs:
   leaklens:
     runs-on: ubuntu-latest
+    env:
+      REPO_NAME: ${{ github.event.repository.name }}
+      DD_URL: ${{ secrets.DD_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0     # full history - LeakLens scans every commit
 
       - name: LeakLens scan
-        env:
-          REPO_NAME: ${{ github.event.repository.name }}
         run: |
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
-            aliazmv/leaklens:0.2.0 \
-            scan . --format json,html,sarif --out leaklens-reports --fail-on high
+            aliazmv/leaklens:0.3.0 \
+            scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
 
       - name: Upload reports
         if: always()
@@ -44,3 +48,13 @@ jobs:
         with:
           sarif_file: leaklens-reports
           category: leaklens
+
+      - name: Upload to DefectDojo (optional)
+        if: always() && env.DD_URL != ''
+        env:
+          DD_API_KEY: ${{ secrets.DD_API_KEY }}
+        run: |
+          docker run --rm -e DD_URL -e DD_API_KEY \
+            -v "$PWD:/src/$REPO_NAME" -w "/src/$REPO_NAME" \
+            aliazmv/leaklens:0.3.0 \
+            defectdojo-upload "leaklens-reports/$REPO_NAME.defectdojo.json" --product "$REPO_NAME"

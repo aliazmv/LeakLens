@@ -2,6 +2,30 @@
 
 All notable changes to LeakLens. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-21
+
+DefectDojo integration.
+
+### Added
+- `--format defectdojo`: DefectDojo "Generic Findings Import" file with the final,
+  exposure-adjusted severity per finding, CWE-798, masked value, remediation steps as
+  mitigation, and exposure / rule / category tags.
+- `leaklens defectdojo-upload`: uploads with `reimport-scan` and `auto_create_context`, so
+  the product type, product, engagement and test are created on the first upload. Reads
+  `DD_URL` / `DD_API_KEY` from the environment; 2-minute timeout; clear errors (exit 2).
+- Optional DefectDojo step in the GitHub Actions, GitLab CI and Jenkins templates.
+- `docs/DEFECTDOJO.md`: local setup (including the Windows reserved-port issue), CI and
+  field mapping.
+
+### Verified end to end (DefectDojo 3.5, local Docker)
+- First upload: context auto-created, 14 findings. Same scan again: 0 created, 14 untouched.
+- Secret deleted from the code: the "(active)" Critical finding is closed as mitigated with
+  a date, and an "(archived)" High finding opens.
+
+### Changed
+- The GitHub Action counts findings only from LeakLens JSON reports (not from
+  `*.defectdojo.json`).
+
 ## [0.2.0] - 2026-11-21
 
 Detection quality release, plus Docker distribution.

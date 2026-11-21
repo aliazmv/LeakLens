@@ -111,7 +111,7 @@ dashboard).
 | Supply-chain context | No | No | Dependabot (separate) | **Yes** (OSV.dev, opt-in) |
 | Exposure-aware remediation guidance | No | No | Generic docs | **Yes**, per secret type |
 | SARIF / CI gate | Yes | Yes | Native | Yes + reusable action |
-| Dashboard | No | Enterprise | Native UI | Yes (local FastAPI) |
+| Dashboard / vuln management | No | Enterprise | Native UI | Yes (local FastAPI) + DefectDojo export with auto-created context |
 | Platform | Any | Any | GitHub only | Any |
 
 **Positioning.** gitleaks and TruffleHog are mature, broad detectors. LeakLens does not
@@ -181,11 +181,17 @@ The CI gate fails when `severity ≥ --fail-on` and `confidence ≥ --min-confid
 2. **GitHub Action** (`action.yml`, composite) in pull requests and pushes: SARIF goes to
    code scanning and the job summary shows the top findings.
 3. **Dashboard** (`leaklens dashboard`) for security teams reviewing multi-repo results.
+   For teams that already run a vulnerability management platform, `--format defectdojo`
+   and `leaklens defectdojo-upload` send findings to DefectDojo, which creates the
+   product, engagement and test automatically and tracks each leak over time: when a
+   secret is deleted from the code, its "active" finding is closed as mitigated (with a
+   date) and an "archived" finding with the lower severity stays open
+   (`docs/DEFECTDOJO.md`, verified against DefectDojo 3.5).
 4. **Docker image** `aliazmv/leaklens` (public, amd64 + arm64, non-root): one-off
    `docker run`, `bin/leaklens` wrappers that behave like an installed command, a
    `docker compose` stack (demo repo, scan, dashboard), and ready pipeline files for
    GitHub Actions, GitLab CI and Jenkins in `examples/ci/`. Pipelines pin a release
-   (`:0.2.0`) so detection changes never alter a build unexpectedly.
+   (`:0.3.0`) so detection changes never alter a build unexpectedly.
 
 Further detail: `docs/ARCHITECTURE.md`.
 
@@ -201,10 +207,10 @@ Further detail: `docs/ARCHITECTURE.md`.
 | Entropy & filters | Length-aware thresholds `min(cfg, k·log₂ n)`; key-name context matched as identifier segments outside the candidate token; character-class rules reject identifiers, paths, registry segments and `{GUID}`s; 29 filter classes with rejection counters | Khayyam Sharbatli |
 | Exposure & scoring | One `git cat-file --batch` process over the HEAD tree; a combined escaped-regex alternation finds which history secrets remain; impact radius and narrative | Heydar Ibrahimov |
 | Intelligence | HIBP range API with padding, per-prefix cache and circuit breaker; OSV batch API for `requirements*.txt` / `package.json`; verifiers for GitHub, Slack, Stripe | Heydar Ibrahimov |
-| Reporting & CI | JSON, Jinja2 self-contained HTML, SARIF 2.1.0 with `security-severity`, Markdown job summary, composite action with env-only inputs | Fizuli Gasimov |
+| Reporting & CI | JSON, Jinja2 self-contained HTML, SARIF 2.1.0 with `security-severity`, DefectDojo Generic Findings Import (dedup-stable identity, exposure in the title) with an `httpx` uploader, Markdown job summary, composite action with env-only inputs | Fizuli Gasimov |
 | Dashboard & UX | FastAPI API (`/api/overview`, `/api/findings`, `/api/remediation`), vanilla JS SPA (no build tooling), strict CSP, `textContent`-only rendering; remediation guides for 17 secret types | Ali Azimzada |
 | Multi-repo | Thread pool over targets, unique report names, aggregated summary, combined gate | Lala Maharramli |
-| Distribution | Multi-arch Dockerfile (non-root user), compose stack, `bin/` wrappers, CI templates, image smoke test in CI, release v0.2.0 with `CHANGELOG.md` | Fizuli Gasimov |
+| Distribution | Multi-arch Dockerfile (non-root user), compose stack, `bin/` wrappers, CI templates, image smoke test in CI, releases v0.2.0 and v0.3.0 with `CHANGELOG.md` | Fizuli Gasimov |
 
 **Tech stack:** Python 3.11+, Typer, Rich, Pydantic v2, Jinja2, PyYAML, httpx, FastAPI +
 uvicorn (optional), pytest, ruff. The only external runtime dependency is `git`.
@@ -447,7 +453,7 @@ breach checks, OSV context, opt-in verification, a reusable GitHub Action and a 
 On real code, triage-driven tuning cut noise by 87 % over 27,052 commits of four popular
 projects (527 to 70 findings) and raised file-level coverage on the leaky-repo benchmark
 from 51 % to 65 % with zero false positives, without losing any planted demo secret.
-LeakLens is released as v0.2.0, including a public Docker image and ready pipeline
+LeakLens is released as v0.3.0, including a public Docker image and ready pipeline
 templates, so any team can adopt it with a single `docker pull`. The next step is an
 unbiased evaluation: a larger held-out corpus and a head-to-head comparison with gitleaks
 and TruffleHog.
@@ -498,7 +504,7 @@ leaklens dashboard --reports reports/
 With Docker only (no Python):
 
 ```bash
-docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.2.0 scan .
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.3.0 scan .
 docker compose up        # demo repo -> scan -> dashboard at http://localhost:8000
 ```
 

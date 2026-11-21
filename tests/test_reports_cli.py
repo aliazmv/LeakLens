@@ -112,3 +112,98 @@ def test_cli_rules_list_and_version() -> None:
     res = runner.invoke(app, ["rules", "list"])
     assert res.exit_code == 0 and "github-pat" in res.output
     assert runner.invoke(app, ["--version"]).exit_code == 0
+
+
+#: fields DefectDojo's "Generic Findings Import" parser accepts (dojo/tools/generic/json_parser.py)
+DEFECTDOJO_ALLOWED = {
+    "title", "severity", "description", "date", "cwe", "cve", "epss_score", "epss_percentile",
+    "cvssv3", "cvssv3_score", "cvssv4", "cvssv4_score", "mitigation", "impact",
+    "steps_to_reproduce", "severity_justification", "references", "active", "verified",
+    "false_p", "out_of_scope", "risk_accepted", "under_review", "is_mitigated", "thread_id",
+    "mitigated", "numerical_severity", "param", "payload", "line", "file_path",
+    "component_name", "component_version", "static_finding", "dynamic_finding",
+    "scanner_confidence", "unique_id_from_tool", "vuln_id_from_tool", "sast_source_object",
+    "sast_sink_object", "sast_source_line", "sast_source_file_path", "nb_occurences",
+    "publish_date", "service", "planned_remediation_date", "planned_remediation_version",
+    "effort_for_fixing", "tags", "kev_date", "known_exploited", "ransomware_used",
+    "fix_available", "fix_version",
+}
+
+
+@requires_git
+def test_defectdojo_report_is_importable_and_masked(leaky_repo, tmp_path: Path) -> None:
+    repo, secrets = leaky_repo
+    result = scan_target(str(repo))
+    (path,) = write_reports(result, tmp_path / "out", ["defectdojo"])
+    assert path.name.endswith(".defectdojo.json")
+    text = path.read_text(encoding="utf-8")
+    for s in secrets:
+        assert_no_leak(text, s)
+    doc = json.loads(text)
+    assert doc["name"] == "LeakLens" and len(doc["findings"]) == 2
+    by_rule = {f["vuln_id_from_tool"]: f for f in doc["findings"]}
+    for f in doc["findings"]:
+        assert {"title", "severity", "description"} <= set(f) <= DEFECTDOJO_ALLOWED
+        assert f["severity"] in {"Critical", "High", "Medium", "Low", "Info"}
+        assert f["cwe"] == 798 and f["static_finding"] is True
+    # final (exposure-adjusted) severity and exposure in the title, per finding
+    for finding in result.findings:
+        dd = by_rule[finding.rule_id]
+        assert dd["severity"] == finding.severity.value.capitalize()
+        assert dd["title"].endswith(f"({finding.exposure_status.value})")
+        assert f"exposure-{finding.exposure_status.value}" in dd["tags"]
+
+
+@requires_git
+def test_defectdojo_dedup_fields_are_stable_across_scans(leaky_repo) -> None:
+    """DefectDojo hashes title+cwe+line+file_path+description: they must not drift."""
+    from leaklens.reporting.defectdojo import build_defectdojo
+
+    repo, _ = leaky_repo
+    first = build_defectdojo(scan_target(str(repo)))
+    commit_file(repo, "README.md", "unrelated change\n", "docs")  # new commit, same leaks
+    second = build_defectdojo(scan_target(str(repo)))
+    key = ("title", "cwe", "line", "file_path", "description")
+    assert [tuple(f[k] for k in key) for f in first["findings"]] == [
+        tuple(f[k] for k in key) for f in second["findings"]
+    ]
+
+
+def test_defectdojo_upload_request_and_errors(tmp_path: Path) -> None:
+    import httpx
+
+    from leaklens.reporting.defectdojo import (
+        DefectDojoError,
+        upload_defectdojo,
+        upload_summary,
+    )
+
+    report = tmp_path / "repo.defectdojo.json"
+    report.write_text('{"findings": []}', encoding="utf-8")
+    key = "k" + "ey-for-tests"
+    seen: dict = {}
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers["Authorization"]
+        seen["body"] = request.content.decode("utf-8", "replace")
+        return httpx.Response(201, json={"product_id": 7, "statistics": {"after": {
+            "total": {"total": 3}}}})
+
+    with httpx.Client(transport=httpx.MockTransport(ok)) as client:
+        resp = upload_defectdojo(report, "http://dd.local/", key, "my-repo", client=client)
+    assert seen["url"] == "http://dd.local/api/v2/reimport-scan/"
+    assert seen["auth"] == f"Token {key}"
+    fields = ("Generic Findings Import", "my-repo", "auto_create_context", "close_old_findings")
+    for field in fields:
+        assert field in seen["body"]
+    assert upload_summary(resp) == {"imported": 3}
+
+    def denied(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"detail": "Invalid token."})
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(denied)) as client,
+        pytest.raises(DefectDojoError, match="HTTP 403"),
+    ):
+        upload_defectdojo(report, "http://dd.local", key, "my-repo", client=client)

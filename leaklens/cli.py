@@ -1,4 +1,4 @@
-"""Typer command-line interface: ``scan``, ``scan-multi``, ``report``, ``dashboard``, ``rules``.
+"""Typer CLI: ``scan``, ``scan-multi``, ``report``, ``defectdojo-upload``, ``dashboard``, ``rules``.
 
 Author/Owner: Lala Maharramli (Team Lead / Core Architect)
 
@@ -67,7 +67,7 @@ def _fail(msg: str) -> typer.Exit:
 @app.command()
 def scan(
     target: str = typer.Argument(..., help="Local repository path, bare repo, or git URL."),
-    fmt: str = typer.Option("json,html", "--format", "-f", help="Comma list: json,html,sarif."),
+    fmt: str = typer.Option("json,html", "--format", "-f", help="json,html,sarif,defectdojo"),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
     fail_on: str | None = typer.Option(
         None, "--fail-on", help="critical|high|medium|low|none (default: config, else high)."
@@ -159,7 +159,7 @@ def scan_multi(
     source: Path = typer.Argument(
         ..., help="repos.txt (one path/URL per line) or a directory of git repositories."
     ),
-    fmt: str = typer.Option("json,html", "--format", "-f", help="Comma list: json,html,sarif."),
+    fmt: str = typer.Option("json,html", "--format", "-f", help="json,html,sarif,defectdojo"),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
     fail_on: str = typer.Option("high", "--fail-on", help="critical|high|medium|low|none."),
     workers: int = typer.Option(4, "--workers", "-w", min=1, max=32, help="Parallel scans."),
@@ -230,7 +230,7 @@ def scan_multi(
 @app.command()
 def report(
     json_report: Path = typer.Argument(..., exists=True, dir_okay=False, help="LeakLens JSON."),
-    fmt: str = typer.Option("html,sarif", "--format", "-f", help="Comma list: json,html,sarif."),
+    fmt: str = typer.Option("html,sarif", "--format", "-f", help="json,html,sarif,defectdojo"),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
 ) -> None:
     """Re-render HTML / SARIF (or JSON) from an existing JSON report."""
@@ -245,6 +245,33 @@ def report(
             console.print(f"[dim]report:[/dim] {p}")
     except (ValueError, ValidationError, OSError) as exc:
         raise _fail(str(exc)) from exc
+
+
+@app.command("defectdojo-upload")
+def defectdojo_upload(
+    report_file: Path = typer.Argument(
+        ..., exists=True, dir_okay=False, help="A *.defectdojo.json report (--format defectdojo)."
+    ),
+    product: str = typer.Option(..., "--product", "-p", help="DefectDojo product (e.g. repo)."),
+    url: str = typer.Option(..., "--url", envvar="DD_URL", help="DefectDojo base URL."),
+    api_key: str = typer.Option(
+        ..., "--api-key", envvar="DD_API_KEY", show_default=False,
+        help="API v2 key; prefer the DD_API_KEY environment variable.",
+    ),
+    product_type: str = typer.Option("LeakLens", "--product-type", envvar="DD_PRODUCT_TYPE"),
+    engagement: str = typer.Option("Secrets (CI)", "--engagement", envvar="DD_ENGAGEMENT"),
+) -> None:
+    """Upload a report to DefectDojo; product/engagement/test are created automatically."""
+    from leaklens.reporting.defectdojo import DefectDojoError, upload_defectdojo, upload_summary
+
+    try:
+        resp = upload_defectdojo(report_file, url, api_key, product, product_type, engagement)
+    except (DefectDojoError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    console.print(
+        f"DefectDojo: product_id={resp.get('product_id')} engagement_id="
+        f"{resp.get('engagement_id')} test_id={resp.get('test_id')} {upload_summary(resp)}"
+    )
 
 
 @app.command()

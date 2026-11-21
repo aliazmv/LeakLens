@@ -1,5 +1,8 @@
 // LeakLens secret scan for Jenkins (any agent with Docker).
 // Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+//
+// Optional DefectDojo upload: set the environment variable DD_URL (job or folder level) and
+// store the API key as a "Secret text" credential with the id "defectdojo-api-key".
 pipeline {
   agent any
   stages {
@@ -11,8 +14,8 @@ pipeline {
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-            aliazmv/leaklens:0.2.0 \
-            scan . --format json,html,sarif --out leaklens-reports --fail-on high
+            aliazmv/leaklens:0.3.0 \
+            scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
         '''
       }
     }
@@ -20,6 +23,19 @@ pipeline {
   post {
     always {
       archiveArtifacts artifacts: 'leaklens-reports/**', allowEmptyArchive: true
+      script {
+        if (env.DD_URL) {
+          withCredentials([string(credentialsId: 'defectdojo-api-key', variable: 'DD_API_KEY')]) {
+            sh '''
+              docker run --rm -e DD_URL -e DD_API_KEY \
+                -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
+                aliazmv/leaklens:0.3.0 \
+                defectdojo-upload "leaklens-reports/$(basename "$PWD").defectdojo.json" \
+                --product "$(basename "$PWD")"
+            '''
+          }
+        }
+      }
     }
   }
 }
