@@ -87,6 +87,7 @@ nothing: they pull the image and run it.
 | Python, no Docker | `pip install -e ".[dashboard]"` in a clone, then `leaklens scan .` (see [Install](#install), option B) |
 | Presentation / demo | `docker compose up`: builds a demo repo with fake secrets, scans it and opens the dashboard at http://localhost:8000. Live scan into DefectDojo: [docs/DEMO.md](docs/DEMO.md) |
 | Another project's CI | Copy a file from [`examples/ci/`](examples/ci) (GitHub Actions, GitLab CI, Jenkins). Every push is scanned and the build fails if a secret is found |
+| Phone / team chat | `--notify telegram` (or `slack`, `discord`, `webhook`): the verdict and the secrets to fix first arrive as a message (see [Alerts](#alerts-telegram-slack-discord-webhook)) |
 | Contributors | `pip install -e ".[dev]"`, see [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ### 4. What runs automatically in this repository
@@ -428,6 +429,9 @@ leaklens scan . --no-git
 # Many repositories: run in a folder that contains them (or a repos.txt with URLs)
 leaklens scan-multi . --workers 8 --format json,html,sarif --out reports/
 
+# Alert to Telegram / Slack / Discord / a webhook (see Alerts below)
+leaklens scan . --notify telegram
+
 # Re-render reports from JSON, list rules
 leaklens report reports/my-repo.json --format html,sarif
 leaklens rules list
@@ -515,7 +519,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
-      - uses: lalamaharramli/LeakLens@v0.5.0
+      - uses: lalamaharramli/LeakLens@v0.6.0
         with:
           fail-on: high             # critical|high|medium|low|none
           format: json,html,sarif
@@ -561,6 +565,88 @@ are set). In DefectDojo 3.x the product appears under **Assets** (product types 
 use the printed `Open:` link. Local DefectDojo setup (including the Windows reserved-port
 issue), Docker notes and field mapping: [docs/DEFECTDOJO.md](docs/DEFECTDOJO.md).
 
+## Alerts: Telegram, Slack, Discord, webhook
+
+Get the result on your phone or in the team chat the moment a scan finishes. Open-source
+history scanners such as gitleaks only write report files; LeakLens can push the verdict
+itself, from a laptop or from CI:
+
+```text
+🔴 LeakLens · test_keys
+Policy gate FAILED: 5 finding(s) at or above 'high'.
+
+5 findings · 5 unique secrets
+critical 4 · high 1 · medium 0 · low 0
+active (in HEAD) 3 · archived (history only) 2
+
+Fix first:
+• CRITICAL · Private Key (PEM block) · active
+   keys:6 b3Bl****I= #befba5
+• CRITICAL · AWS Access Key ID · active
+   new_key:2 AKIA****M2 #53de5b
+• CRITICAL · AWS Secret Access Key · active
+   new_key:3 1tUm****IU #19c385
+• CRITICAL · AWS Secret Access Key · archived
+   keys:5 Zt2U****th #385b6c
+• HIGH · AWS Access Key ID · archived
+   keys:4 AKIA****XG #bf838e
+
+DefectDojo: http://127.0.0.1:9080/test/12
+```
+
+| Channel | Environment variables |
+|---|---|
+| `telegram` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (optional `TELEGRAM_API_URL` for a self-hosted Bot API server) |
+| `slack` | `SLACK_WEBHOOK_URL` (incoming webhook) |
+| `discord` | `DISCORD_WEBHOOK_URL` |
+| `webhook` | `LEAKLENS_WEBHOOK_URL`: JSON POST with summary, top findings and a `text` field (works with Mattermost / Rocket.Chat hooks, n8n, Zapier, a SOAR) |
+
+**Telegram in two minutes**
+
+1. In Telegram open **@BotFather**, send `/newbot`, pick a name: you get the bot token.
+2. Send any message to your new bot (or add it to a group).
+3. Set the token and find your chat id:
+
+```bash
+export TELEGRAM_BOT_TOKEN='<token from BotFather>'
+leaklens notify --test --to telegram        # lists the chats that wrote to the bot
+export TELEGRAM_CHAT_ID='<id printed above>'
+leaklens notify --test --to telegram        # "Test alert sent: telegram"
+```
+```powershell
+# Windows PowerShell
+$env:TELEGRAM_BOT_TOKEN = "<token from BotFather>"
+leaklens notify --test --to telegram
+$env:TELEGRAM_CHAT_ID = "<id printed above>"
+leaklens notify --test --to telegram
+```
+
+**Use it**
+
+```bash
+leaklens scan https://github.com/org/repo --notify telegram            # alert when anything is found
+leaklens scan . --notify telegram,slack --notify-on fail                # only when the gate fails
+leaklens scan . --defectdojo --notify telegram                          # the alert links the DefectDojo test
+leaklens scan-multi repos.txt --notify discord                          # one alert for all repositories
+leaklens notify reports/my-repo.json --to webhook --link DefectDojo=https://dd/test/9   # from a saved report
+```
+
+`--notify-on`: `findings` (default, any finding), `fail` (policy gate failed) or `always`
+(also "clean" messages, e.g. for nightly scans). In CI the alert links the run
+automatically (GitHub Actions, GitLab CI, Jenkins). The Docker wrappers, `docker compose
+run scan` and all templates in `examples/ci/` pass these variables through when they are
+set; the GitHub Action takes `notify:` / `notify-on:` inputs.
+
+**Safety:** alerts contain only masked values and short fingerprint ids. Configuration is
+read from environment variables only, never from command-line flags (no tokens in shell
+history). Bot tokens and webhook URLs are credentials too: they are never printed, not
+even in error messages. Text from the scanned repository is escaped and Discord mentions
+are disabled, so a crafted file name cannot format the message or ping `@everyone`. Each
+request has a 10 s timeout; a failed alert is a warning and never changes the exit code.
+Alerts send file names and masked values to the chat provider: for private repositories
+make sure that is acceptable. LeakLens itself detects leaked Telegram bot tokens and
+Slack / Discord webhook URLs, so keep them in CI secrets, not in code.
+
 ## Configuration
 
 Put a `.leaklens.yml` at the repository root (see the [example](.leaklens.yml)): gate
@@ -575,8 +661,9 @@ regex or commit. Suppress a single line with `# leaklens:ignore`
   SHA-256 fingerprint. Raw values exist only in memory during a scan.
 - **Fingerprint caveat:** a SHA-256 of a *weak password* can be brute-forced by
   dictionary. Treat reports as confidential.
-- **All network features are opt-in** (`--check-breach`, `--check-osv`, `--verify`), use
-  timeouts, and degrade to `unknown` when offline. Nothing is sent by default.
+- **All network features are opt-in** (`--check-breach`, `--check-osv`, `--verify`,
+  `--defectdojo`, `--notify`), use timeouts, and degrade gracefully when offline. Nothing is
+  sent by default.
 - **k-anonymity:** the HIBP check sends only the first 5 hex characters of the SHA-1 hash
   and asks for response padding.
 - **`--verify` contacts the provider with the credential.** Use it only on repositories and

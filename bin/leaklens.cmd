@@ -8,6 +8,7 @@ setlocal
 if "%LEAKLENS_IMAGE%"=="" set "LEAKLENS_IMAGE=aliazmv/leaklens:latest"
 rem Mount under the folder's own name so reports are named after the repository.
 for %%I in ("%cd%") do set "NAME=%%~nxI"
-rem DefectDojo settings are passed through when set (use host.docker.internal for this machine).
-docker run --rm -t -e DD_URL -e DD_API_KEY -e DD_PRODUCT_TYPE -e DD_ENGAGEMENT -v "%cd%:/src/%NAME%" -w "/src/%NAME%" %LEAKLENS_IMAGE% %*
+rem DefectDojo and alert settings are passed through when set (use host.docker.internal for
+rem a DefectDojo on this machine). Unset variables are not passed.
+docker run --rm -t -e DD_URL -e DD_API_KEY -e DD_PRODUCT_TYPE -e DD_ENGAGEMENT -e TELEGRAM_BOT_TOKEN -e TELEGRAM_CHAT_ID -e TELEGRAM_API_URL -e SLACK_WEBHOOK_URL -e DISCORD_WEBHOOK_URL -e LEAKLENS_WEBHOOK_URL -v "%cd%:/src/%NAME%" -w "/src/%NAME%" %LEAKLENS_IMAGE% %*
 exit /b %ERRORLEVEL%

@@ -3,6 +3,8 @@
 //
 // Optional DefectDojo upload: set the environment variable DD_URL (job or folder level) and
 // store the API key as a "Secret text" credential with the id "defectdojo-api-key".
+// Optional Telegram alert: set ALERT_TO=telegram and store "Secret text" credentials with the
+// ids "telegram-bot-token" and "telegram-chat-id".
 pipeline {
   agent any
   stages {
@@ -14,7 +16,7 @@ pipeline {
           docker run --rm \
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-            aliazmv/leaklens:0.5.0 \
+            aliazmv/leaklens:0.6.0 \
             scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
         '''
       }
@@ -29,9 +31,20 @@ pipeline {
             sh '''
               docker run --rm -e DD_URL -e DD_API_KEY \
                 -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
-                aliazmv/leaklens:0.5.0 \
+                aliazmv/leaklens:0.6.0 \
                 defectdojo-upload "leaklens-reports/$(basename "$PWD").defectdojo.json" \
                 --product "$(basename "$PWD")"
+            '''
+          }
+        }
+        if (env.ALERT_TO) {
+          withCredentials([string(credentialsId: 'telegram-bot-token', variable: 'TELEGRAM_BOT_TOKEN'),
+                           string(credentialsId: 'telegram-chat-id', variable: 'TELEGRAM_CHAT_ID')]) {
+            sh '''
+              docker run --rm -e TELEGRAM_BOT_TOKEN -e TELEGRAM_CHAT_ID -e BUILD_URL \
+                -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
+                aliazmv/leaklens:0.6.0 \
+                notify "leaklens-reports/$(basename "$PWD").json" --to "$ALERT_TO" --fail-on high || true
             '''
           }
         }

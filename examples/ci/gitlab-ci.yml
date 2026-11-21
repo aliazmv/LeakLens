@@ -2,11 +2,13 @@
 # Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
 #
 # Optional DefectDojo upload: add the masked CI/CD variables DD_URL and DD_API_KEY.
-# Without them the upload line is skipped. The job still fails on findings >= high.
+# Optional alert: set ALERT_TO (e.g. telegram) plus masked TELEGRAM_BOT_TOKEN and
+# TELEGRAM_CHAT_ID (or SLACK_WEBHOOK_URL / DISCORD_WEBHOOK_URL / LEAKLENS_WEBHOOK_URL).
+# Without them those lines are skipped. The job still fails on findings >= high.
 leaklens:
   stage: test
   image:
-    name: aliazmv/leaklens:0.5.0
+    name: aliazmv/leaklens:0.6.0
     entrypoint: [""]
   variables:
     GIT_DEPTH: "0"            # full history - LeakLens scans every commit
@@ -15,6 +17,7 @@ leaklens:
     - code=0; leaklens scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high || code=$?
     - name="$(basename "$CI_PROJECT_DIR")"
     - if [ -n "${DD_URL:-}" ]; then leaklens defectdojo-upload "leaklens-reports/$name.defectdojo.json" --product "$name"; fi
+    - if [ -n "${ALERT_TO:-}" ]; then leaklens notify "leaklens-reports/$name.json" --to "$ALERT_TO" --fail-on high || true; fi
     - exit "$code"
   artifacts:
     when: always

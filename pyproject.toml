@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leaklens"
-version = "0.5.0"
+version = "0.6.0"
 description = "Git-history secret detection and exposure prioritization for DevSecOps"
 readme = "README.md"
 license = "MIT"

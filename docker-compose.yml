@@ -41,9 +41,19 @@ services:
 
   # 3) Scan any repository: TARGET=../my-repo docker compose run --rm scan
   #    Extra flags: docker compose run --rm scan scan /target --fail-on critical
+  #    Alerts:      docker compose run --rm scan scan /target --notify telegram
   scan:
     <<: *leaklens
     profiles: ["scan"]
+    environment:        # passed through from your shell only when set
+      - DD_URL
+      - DD_API_KEY
+      - TELEGRAM_BOT_TOKEN
+      - TELEGRAM_CHAT_ID
+      - TELEGRAM_API_URL
+      - SLACK_WEBHOOK_URL
+      - DISCORD_WEBHOOK_URL
+      - LEAKLENS_WEBHOOK_URL
     command: ["scan", "/target", "--format", "json,html,sarif", "--out", "/work/reports"]
     volumes:
       - ${TARGET:-.}:/target:ro

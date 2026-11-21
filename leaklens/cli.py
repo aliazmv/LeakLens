@@ -1,4 +1,5 @@
-"""Typer CLI: ``scan``, ``scan-multi``, ``report``, ``defectdojo-upload``, ``dashboard``, ``rules``.
+"""Typer CLI: ``scan``, ``scan-multi``, ``report``, ``defectdojo-upload``, ``notify``,
+``dashboard``, ``rules``.
 
 Author/Owner: Lala Maharramli (Team Lead / Core Architect)
 
@@ -100,6 +101,13 @@ def scan(
     open_result: bool = typer.Option(
         False, "--open", help="Open the result in the browser (DefectDojo, else HTML report)."
     ),
+    notify: str | None = typer.Option(
+        None, "--notify",
+        help="Send an alert: telegram,slack,discord,webhook (configured via env vars).",
+    ),
+    notify_on: str = typer.Option(
+        "findings", "--notify-on", help="When to alert: findings|fail|always."
+    ),
 ) -> None:
     """Scan a repository's FULL Git history for secrets and gate on severity."""
     import os
@@ -119,6 +127,7 @@ def scan(
             cfg.min_confidence = min_confidence
         threshold = (fail_on or cfg.fail_on.value).lower()
         evaluate_gate([], threshold)  # validate early
+        channels = _alert_channels(notify, notify_on)
     except (ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
     dd_url, dd_key = os.environ.get("DD_URL", ""), os.environ.get("DD_API_KEY", "")
@@ -169,6 +178,8 @@ def scan(
             link = _upload_and_report(report, dd_url, dd_key, dd_product or result.repo)
         except (DefectDojoError, OSError) as exc:
             raise _fail(f"DefectDojo upload failed: {exc}") from exc
+    if channels:
+        _send_alerts([result], gate, channels, notify_on, {"DefectDojo": link} if link else {})
     if open_result:
         import webbrowser
 
@@ -189,6 +200,43 @@ def _step_summary(results: list[ScanResult], gate: GateResult) -> None:
         err_console.print(f"[yellow]warning:[/yellow] could not write step summary: {exc}")
 
 
+def _alert_channels(notify: str | None, notify_on: str) -> list[str]:
+    """Validate ``--notify`` / ``--notify-on`` before scanning; raises ValueError."""
+    from leaklens.notify import missing_env, parse_channels, should_notify
+
+    should_notify(notify_on, 0, False)
+    channels = parse_channels(notify)
+    missing = missing_env(channels)
+    if missing:
+        raise ValueError(f"--notify {','.join(channels)} needs {', '.join(missing)}")
+    return channels
+
+
+def _send_alerts(
+    results: list[ScanResult], gate: GateResult, channels: list[str], notify_on: str,
+    links: dict[str, str],
+) -> bool:
+    """Send alerts; a failure is a warning only. Returns True if every channel succeeded."""
+    from leaklens.notify import build_alert, ci_run_url, notify_all, should_notify
+
+    total = sum(len(r.findings) for r in results)
+    if not should_notify(notify_on, total, gate.violated):
+        console.print(f"[dim]alert skipped (--notify-on {notify_on})[/dim]")
+        return True
+    run = ci_run_url()
+    if run:
+        links = {**links, "CI run": run}
+    alert = build_alert(results, gate.violated, gate.message, gate.threshold, links)
+    ok = True
+    for channel, error in notify_all(channels, alert).items():
+        if error is None:
+            console.print(f"Alert sent: {channel}")
+        else:
+            ok = False
+            err_console.print(f"[yellow]warning:[/yellow] alert not sent - {error}")
+    return ok
+
+
 @app.command("scan-multi")
 def scan_multi(
     source: Path = typer.Argument(
@@ -206,6 +254,13 @@ def scan_multi(
     config: Path | None = typer.Option(
         None, "--config", "-c", help="Shared config (default: each repo's .leaklens.yml)."
     ),
+    notify: str | None = typer.Option(
+        None, "--notify",
+        help="Send an alert: telegram,slack,discord,webhook (configured via env vars).",
+    ),
+    notify_on: str = typer.Option(
+        "findings", "--notify-on", help="When to alert: findings|fail|always."
+    ),
 ) -> None:
     """Scan many repositories in parallel and gate on the combined result."""
     from rich.table import Table
@@ -221,6 +276,7 @@ def scan_multi(
         evaluate_gate([], fail_on)
         targets = discover_targets(source)
         shared_cfg = load_config(config) if config else None
+        channels = _alert_channels(notify, notify_on)
     except (ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
     if not targets:
@@ -257,6 +313,8 @@ def scan_multi(
     _step_summary(results, gate)
     style = "bold red" if gate.violated else "bold green"
     console.print(f"[{style}]{gate.message}[/{style}]")
+    if channels:
+        _send_alerts(results, gate, channels, notify_on, {})
     if gate.violated:
         raise typer.Exit(EXIT_POLICY_VIOLATION)
     raise typer.Exit(EXIT_ERROR if summary.failed else EXIT_OK)
@@ -324,6 +382,90 @@ def _upload_and_report(
     link = f"{url.rstrip('/')}/test/{resp['test_id']}"
     console.print(f"Open: {link}", soft_wrap=True)
     return link
+
+
+@app.command()
+def notify(
+    reports: list[Path] | None = typer.Argument(
+        None, help="LeakLens JSON report(s). Omit them with --test."
+    ),
+    to: str = typer.Option(..., "--to", help="telegram,slack,discord,webhook"),
+    fail_on: str = typer.Option("high", "--fail-on", help="Gate used for the alert verdict."),
+    notify_on: str = typer.Option("findings", "--notify-on", help="findings|fail|always."),
+    link: list[str] | None = typer.Option(
+        None, "--link", help="Extra link as LABEL=URL (repeatable), e.g. DefectDojo=https://..."
+    ),
+    test: bool = typer.Option(
+        False, "--test", help="Send a test message (and list the chats that wrote to the bot)."
+    ),
+) -> None:
+    """Send a scan alert from existing reports (or a test message) to chat / webhooks."""
+    import os
+
+    from pydantic import ValidationError
+
+    from leaklens.notify import (
+        NotifyError,
+        missing_env,
+        notify_all,
+        parse_channels,
+        ping_alert,
+        should_notify,
+        telegram_chats,
+    )
+    from leaklens.reporting.json_report import load_json
+    from leaklens.reporting.policy import evaluate_gate
+
+    try:
+        channels = parse_channels(to)
+        evaluate_gate([], fail_on)
+        should_notify(notify_on, 0, False)
+        links = dict(item.split("=", 1) for item in (link or []) if "=" in item)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    if not channels:
+        raise _fail("--to needs at least one channel")
+
+    if not test:
+        if not reports:
+            raise _fail("give one or more JSON reports, or use --test")
+        missing = missing_env(channels)
+        if missing:
+            raise _fail(f"set {', '.join(missing)}")
+        try:
+            results = [load_json(p) for p in reports]
+        except (ValueError, ValidationError, OSError) as exc:
+            raise _fail(str(exc)) from exc
+        gate = evaluate_gate(results, fail_on)
+        ok = _send_alerts(results, gate, channels, notify_on, links)
+        raise typer.Exit(EXIT_OK if ok else EXIT_ERROR)
+
+    if (
+        "telegram" in channels
+        and os.environ.get("TELEGRAM_BOT_TOKEN")
+        and not os.environ.get("TELEGRAM_CHAT_ID")
+    ):
+        try:
+            chats = telegram_chats()
+        except NotifyError as exc:
+            raise _fail(str(exc)) from exc
+        if chats:
+            console.print("Chats that wrote to your bot (use one as TELEGRAM_CHAT_ID):")
+            for chat in chats:
+                console.print(f"  {chat}")
+        else:
+            console.print("No chats yet: send any message to your bot, then run this again.")
+    missing = missing_env(channels)
+    if missing:
+        raise _fail(f"set {', '.join(missing)}")
+    failed = False
+    for channel, error in notify_all(channels, ping_alert()).items():
+        if error is None:
+            console.print(f"Test alert sent: {channel}")
+        else:
+            failed = True
+            err_console.print(f"[red]not sent[/red] - {error}")
+    raise typer.Exit(EXIT_ERROR if failed else EXIT_OK)
 
 
 @app.command()

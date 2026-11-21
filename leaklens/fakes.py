@@ -164,6 +164,11 @@ def shopify_token(rng: random.Random) -> str:
     return "shp" + "at_" + _rand(rng, HEX, 32)
 
 
+def telegram_bot_token(rng: random.Random) -> str:
+    """Fake Telegram bot token (bot id, colon, 35-char secret starting with AA)."""
+    return str(rng.randint(10**8, 10**10 - 1)) + ":" + "A" + "A" + _mixed(rng, URLSAFE, 33)
+
+
 def openai_context_key(rng: random.Random) -> str:
     """Fake sk- key of 48 alphanumerics (only reported next to an OpenAI mention)."""
     return "s" + "k-" + _mixed(rng, ALNUM, 48)
@@ -179,6 +184,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "square-access-token": square_access_token,
     "square-oauth-secret": square_oauth_secret,
     "shopify-token": shopify_token,
+    "telegram-bot-token": telegram_bot_token,
     "stripe-live-secret-key": stripe_live,
     "stripe-test-secret-key": stripe_test,
     "google-api-key": google_api_key,

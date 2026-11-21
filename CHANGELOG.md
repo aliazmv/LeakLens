@@ -4,7 +4,26 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-21
+
+Alerts to chat apps and webhooks.
+
 ### Added
+- `scan --notify telegram,slack,discord,webhook` and `scan-multi --notify ...`: the gate
+  verdict, counts (active / archived, unique secrets) and the secrets to fix first are sent
+  as a message, with links to the DefectDojo test and the CI run. `--notify-on
+  findings|fail|always` decides when.
+- `leaklens notify REPORT.json --to ...` sends an alert from a saved report (separate CI
+  step); `leaklens notify --test --to telegram` sends a test message and lists the chat ids
+  that wrote to the bot.
+- Configuration only through environment variables (`TELEGRAM_BOT_TOKEN`,
+  `TELEGRAM_CHAT_ID`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `LEAKLENS_WEBHOOK_URL`).
+  Masked values only; tokens and webhook URLs never appear in output or errors; repository
+  text is escaped and Discord mentions are disabled; 10 s timeout; a failed alert is a
+  warning and does not change the exit code.
+- Docker wrappers, `docker compose run scan`, the GitHub Action (`notify`, `notify-on`
+  inputs) and the GitHub Actions / GitLab CI / Jenkins templates pass the alert settings.
+- `fakes.make("telegram-bot-token")` for tests of the Telegram token rule.
 - Unique secret count: `summary.unique_secrets` in JSON, a "Unique secrets" card in the HTML
   report, and "N findings (M unique secrets)" in the terminal summary.
 - The terminal table shows a short fingerprint id next to each masked value (`MIIE****0= #017151`),

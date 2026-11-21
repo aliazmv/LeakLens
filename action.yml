@@ -6,9 +6,13 @@
 #   - uses: actions/checkout@v4
 #     with:
 #       fetch-depth: 0              # full history is required!
-#   - uses: lalamaharramli/LeakLens@v0.5.0
+#   - uses: lalamaharramli/LeakLens@v0.6.0
 #     with:
 #       fail-on: high
+#       notify: telegram          # optional alert
+#     env:
+#       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+#       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 #
 # Requires `permissions: security-events: write` for the SARIF upload.
 name: "LeakLens Secret Scan"
@@ -46,6 +50,12 @@ inputs:
   check-osv:
     description: "Query OSV.dev for vulnerable pinned dependencies."
     default: "false"
+  notify:
+    description: "Send an alert: telegram,slack,discord,webhook. Configure it with step env (e.g. TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from secrets)."
+    default: ""
+  notify-on:
+    description: "When to alert: findings|fail|always."
+    default: "findings"
   upload-sarif:
     description: "Upload SARIF to GitHub code scanning."
     default: "true"
@@ -94,6 +104,8 @@ runs:
         LL_MIN_CONF: ${{ inputs.min-confidence }}
         LL_BREACH: ${{ inputs.check-breach }}
         LL_OSV: ${{ inputs.check-osv }}
+        LL_NOTIFY: ${{ inputs.notify }}
+        LL_NOTIFY_ON: ${{ inputs.notify-on }}
       run: |
         if [ "$(git -C "$LL_PATH" rev-parse --is-shallow-repository 2>/dev/null)" = "true" ]; then
           echo "::warning title=LeakLens::Shallow clone detected. Use actions/checkout with fetch-depth: 0 to scan the full history."
@@ -103,6 +115,7 @@ runs:
         [ -n "$LL_MAX_COMMITS" ] && args+=(--max-commits "$LL_MAX_COMMITS")
         [ "$LL_BREACH" = "true" ] && args+=(--check-breach)
         [ "$LL_OSV" = "true" ] && args+=(--check-osv)
+        [ -n "$LL_NOTIFY" ] && args+=(--notify "$LL_NOTIFY" --notify-on "$LL_NOTIFY_ON")
         set +e
         leaklens "${args[@]}"
         code=$?
