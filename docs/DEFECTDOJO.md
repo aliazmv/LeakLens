@@ -14,7 +14,7 @@ leaklens scan --format defectdojo  ->  my-repo.defectdojo.json  ->  leaklens def
 ## 1. Run DefectDojo locally (skip if you already have one)
 
 ```bash
-git clone --depth 1 https://github.com/DefectDojo/django-DefectDojo.git defectdojo
+git -c core.longpaths=true clone --depth 1 https://github.com/DefectDojo/django-DefectDojo.git defectdojo   # longpaths: Windows
 cd defectdojo
 docker compose up -d                       # pulls ready images; ~3 GB RAM
 docker compose logs initializer | grep "Admin password:"

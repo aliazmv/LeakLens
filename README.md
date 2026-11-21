@@ -227,6 +227,167 @@ On Windows, call `.\.venv\Scripts\leaklens.exe` directly (no need to activate th
 
 > Contributors who want to change the code: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Full demo, step by step: scan → DefectDojo → dashboard
+
+Everything needed to reproduce the presentation on a fresh computer, with nothing but this
+README. Commands are for **Windows PowerShell**; Linux/macOS equivalents are in the comments.
+
+**You need:** Git, Python 3.11+ (on Windows tick "Add python.exe to PATH" in the installer)
+and Docker Desktop (running). About 15 minutes the first time, mostly the DefectDojo download.
+
+### Step 1. Install LeakLens (one time)
+
+```powershell
+cd $HOME                                   # Linux/macOS: cd ~
+git clone https://github.com/lalamaharramli/LeakLens.git leaklens
+cd leaklens
+python -m venv .venv                       # Linux/macOS: python3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dashboard]"      # Linux/macOS: .venv/bin/pip install -e ".[dashboard]"
+.\.venv\Scripts\leaklens.exe --version     # Linux/macOS: .venv/bin/leaklens --version
+```
+
+On Linux/macOS replace `.\.venv\Scripts\leaklens.exe` with `.venv/bin/leaklens` in every
+command below.
+
+### Step 2. Install DefectDojo (one time)
+
+[DefectDojo](https://github.com/DefectDojo/django-DefectDojo) is the open-source
+vulnerability management platform the findings are sent to. Use its official Docker setup:
+
+```powershell
+cd $HOME
+git -c core.longpaths=true clone --depth 1 https://github.com/DefectDojo/django-DefectDojo.git defectdojo
+cd defectdojo
+```
+
+`core.longpaths` matters on Windows: some DefectDojo test files have very long names, and
+without it the clone stops with "Filename too long" in deeper folders.
+
+Publish DefectDojo on **127.0.0.1:9080** (localhost only). On Windows this is required:
+Hyper-V usually reserves ports 8048-8247, so the default 8080 fails with "An attempt was
+made to access a socket in a way forbidden by its access permissions". Create the file
+`docker-compose.override.yml` next to DefectDojo's `docker-compose.yml`:
+
+```powershell
+@"
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:9080:8080"
+"@ | Set-Content -Encoding ascii docker-compose.override.yml
+```
+```bash
+# Linux/macOS
+cat > docker-compose.override.yml <<'EOF'
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:9080:8080"
+EOF
+```
+
+Start it (the first time downloads about 3 GB and takes 5-10 minutes):
+
+```powershell
+docker compose up -d
+docker compose logs initializer | Select-String "Admin password"      # Linux/macOS: | grep "Admin password"
+```
+
+If the password line is not there yet, wait a minute and run the second command again (the
+initializer needs 2-3 minutes). **Write the password down.** Then:
+
+1. Open http://127.0.0.1:9080 and log in as **admin** with that password.
+2. User menu (top right) → **API v2 Key** → copy the key.
+
+### Step 3. Live scan into DefectDojo
+
+In a PowerShell window in the LeakLens folder (keep this window for the demo):
+
+```powershell
+cd $HOME\leaklens
+$env:DD_URL = "http://127.0.0.1:9080"       # Linux/macOS: export DD_URL=http://127.0.0.1:9080
+$env:DD_API_KEY = "<the API v2 key>"        # Linux/macOS: export DD_API_KEY=<the API v2 key>
+
+.\.venv\Scripts\leaklens.exe scan https://github.com/trufflesecurity/test_keys --format json,html --out reports\live --defectdojo
+```
+
+Expected: 7 commits scanned, **5 findings (4 critical, 1 high; 3 active, 2 archived)**,
+`Policy gate FAILED` (exit code 1: in CI the build would stop), then
+`DefectDojo: 5 findings in asset 'test_keys' ... {'imported': 5}` and an `Open:` link.
+`trufflesecurity/test_keys` is a public repository published for testing secret scanners;
+its keys are deactivated.
+
+### Step 4. Show it in DefectDojo
+
+In the browser: sidebar **Assets → All Assets → test_keys → Findings**. DefectDojo 3.x calls
+products *Assets* and product types *Organizations*; the asset, its engagement and test, and
+the `LeakLens` organization were created by the upload. Open a finding: *Description*
+(masked value, file, first commit), *Severity Justification* (active vs archived, days
+exposed) and *Mitigation* (rotate, remove, purge history).
+
+Run the same command again: `{'created': 0, ..., 'untouched': 5}`, no duplicates. To show the
+creation again later, delete the asset (asset page → Delete) **a few minutes before**:
+DefectDojo deletes in the background.
+
+### Step 5. LeakLens dashboard
+
+```powershell
+.\.venv\Scripts\python.exe -m leaklens.demo demo-repo
+@"
+demo-repo
+https://github.com/Plazmaz/leaky-repo.git
+https://github.com/trufflesecurity/test_keys.git
+https://github.com/GitGuardian/sample_secrets.git
+https://github.com/dustin-decker/secretsandstuff.git
+https://github.com/OWASP/NodeGoat.git
+https://github.com/OWASP/railsgoat.git
+"@ | Set-Content -Encoding ascii showcase.txt
+.\.venv\Scripts\leaklens.exe scan-multi showcase.txt --workers 4 --format json,html --out reports\showcase --fail-on none
+.\.venv\Scripts\leaklens.exe dashboard --reports reports\showcase
+```
+
+Open http://127.0.0.1:8000 (`?theme=light` for projectors): 7 repositories, 179 findings,
+a timeline of when the secrets were committed, and per finding its lifecycle (committed →
+still in the code / deleted but in history → next step). Stop with Ctrl+C. The dashboard
+shows every report in the folder, so keep private scans out of `reports\showcase`.
+
+### Step 6. Stop and start again later
+
+```powershell
+cd $HOME\defectdojo
+docker compose stop        # frees about 3 GB of RAM; data is kept
+docker compose start       # next time (log in again in the browser)
+```
+
+### More public repositories to try
+
+All are real GitHub repositories made for testing secret scanners (fake or deactivated
+secrets). Numbers: LeakLens 0.5, November 2026.
+
+| Repository | Findings | What it shows |
+|---|---|---|
+| `https://github.com/trufflesecurity/test_keys` | 5 (3 active, 2 archived) | deleted keys still in history ("woops, some keys") |
+| `https://github.com/GitGuardian/sample_secrets` | 9 (3 active, 6 archived) | AWS, DB URIs, private key |
+| `https://github.com/dustin-decker/secretsandstuff` | 5 | small second demo |
+| `https://github.com/Plazmaz/leaky-repo` | 51 | 40+ file formats, ships a ground-truth list |
+| `https://github.com/Skyscanner/whispers` | 90 | XML, `.npmrc`, YAML, properties |
+| `https://github.com/gitleaks/fake-leaks` | 528 (288 unique secrets) | volume test |
+| `https://github.com/OWASP/NodeGoat`, `https://github.com/OWASP/railsgoat` | 10, 85 | intentionally vulnerable apps |
+
+Scan only repositories you own or that exist for testing; do not publish other people's leaks.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Activate.ps1 ... running scripts is disabled` | Not needed: call `.\.venv\Scripts\leaklens.exe` directly |
+| `bind: An attempt was made to access a socket...` when starting DefectDojo | Port reserved by Windows: create the override file from step 2 |
+| `--defectdojo needs the DD_URL and DD_API_KEY environment variables` | New PowerShell window: set both again (step 3) |
+| `DefectDojo returned HTTP 403` | Wrong API key: copy it again from **API v2 Key** |
+| `cannot reach DefectDojo` | `cd $HOME\defectdojo; docker compose start`, wait 1-2 minutes |
+| No internet during the demo | Prepare a mirror before: `git clone --mirror https://github.com/trufflesecurity/test_keys.git $HOME\leaklens-demo-mirrors\test_keys.git`, then scan `$HOME\leaklens-demo-mirrors\test_keys.git` instead of the URL |
+| Dashboard port 8000 busy | add `--port 8765` |
+
 ## Usage
 
 ```bash
