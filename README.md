@@ -9,7 +9,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 LeakLens scans the **entire Git commit history** of a repository, across every branch and
-tag, for hardcoded secrets: API keys, tokens, passwords and private keys. It combines 30
+tag, for hardcoded secrets: API keys, tokens, passwords and private keys. It combines 37
 provider-specific regex rules with Shannon-entropy analysis and false-positive filters.
 Each finding is classified by severity, confidence and impact. Every leak is labeled
 **active** (still in `HEAD`, exploitable now) or **archived** (deleted from HEAD but still
@@ -26,8 +26,14 @@ reusable GitHub Action enforces a severity policy gate in CI/CD.
 **Quick start** (only Docker needed, run inside the repository you want to check):
 
 ```bash
-docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .       # Linux / macOS / Git Bash
 ```
+```powershell
+docker run --rm -v "${PWD}:/src/repo" -w /src/repo aliazmv/leaklens scan .     # Windows PowerShell
+```
+
+Want to run the full presentation demo (live scan into DefectDojo + dashboard)? See
+[docs/DEMO.md](docs/DEMO.md).
 
 ---
 
@@ -77,8 +83,9 @@ nothing: they pull the image and run it.
 | Who / where | How |
 |---|---|
 | Developer on a laptop | Copy [`bin/leaklens`](bin/leaklens) (Linux/macOS) or [`bin/leaklens.cmd`](bin/leaklens.cmd) (Windows) onto `PATH`, then run `leaklens scan .` in any repo |
-| One-off check | `docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .` |
-| Presentation / demo | `docker compose up`: builds a demo repo with fake secrets, scans it and opens the dashboard at http://localhost:8000 |
+| One-off check | `docker run ... aliazmv/leaklens scan .` (see Quick start; PowerShell needs `${PWD}`) |
+| Python, no Docker | `pip install -e ".[dashboard]"` in a clone, then `leaklens scan .` (see [Install](#install), option B) |
+| Presentation / demo | `docker compose up`: builds a demo repo with fake secrets, scans it and opens the dashboard at http://localhost:8000. Live scan into DefectDojo: [docs/DEMO.md](docs/DEMO.md) |
 | Another project's CI | Copy a file from [`examples/ci/`](examples/ci) (GitHub Actions, GitLab CI, Jenkins). Every push is scanned and the build fails if a secret is found |
 | Contributors | `pip install -e ".[dev]"`, see [CONTRIBUTING.md](CONTRIBUTING.md) |
 
@@ -147,8 +154,17 @@ Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Install
 
-You only need **Docker**. Nothing is built: the ready image
-[`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) is pulled on first run.
+Two ways; both give the same `leaklens` command.
+
+| | A. Docker | B. Python |
+|---|---|---|
+| Needs | Docker | Python 3.11+ and Git |
+| Best for | trying it, CI pipelines | the dashboard and the live DefectDojo demo on a laptop |
+
+### A. Docker (nothing to install or build)
+
+The ready image [`aliazmv/leaklens`](https://hub.docker.com/r/aliazmv/leaklens) is pulled on
+first run.
 
 **Step 1. Install the `leaklens` command** (one time):
 
@@ -171,11 +187,12 @@ leaklens scan .          # reports are written to ./reports
 
 That's it. Every command in [Usage](#usage) now works the same way.
 
-**Without installing anything**, run the image directly:
+**Without installing anything**, run the image directly (as in Quick start; in PowerShell
+write `"${PWD}:/src/repo"`, because `"$PWD:..."` is a parse error there).
 
-```bash
-docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .
-```
+With Docker the current folder is mounted into the container, so scan `.` or a URL, not a
+path outside the folder. To reach a DefectDojo on the same machine from the container, use
+`DD_URL=http://host.docker.internal:<port>`.
 
 **In CI**, copy a ready file from [`examples/ci/`](examples/ci):
 [GitHub Actions](examples/ci/github-actions.yml) ·
@@ -186,6 +203,26 @@ docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens scan .
 ```bash
 docker compose up        # demo repo -> scan -> dashboard at http://localhost:8000
 docker compose down -v   # stop
+```
+
+### B. Python (no Docker)
+
+```powershell
+git clone https://github.com/lalamaharramli/LeakLens.git leaklens
+cd leaklens
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dashboard]"     # Linux/macOS: .venv/bin/python
+.\.venv\Scripts\leaklens.exe --version
+```
+
+On Windows, call `.\.venv\Scripts\leaklens.exe` directly (no need to activate the venv;
+`Activate.ps1` is often blocked by the execution policy). On Linux/macOS use
+`source .venv/bin/activate` and then `leaklens`. Try it on the built-in demo:
+
+```powershell
+.\.venv\Scripts\python.exe -m leaklens.demo demo-repo        # 16 commits, 14 FAKE secrets
+.\.venv\Scripts\leaklens.exe scan demo-repo --format json,html --out reports
+.\.venv\Scripts\leaklens.exe dashboard --reports reports        # http://127.0.0.1:8000
 ```
 
 > Contributors who want to change the code: see [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -224,8 +261,18 @@ leaklens rules list
 Open the dashboard for the reports in `./reports` (http://localhost:8000):
 
 ```bash
-docker run --rm -p 127.0.0.1:8000:8000 -v "$PWD/reports:/work/reports:ro"   aliazmv/leaklens dashboard --reports /work/reports --host 0.0.0.0
+leaklens dashboard --reports reports                       # Python install (option B)
+
+# Docker: Linux / macOS / Git Bash
+docker run --rm -p 127.0.0.1:8000:8000 -v "$PWD/reports:/work/reports:ro" aliazmv/leaklens dashboard --reports /work/reports --host 0.0.0.0
 ```
+```powershell
+# Docker: Windows PowerShell
+docker run --rm -p 127.0.0.1:8000:8000 -v "${PWD}/reports:/work/reports:ro" aliazmv/leaklens dashboard --reports /work/reports --host 0.0.0.0
+```
+
+The dashboard shows every report in the folder: point it at a folder that holds only the
+scans you want to show.
 
 **Exit codes:** `0` = no findings at or above `--fail-on`, `1` = policy violation, `2` = error.
 
@@ -238,22 +285,28 @@ docker compose up      # 16-commit demo repo with 14 planted FAKE secrets -> sca
 ## Sample output
 
 ```text
-+--------------------------- LeakLens scan summary ---------------------------+
-| demo-repo  (git-history, 16 commits, 55 added lines, 0.1s)                  |
-| Findings: 14   critical: 6   high: 6   medium: 2   low: 0                   |
-| Active (in HEAD): 8   Archived (history only): 6                            |
-+-----------------------------------------------------------------------------+
- Severity  Rule                    Location                   Exposure  Secret      Commit
- CRITICAL  anthropic-api-key       app/ai.py:1                active    sk-a****AA  15d3edcb
- CRITICAL  aws-secret-access-key   app/settings.py:2          active    OAYG****9D  803d7a88
- CRITICAL  stripe-live-secret-key  .env:2                     archived  sk_l****gC  b1cc8d39
- CRITICAL  stripe-live-secret-key  app/payments.py:1          archived  sk_l****af  a9d58031
- HIGH      github-pat              .env:1                     archived  ghp_****P4  b1cc8d39
- HIGH      private-key             deploy/id_ed25519:1        archived  a5kz****6J  79aa16bc
- MEDIUM    generic-high-entropy    app/signing.py:1           active    uT5D****is  0430e8d7
- ...
++--------------------------------------- LeakLens scan summary ---------------------------------------+
+| demo-repo  (git-history, 16 commits, 55 added lines, 0.1s)                                          |
+| Findings: 14   critical: 6   high: 6   medium: 2   low: 0                                           |
+| Active (in HEAD): 8   Archived (history only): 6                                                    |
++-----------------------------------------------------------------------------------------------------+
+| Severity | Rule                   | Location             | Exposure | Secret             | Commit   |
+|----------+------------------------+----------------------+----------+--------------------+----------|
+| CRITICAL | anthropic-api-key      | app/ai.py:1          | active   | sk-a****AA #162387 | 15d3edcb |
+| CRITICAL | aws-access-key-id      | app/settings.py:1    | active   | AKIA****A7 #d4b09c | 803d7a88 |
+| CRITICAL | aws-secret-access-key  | app/settings.py:2    | active   | OAYG****9D #ccb57b | 803d7a88 |
+| CRITICAL | database-uri           | docker-compose.yml:5 | active   | F4u1****Dm #d0ab8d | ba944f4e |
+| CRITICAL | stripe-live-secret-key | .env:2               | archived | sk_l****gC #e9e5e8 | b1cc8d39 |
+| CRITICAL | stripe-live-secret-key | app/payments.py:1    | archived | sk_l****af #8f6f15 | a9d58031 |
+| HIGH     | slack-webhook          | app/notify.py:1      | active   | http****Eq #dbf809 | ba944f4e |
++-----------------------------------------------------------------------------------------------------+
+... and 7 more (see the reports)
 Policy gate FAILED: 12 finding(s) at or above 'high'.
 ```
+
+`#162387` is a short fingerprint: the same id means the same secret (a secret copied into
+several files is listed once per file), a different id means a different secret even when
+the masks look alike. When copies exist, the summary also shows `N findings (M unique secrets)`.
 
 Each finding includes an impact narrative, for example:
 
@@ -328,7 +381,10 @@ leaklens scan https://github.com/org/repo --defectdojo --open
 ```
 
 The CI templates in `examples/ci/` include this step (it runs when `DD_URL` / `DD_API_KEY`
-are set). Setup, Windows notes and field mapping: [docs/DEFECTDOJO.md](docs/DEFECTDOJO.md).
+are set). In DefectDojo 3.x the product appears under **Assets** (product types are called
+**Organizations**). `--open` opens a browser only with the Python install; inside Docker
+use the printed `Open:` link. Local DefectDojo setup (including the Windows reserved-port
+issue), Docker notes and field mapping: [docs/DEFECTDOJO.md](docs/DEFECTDOJO.md).
 
 ## Configuration
 
@@ -359,7 +415,7 @@ regex or commit. Suppress a single line with `# leaklens:ignore`
 
 ```text
 leaklens/
-  cli.py                  Typer CLI: scan, scan-multi, report, dashboard, rules list
+  cli.py                  Typer CLI: scan, scan-multi, report, defectdojo-upload, dashboard, rules list
   config.py               .leaklens.yml loading (thresholds, allowlist, excludes)
   models.py               Pydantic Finding, ScanResult, RepoSummary
   scanner.py              orchestration: history -> detect -> dedup -> exposure -> score
@@ -377,22 +433,27 @@ leaklens/
   intel/breach.py         HIBP k-anonymity
   intel/osv.py            OSV.dev batch queries
   intel/verify.py         opt-in liveness checks
-  reporting/              json_report, html_report (+templates), sarif, terminal, markdown, policy
+  reporting/              json_report, html_report (+templates), sarif, defectdojo, terminal, markdown, policy
   remediation/            guides.yaml + guides.py
   dashboard/              app.py (FastAPI) + static/ (index.html, app.js, style.css)
 tests/                    pytest suite (unit, integration, end-to-end, offline intel mocks)
-scripts/make_demo_repo.sh demo repository builder
+bin/                      leaklens (sh) / leaklens.cmd: run the Docker image like a local command
+examples/ci/              ready GitHub Actions, GitLab CI and Jenkins pipelines
+scripts/                  make_demo_repo.sh (demo repo), live_demo.ps1 (presentation script)
+Dockerfile, docker-compose.yml   image and the demo / scan / dashboard stack
 action.yml                reusable GitHub Action
-.github/workflows/        CI: lint, tests, demo scan, self-scan gate
-docs/                     architecture, rules, roadmap, demo script, presentation, final report
+.github/workflows/        CI: lint, tests, demo scan, self-scan gate; Docker image build
+docs/                     architecture, rules, roadmap, demo script, DefectDojo, presentation, final report
+CHANGELOG.md              release notes
 ```
 
 ## Roadmap
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the 2-week, day-by-day plan with owners.
 Other documents: [Architecture](docs/ARCHITECTURE.md) · [Adding rules](docs/RULES.md) ·
-[Demo script](docs/DEMO.md) · [Phase 1 presentation](docs/phase1-presentation.md) ·
-[Final report](docs/final-report.md) · [Contributing](CONTRIBUTING.md)
+[Demo script](docs/DEMO.md) · [DefectDojo](docs/DEFECTDOJO.md) ·
+[Phase 1 presentation](docs/phase1-presentation.md) · [Final report](docs/final-report.md) ·
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ## Team & Contributions
 | Member | Role | Responsibilities (owned modules) |
