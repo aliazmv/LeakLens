@@ -1,25 +1,10 @@
----
-title: "LeakLens: Git-History Secret Detection and Exposure Prioritization for DevSecOps"
-subtitle: "Final Capstone Report"
-author:
-  - Lala Maharramli
-  - Lala Aliyeva
-  - Khayyam Sharbatli
-  - Heydar Ibrahimov
-  - Fizuli Gasimov
-  - Ali Azimzada
-date: "2026"
----
-
 # LeakLens: Git-History Secret Detection and Exposure Prioritization for DevSecOps
 
-**Final Capstone Report.** Theme: *Detecting Secrets and Leaked Credentials in Code and Repositories*
+**Final Written Project Report.** Theme: *Detecting Secrets and Leaked Credentials in Code and Repositories*
 
 Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov, Fizuli Gasimov, Ali Azimzada
 
-> Export to PDF: `pandoc docs/final-report.md -o final-report.pdf --toc` (or print the
-> Markdown preview from VS Code / Typora). All figures are text or tables, so the export is
-> lossless.
+Repository: https://github.com/lalamaharramli/LeakLens · Release described: v0.7.1 (21 November 2026) · Docker image: `aliazmv/leaklens`
 
 ---
 
@@ -29,105 +14,202 @@ Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov,
 
 Source-code repositories have become one of the most common places where credentials
 leak. API keys, OAuth tokens, database passwords and private keys are hardcoded during
-development, committed, and pushed. Unlike a file on a server, a Git repository is
-**append-only by design**. When a developer notices the mistake and deletes the secret in
+development, committed and pushed. Unlike a file on a server, a Git repository is
+**append-only by design**: when a developer notices the mistake and deletes the secret in
 a later commit, the value stays in the history of every clone, fork, mirror and CI cache.
-Anyone who can read the repository can recover it with `git log -p`.
+Anyone who can read the repository can recover it with `git log -p`. MITRE ATT&CK lists the
+technique as *Unsecured Credentials: Credentials in Files* (T1552.001), and MITRE CWE
+classifies the weakness as *Use of Hard-coded Credentials* (CWE-798).
 
 The scale is large. Meli et al. (NDSS 2019) found secret leakage in over 100,000 public
-GitHub repositories, with thousands of new unique secrets leaked every day. Industry
-telemetry (GitGuardian, *State of Secrets Sprawl 2024*) reports 12.8 million new secrets
-in public GitHub commits during 2023. Real incidents show the consequences. In the 2016
-Uber breach, attackers used AWS credentials found in a private GitHub repository to steal
-data on 57 million people. In 2022 Toyota disclosed that a data-server access key had sat
-in a public repository for about five years, exposing around 296,000 customer email
-addresses.
+GitHub repositories, with thousands of new unique secrets leaked every day. GitGuardian
+(*State of Secrets Sprawl 2024*) reports 12.8 million new secrets in public GitHub commits
+during 2023. Real incidents show the consequences. In the 2016 Uber breach, attackers used
+AWS credentials found in a private GitHub repository to steal data on 57 million riders
+and drivers. In 2022 Toyota disclosed that a data-server access key had sat in a public
+repository for about five years, exposing around 296,000 customer email addresses. In 2021
+a credential extracted from Codecov's Docker image build process let attackers modify its
+Bash Uploader and collect secrets from customers' CI environments.
 
-### 1.2 Rationale for the topic
+### 1.2 Rationale for selecting this topic
 
-Leaked credentials bypass perimeter defenses entirely: the attacker authenticates instead
+Leaked credentials bypass perimeter defences entirely: the attacker authenticates instead
 of exploiting a vulnerability. The problem also has a clear DevSecOps fit. It can be
 detected automatically, prevented in CI/CD, and remediated with well-defined steps
-(rotate, revoke, purge). Existing tools tend to report *everything that was ever leaked*
-as a flat list. That overwhelms teams and hides the question they actually need answered:
-**which of these credentials can an attacker use right now, and how far has each one
-spread?** LeakLens is built around that prioritization question.
+(rotate, revoke, purge). Existing open-source scanners tend to report *everything that was
+ever leaked* as one flat list. That overwhelms teams and hides the question they actually
+need answered: **which of these credentials can an attacker use right now, and how far has
+each one spread?** LeakLens is built around that prioritization question, and around a
+second constraint that a security tool must respect: it must never become a leak source
+itself.
 
-### 1.3 Objectives
+### 1.3 Objectives and intended outcomes
 
-1. Detect hardcoded secrets across the **entire Git history** of a repository: all refs,
-   including unmerged branches.
-2. Achieve useful precision with **regex rules + entropy analysis + layered
-   false-positive filters**.
-3. Classify each finding with **severity, confidence, impact and remediation**.
-4. **Prioritize by exposure**: *active* (still in HEAD) vs *archived* (history only),
-   plus impact radius.
-5. Cross-check against **public breach data** and **vulnerability databases** without
-   compromising privacy.
-6. Integrate into **CI/CD** as an enforceable policy gate, and provide a **dashboard**
-   with actionable remediation.
-7. **Never become a leak source**: no full secret is ever stored, logged or printed.
+| # | Objective | Intended outcome | Status (v0.7.1) |
+|---|---|---|---|
+| 1 | Detect hardcoded secrets across the **entire Git history** (all branches, tags, unmerged work) | No secret hides in an old or unmerged commit | Achieved: streamed `git log --all -p` |
+| 2 | Useful precision with **rules + entropy + layered false-positive filters** | A list a team can triage in minutes, not hours | Achieved: 99.3 % of gitleaks' labelled non-secrets ignored; noise on four large projects down 87 % |
+| 3 | Classify every finding: **severity, confidence, impact, remediation** | Each line says what it is, how bad, and what to do | Achieved |
+| 4 | **Prioritize by exposure**: active (still in the current code) vs archived (history only) plus impact radius | "Rotate these first" instead of "you have N secrets" | Achieved |
+| 5 | Cross-check with **public breach data** and **vulnerability databases** without leaking data | External evidence raises priority | Achieved (opt-in; k-anonymity for passwords) |
+| 6 | **CI/CD policy gate** and a **dashboard** with actionable remediation | Leaks are blocked before merge; results are visible | Achieved; plus DefectDojo import and chat alerts |
+| 7 | **Never become a leak source** | No full secret in any output, log or network request | Achieved and tested on every output format |
 
-### 1.4 Scope
+### 1.4 Target users and stakeholders
+
+| Stakeholder | Need | What LeakLens gives them |
+|---|---|---|
+| Developers | Know before merging that they committed a key, and how to fix it | CLI and CI gate with provider-specific rotation steps |
+| Security engineers / AppSec | A ranked, deduplicated queue across many repositories | Active vs archived prioritization, impact radius, DefectDojo import, dashboard |
+| DevOps / platform teams | A control that fits existing pipelines without new infrastructure | Exit codes, SARIF, GitHub Action, GitLab and Jenkins templates, a public Docker image |
+| Security managers / CISOs | Evidence of exposure and of improvement over time | Counts of active and archived leaks, days exposed, DefectDojo history (opened / mitigated) |
+| Educators and students | A transparent example of secret detection | YAML rules, documented filters, explainable severity |
+
+### 1.5 Operational and strategic value
+
+Operationally, LeakLens shortens the **exposure window**: the time between the first push
+of a credential and its rotation, which is exactly the time an attacker can use it. It does
+so at three points: before merge (CI gate), at triage (ranked queue in DefectDojo or the
+dashboard), and at notification (alerts to Telegram, Slack, Discord or any webhook). It runs
+on any Git repository, offline, with no service to host. Strategically, it gives an
+organization an inventory of where its credentials have leaked across all repositories,
+evidence for audits (each leak's lifecycle in DefectDojo), and a measurable control aligned
+with secure-development guidance (NIST SSDF, OWASP Secrets Management).
+
+### 1.6 Scope
 
 | In scope | Out of scope |
 |---|---|
-| Git repositories (local, bare, remote URL), plain directories | Binary artifacts, container images, Slack/Jira content |
-| Text-based secrets (keys, tokens, passwords, PEM keys, DB URIs) | Encrypted secret stores (Vault, SOPS) |
-| Opt-in breach (HIBP), OSV and liveness checks | Automatic rotation or revocation at providers |
-| GitHub Action, GitLab CI and Jenkins templates, SARIF, Docker image | Native plugins for other CI systems |
+| Git repositories (local, bare, remote URL) and plain directories | Binary artifacts, container images, chat or ticket content |
+| Text-based secrets: keys, tokens, passwords, PEM private keys, database URIs | Encrypted secret stores (Vault, SOPS) |
+| Opt-in breach (HIBP), OSV.dev and liveness checks | Automatic rotation or revocation at providers |
+| CI templates, SARIF, DefectDojo, chat alerts, Docker image, local dashboard | Hosted multi-tenant service |
 
-Two horizons were planned: a **24-hour hackathon MVP** (single-repo history scan, regex +
-entropy, classification, JSON + HTML reports), and a **2-week final capstone**
-(multi-repo engine, breach/OSV cross-checks, exposure prioritization, CI/CD gate,
-dashboard).
-
----
-
-## 2. Background & Related Work
-
-### 2.1 Detection techniques
-
-- **Pattern matching.** Many providers issue credentials with a fixed prefix and length
-  (`AKIA` + 16 chars for AWS key ids, `ghp_` + 36 for GitHub PATs, `sk_live_` for Stripe).
-  Prefixed formats are designed to make scanning reliable.
-- **Entropy analysis.** Random keys have high Shannon entropy
-  (H = -Σ pᵢ log₂ pᵢ bits/char) compared to natural-language identifiers. Entropy finds
-  secrets of unknown providers but is noisy on its own.
-- **Context and verification.** Variable names (`password`, `secret`) and liveness
-  checks against provider APIs separate real secrets from look-alikes.
-
-### 2.2 Existing tools and how LeakLens differs
-
-| Capability | gitleaks | TruffleHog | GitHub secret scanning | **LeakLens** |
-|---|---|---|---|---|
-| Full Git history | Yes | Yes | Yes (GitHub-hosted only) | **Yes** (`--all` refs, streamed) |
-| Regex rules | ~150+ | 800+ detectors | Partner patterns | 37 (YAML, documented, context-gated) |
-| Entropy | Yes | Limited | No | **Yes**, length-aware, per charset |
-| Liveness verification | No | **Yes (default on)** | Validity checks for some partners | Opt-in only, 3 providers |
-| Active vs archived classification | No | No | Partially (alert state) | **Yes**, HEAD-tree index |
-| Impact radius (commits, authors, days) | No | No | No | **Yes** |
-| Breach-corpus check (k-anonymity) | No | No | No | **Yes** (HIBP, passwords) |
-| Supply-chain context | No | No | Dependabot (separate) | **Yes** (OSV.dev, opt-in) |
-| Exposure-aware remediation guidance | No | No | Generic docs | **Yes**, per secret type |
-| SARIF / CI gate | Yes | Yes | Native | Yes + reusable action |
-| Dashboard / vuln management | No | Enterprise | Native UI | Yes (local FastAPI) + DefectDojo export with auto-created context |
-| Platform | Any | Any | GitHub only | Any |
-
-**Positioning.** gitleaks and TruffleHog are mature, broad detectors. LeakLens does not
-try to beat their rule counts. Its contribution is the **prioritization layer** on top of
-detection: exposure classification, impact radius, breach and liveness signals folded
-into one severity policy, and remediation steps that change with exposure (for example,
-"remove from HEAD" only appears for active secrets, while "purge history" appears for
-all). It also takes a strict, privacy-preserving stance: no full secrets in any output,
-all network access opt-in, and k-anonymity for breach lookups. GitHub's native scanning
-is excellent but tied to GitHub hosting. LeakLens runs on any Git repository, offline.
+Two horizons were planned: a **24-hour hackathon MVP** (single-repository history scan,
+rules + entropy, classification, JSON and HTML reports) and a **two-week capstone**
+(multi-repository engine, breach and OSV cross-checks, exposure prioritization, CI/CD gate,
+dashboard). Section 5 compares the plan with what was delivered.
 
 ---
 
-## 3. System Design & Architecture
+## 2. Executive Summary (Non-Technical)
 
-### 3.1 Overview
+### 2.1 The problem and its implications
+
+Software teams store passwords and access keys in their code more often than they intend
+to. Once such a key is saved in the project's change history, deleting it later does not
+remove it: every copy of the project still contains it, and anyone with access can find it
+in minutes. A leaked key lets an outsider log in as the company, with no hacking required.
+Breaches at Uber and Toyota started exactly this way, and industry studies count millions
+of new leaked keys every year. The business risks are data theft, fraudulent use of paid
+services, regulatory penalties and loss of customer trust.
+
+### 2.2 The solution in operational terms
+
+LeakLens is an automated checker for software projects. It reads the complete change
+history of a project, finds passwords and keys that were ever saved in it, and sorts them
+by urgency. Its most important judgement is whether a key is **still in the current
+version** of the software (urgent: anyone reading the code can use it today) or **only in
+the past history** (still dangerous, because the history is copied everywhere). For each
+key it explains the risk and the exact steps to make it harmless. It never displays a full
+key, so its own reports cannot become a new leak.
+
+LeakLens fits into the way teams already work. It can stop a software release
+automatically when a serious leak appears, send the results to the security team's
+tracking system (DefectDojo), post an alert to the team's chat, and show everything on a
+web dashboard where anyone can start a new check by pasting a project link.
+
+### 2.3 What we found: key findings and performance
+
+- **It finds what matters.** In a test project we built with 14 hidden keys, LeakLens found
+  all 14 and raised no false alarms. In public test projects built by other security teams,
+  it found every key in one (5 of 5) and the large majority of files in another.
+- **It does not drown teams in noise.** The makers of a well-known competing tool publish
+  3,285 examples that look like keys but are not. LeakLens correctly ignores 99.3 % of
+  them. On four large, popular open-source projects, it reduced noise by 87 % compared with
+  our first version, without missing any real key in our test sets.
+- **It ranks by urgency.** In one public test project it reported 5 keys: 3 still in the
+  current code (fix today) and 2 deleted but still in history (rotate them anyway), some
+  exposed for more than four years.
+- **It is fast and easy to adopt.** It checks a project with more than 5,000 changes in about
+  6 seconds, runs on Windows and Linux, and can be used without installing anything beyond
+  a standard container.
+- **It is reliable.** 145 automated checks run on every change, and LeakLens checks its own
+  project on every change as well.
+
+### 2.4 Strategic value and real-world benefits
+
+- **Less time exposed:** leaks are caught before release and reported within seconds.
+- **Less effort per leak:** the security team works through a short, ordered list with
+  instructions, not thousands of raw alerts.
+- **Better oversight:** management can see how many keys are exposed, for how long, and
+  whether the number is going down.
+- **Low cost and low risk to adopt:** open source, no hosted service, nothing leaves the
+  company's machines unless a feature is explicitly switched on.
+
+### 2.5 Conclusions and recommendations
+
+**What was discovered:** leaked keys persist in project history long after they are
+"deleted", and the useful question is not "how many keys leaked?" but "which ones can be
+used right now?". **Why it matters:** each such key is an open door that needs no hacking.
+**What should be done next:**
+
+1. **Treat every key ever saved in code as compromised** and replace it, even if it was
+   deleted later.
+2. **Add the automatic check to every software project's release process**, so new leaks
+   are stopped before they ship.
+3. **Run a one-time check across all company projects** and fix the results in LeakLens'
+   priority order, starting with keys that are still in current code.
+4. **Send results to the existing security tracking system and team chat**, so leaks are
+   owned and followed up, not just reported.
+5. **Store keys in a dedicated secrets manager** instead of in code, and train developers
+   on the reason.
+
+---
+
+## 3. SME Technical Report
+
+### 3.1 Methodology
+
+The project followed a **design-science, build-measure-learn** approach with a fixed
+safety constraint (no secret in any output):
+
+1. **Requirements** from the theme brief and from incident analysis (section 1): full
+   history, prioritization by exposure, CI enforcement, privacy-preserving intelligence.
+2. **MVP in 24 hours**: streaming history reader, rule and entropy detectors, filters,
+   exposure classification, severity policy, JSON/HTML/SARIF reports, CI gate.
+3. **Controlled evaluation** on a synthetic demo repository with a known ground truth
+   (14 planted fake secrets, placeholders and a suppressed line).
+4. **Field evaluation** on public corpora the team did not write: a *noise corpus* (four
+   mature projects with 27,052 commits) to measure false-positive pressure, and
+   *ground-truth corpora* (benchmark repositories with known secrets) to measure coverage.
+5. **Triage loop**: every finding on the public corpora was traced to its source line,
+   grouped by root cause and fixed **generically** (never by allowlisting a value). Each
+   fix got a regression test, and after each change all corpora were re-scanned and every
+   dropped finding was inspected, so that precision gains could not silently cost recall.
+6. **Integration** into the tools security teams use (DefectDojo, chat, dashboard, CI) and
+   **distribution** as a multi-architecture Docker image.
+
+Metrics: detected / planted (recall on labelled data), findings on mature projects (noise),
+flagged values on a labelled non-secret corpus (false-positive rate), wall-clock time per
+repository, and correctness of exposure labels.
+
+### 3.2 Tools, frameworks and techniques
+
+| Area | Tools and techniques |
+|---|---|
+| Language and runtime | Python 3.11-3.13, `git` (the only external runtime dependency) |
+| CLI and models | Typer, Rich, Pydantic v2 (no model field can hold a raw secret) |
+| Detection | Regular expressions with provider prefixes, lengths and context words; keyword prefilter; Shannon entropy (base64 / hex, length-aware thresholds); PEM block reassembly |
+| Exposure | `git cat-file --batch` over the HEAD tree; escaped-regex alternation to find which historical secrets remain |
+| Intelligence (opt-in) | Have I Been Pwned range API with k-anonymity and padding; OSV.dev batch API; read-only liveness endpoints for GitHub, Slack, Stripe |
+| Reporting | JSON, Jinja2 self-contained HTML, SARIF 2.1.0, DefectDojo Generic Findings Import, Markdown job summary |
+| Integrations | httpx (DefectDojo `reimport-scan`, Telegram Bot API, Slack / Discord / generic webhooks), FastAPI + vanilla-JS dashboard with a strict CSP |
+| Quality | pytest (145 tests), ruff, GitHub Actions on Python 3.11 / 3.12 / 3.13, self-scan gate |
+| Distribution | Docker (amd64 + arm64, non-root), docker compose, wrappers, GitHub Action, GitLab CI and Jenkins templates |
+| Lab | DefectDojo 3.5 (docker compose), headless browser checks, benchmark repositories |
+
+### 3.3 System architecture
 
 ```text
  Target (path | git URL | repos.txt)
@@ -135,116 +217,67 @@ is excellent but tied to GitHub hosting. LeakLens runs on any Git repository, of
  [git/history.py]  git log --all -p --unified=0  --> stream of (commit, file, added lines)
           |
  [detectors/pipeline.py]
-     regex.py   : 37 rules, keyword prefilter, PEM multi-line reassembly, overlap resolution
-     entropy.py : Shannon entropy (base64/hex), char-class heuristics
-     filters.py : 29 filter classes: placeholders, interpolation, code refs, dummy values,
-                  hashes, documented samples, certificate bodies, test paths, allowlist, ...
+     regex.py   : 37 rules, keyword prefilter, context words, PEM reassembly, overlap resolution
+     entropy.py : Shannon entropy (base64/hex), identifier and path rejection
+     filters.py : ~40 filter reasons: placeholders, templates, names, paths, code references,
+                  dummy values, hashes, documented samples, certificates, test paths, allowlist
           |
  [scanner.py]  dedup by (fingerprint, file); first/last seen; commits; authors
           |
  [git/exposure.py]  HEAD tree via git cat-file --batch -> ACTIVE | ARCHIVED (+ locations)
           |
- [scoring/severity.py] severity policy, impact radius, impact narrative
- [remediation/]        exposure-aware steps
- [intel/] (opt-in)     HIBP k-anonymity | OSV.dev | liveness verification
+ [scoring/]  severity policy, impact radius, impact narrative     [remediation/] steps
+ [intel/]    (opt-in) HIBP k-anonymity | OSV.dev | liveness verification
           |
- ScanResult (Pydantic, masked) --> JSON | HTML | SARIF | terminal | Markdown summary
-          |                                   |
-   [dashboard/] FastAPI + SPA        [reporting/policy.py] exit 0 / 1 / 2 -> CI gate
+ ScanResult (Pydantic, masked) --> JSON | HTML | SARIF | DefectDojo | terminal | alerts
+          |                                     |
+   [dashboard/] FastAPI + SPA (can start scans)  [reporting/policy.py] exit 0 / 1 / 2 -> CI gate
 ```
 
-### 3.2 Data model
+### 3.4 How findings are identified and verified, step by step
 
-`Finding` (Pydantic v2) has the fields: `id, rule_id, rule_name, category,
-secret_masked, fingerprint, repo, file, line, commit_sha, author, commit_date, entropy,
-confidence, severity, exposure_status, impact, breach_status, verification, remediation,
-first_seen_commit/date, last_seen_commit/date, occurrences, commits, authors,
-head_locations, impact_radius, tags, snippet`. `ScanResult` aggregates findings, OSV
-advisories, warnings, settings (including filter statistics) and a computed `summary`.
-None of these models has a field that can hold a raw secret.
+1. **History extraction.** `git log --all -p --unified=0 --no-color` runs as a subprocess
+   and is parsed line by line by a header-aware state machine, so memory stays bounded by
+   one diff. Only **added** lines are kept: every secret enters a repository through an
+   added line, and every ref (branches, tags, unmerged work) is included. Remote URLs are
+   cloned bare into a temporary directory (`git clone --bare -- <url>`, credential prompts
+   disabled) and deleted afterwards.
+2. **Candidate detection.** Each added line passes a keyword prefilter, then the 37 YAML
+   rules (named `secret` group, provider prefix and length, optional context words such as
+   `openai` for a bare `sk-` key). Multi-line PEM private keys are reassembled. Lines with a
+   secret-like key name are also checked by the entropy detector with length-aware
+   thresholds `min(cfg, k·log2 n)`.
+3. **False-positive filtering.** About forty filter reasons reject values that only look
+   like secrets: placeholders (`changeme`, `<your-key>`), template syntax (`{{ }}`,
+   `$(params.X)`), object names (`foo-credentials`), file paths, code references
+   (`os.environ[...]`), password hashes, documented samples (RFC 6749, jwt.io), certificate
+   bodies, test paths (down-ranked), inline `# leaklens:ignore` and allowlists. Each
+   rejection is counted in the report for transparency.
+4. **Deduplication and spread.** Findings are grouped by (SHA-256 fingerprint, file); first
+   and last commit, number of commits, authors and files form the **impact radius**.
+5. **Exposure classification.** One `git cat-file --batch` process reads the HEAD tree; a
+   secret still present there is **active** (with its current locations), otherwise
+   **archived**.
+6. **Scoring.** The severity policy (section 3.6) combines the credential type, exposure and
+   optional external evidence; confidence reflects rule quality and context.
+7. **Optional verification.** `--check-breach` compares password findings with the Have I
+   Been Pwned corpus using k-anonymity (only 5 hex characters of the SHA-1 leave the
+   machine). `--verify` asks the credential's own provider whether it is live (read-only
+   identity endpoints; off by default, with an authorization warning). `--check-osv`
+   reports vulnerable pinned dependencies.
+8. **Reporting and enforcement.** Masked results go to JSON, HTML, SARIF and DefectDojo,
+   optionally to chat; the policy gate returns exit code 1 when a finding at or above
+   `--fail-on` (default `high`) remains.
+9. **Verifying the tool itself.** Planted ground truth (demo repository), public labelled
+   corpora, a labelled non-secret corpus, 145 automated tests and a self-scan of the
+   project's own history on every CI run (section 3.5).
 
-### 3.3 Severity and prioritization policy
+### 3.5 Technical evidence
 
-| Step | Rule | Rationale |
-|---|---|---|
-| Base | From the rule (impact of the credential type) | An AWS secret key is worse than a Google Maps key |
-| Active | +1 level | Exploitable by anyone reading current code |
-| Archived | at least medium | History remains public to every clone/fork |
-| Breached / live | critical | External evidence of compromise or validity |
-| Confidence | -0.3 test paths, -0.3 dummy value in a config file, -0.2 low-entropy generic, +0.1 high-risk file type (`.env`, `.key`, `.bak`, ...) | Ranks noise down without hiding findings |
+#### 3.5.1 Controlled demo repository
 
-The CI gate fails when `severity ≥ --fail-on` and `confidence ≥ --min-confidence`.
-
-### 3.4 Deployment views
-
-1. **CLI** for developers and security engineers.
-2. **GitHub Action** (`action.yml`, composite) in pull requests and pushes: SARIF goes to
-   code scanning and the job summary shows the top findings.
-3. **Dashboard** (`leaklens dashboard`) for security teams reviewing multi-repo results.
-   For teams that already run a vulnerability management platform, `--format defectdojo`
-   and `leaklens defectdojo-upload` send findings to DefectDojo, which creates the
-   product, engagement and test automatically and tracks each leak over time: when a
-   secret is deleted from the code, its "active" finding is closed as mitigated (with a
-   date) and an "archived" finding with the lower severity stays open
-   (`docs/DEFECTDOJO.md`, verified against DefectDojo 3.5).
-4. **Docker image** `aliazmv/leaklens` (public, amd64 + arm64, non-root): one-off
-   `docker run`, `bin/leaklens` wrappers that behave like an installed command, a
-   `docker compose` stack (demo repo, scan, dashboard), and ready pipeline files for
-   GitHub Actions, GitLab CI and Jenkins in `examples/ci/`. Pipelines pin a release
-   (`:0.5.0`) so detection changes never alter a build unexpectedly.
-
-Further detail: `docs/ARCHITECTURE.md`.
-
----
-
-## 4. Implementation
-
-| Area | Implementation highlights | Owner |
-|---|---|---|
-| CLI & config | Typer commands `scan`, `scan-multi`, `report`, `dashboard`, `rules list`; `.leaklens.yml` validated by Pydantic (unknown keys rejected) | Lala Maharramli |
-| History engine | Streaming `subprocess.Popen` parser with a header-aware state machine, `\x01`-delimited commit marker, CRLF handling, 20k-line chunking, stderr spooled to a temp file to avoid pipe deadlocks | Lala Maharramli |
-| Rules | 37 YAML rules; named `secret` group; keyword prefilter; optional `context` platform words (`sk-` + 48 chars only next to `openai`/`gpt`); priority-based overlap resolution; PEM bodies reassembled from consecutive added lines or `\n`-escaped single lines | Lala Aliyeva |
-| Entropy & filters | Length-aware thresholds `min(cfg, k·log₂ n)`; key-name context matched as identifier segments outside the candidate token; character-class rules reject identifiers, paths, registry segments and `{GUID}`s; 29 filter classes with rejection counters | Khayyam Sharbatli |
-| Exposure & scoring | One `git cat-file --batch` process over the HEAD tree; a combined escaped-regex alternation finds which history secrets remain; impact radius and narrative | Heydar Ibrahimov |
-| Intelligence | HIBP range API with padding, per-prefix cache and circuit breaker; OSV batch API for `requirements*.txt` / `package.json`; verifiers for GitHub, Slack, Stripe | Heydar Ibrahimov |
-| Reporting & CI | JSON, Jinja2 self-contained HTML, SARIF 2.1.0 with `security-severity`, DefectDojo Generic Findings Import (dedup-stable identity, exposure in the title) with an `httpx` uploader, Markdown job summary, composite action with env-only inputs | Fizuli Gasimov |
-| Dashboard & UX | FastAPI API (`/api/overview` with timeline and KPIs, `/api/findings`, `/api/remediation`), vanilla JS SPA (no build tooling): hero KPIs, severity-by-exposure bars, commit timeline (SVG), secret-type and repository-risk views, and a per-finding lifecycle (committed -> spread -> today -> next step); light and dark themes with a CVD-validated exposure palette; strict CSP, `textContent`-only rendering; remediation guides for 17 secret types | Ali Azimzada |
-| Multi-repo | Thread pool over targets, unique report names, aggregated summary, combined gate | Lala Maharramli |
-| Distribution | Multi-arch Dockerfile (non-root user), compose stack, `bin/` wrappers, CI templates, image smoke test in CI, releases v0.2.0 and v0.3.0 with `CHANGELOG.md` | Fizuli Gasimov |
-
-**Tech stack:** Python 3.11+, Typer, Rich, Pydantic v2, Jinja2, PyYAML, httpx, FastAPI +
-uvicorn (optional), pytest, ruff. The only external runtime dependency is `git`.
-
-**Engineering practices:** Conventional Commits, one commit per milestone, ruff-clean,
-type hints and docstrings on public functions, an `Author/Owner` line in every module,
-and CI on Python 3.11-3.13.
-
----
-
-## 5. Testing & Evaluation
-
-### 5.1 Test strategy
-
-| Module | Focus | Tests |
-|---|---|---|
-| `test_entropy_filters.py` | entropy, masking, placeholders, every false-positive filter, one regression test per benchmark finding (section 5.4) | 38 |
-| `test_regex_rules.py` | one generated fake per provider rule (parametrized), negatives, PEM variants, `context` gating | 31 |
-| `test_scoring_exposure.py` | severity policy, active vs archived on real Git repositories | 9 |
-| `test_reports_cli.py` | JSON / HTML / SARIF structure, CLI exit codes, no-leak checks on every format | 7 |
-| `test_history.py` | streaming parser on real Git: line numbers, header look-alikes, branches, deletes, empty repos | 6 |
-| `test_e2e_demo.py` | demo repository through the CLI: detection, exposure, reports | 6 |
-| `test_intel.py` | `httpx.MockTransport`: k-anonymity prefix only, padding, circuit breaker, OSV, verifiers | 6 |
-| `test_dashboard.py` | FastAPI `TestClient`, path-traversal attempt | 5 |
-| `test_models.py` / `test_multi.py` | models; multi-repo aggregation, action.yml injection guard | 4 + 4 |
-| **Total** | runs on Python 3.11, 3.12 and 3.13 in CI | **116** |
-
-Secrets in tests are **generated at runtime** (`leaklens/fakes.py`), and leak assertions
-use `assert_no_leak()`, which fails *without* echoing the value.
-
-### 5.2 Detection results on the demo repository
-
-The demo repository (`scripts/make_demo_repo.sh`) has 16 commits by 5 authors, with 14
-planted fake secrets, template placeholders, and a suppressed line.
+`scripts/make_demo_repo.sh` builds 16 commits by 5 authors with 14 planted fake secrets,
+template placeholders and a suppressed line.
 
 | Planted secret | Location | Expected exposure | Detected | Severity |
 |---|---|---|---|---|
@@ -263,277 +296,451 @@ planted fake secrets, template placeholders, and a suppressed line.
 | Random signing key (no prefix) | app/signing.py | active | Yes (entropy) | medium |
 | Google API key | frontend/config.js (moved to env) | archived | Yes | medium |
 
-**Result: 14/14 detected (recall 100 %), 0 false positives (precision 100 %), 14/14
-exposure labels correct.** Scan time was about 0.1 s for 16 commits on a laptop.
+**Result: 14/14 detected, 0 false positives, 14/14 exposure labels correct.** Rejected on
+purpose: 6 placeholders, 3 code references, 1 inline-ignored line.
 
-### 5.3 False-positive handling
-
-Rejected candidates on the demo repository, as reported in `settings.filtered`:
-
-| Filter | Count | Examples |
-|---|---|---|
-| placeholder | 6 | AWS documentation `...EXAMPLE` key, `changeme`, `your-api-key-here`, `sk_live_xxxx...`, `user:password@localhost` in `.env.example`, `replace-me` |
-| code-reference | 3 | `os.environ["DB_PASSWORD"]`, `settings.API_SECRET`, `os.environ[...]` in the rotated mailer |
-| inline-ignore | 1 | OpenAI key line marked `# leaklens:ignore` |
-
-**Self-scan:** LeakLens scans its own repository on every CI run with `--fail-on high`.
-During development the self-scan found four false positives in three classes, each
-fixed generically and covered by a regression test:
-
-| False positive | Root cause | Fix |
-|---|---|---|
-| `f'... = "{secret}"'` in a test | String interpolation read as a literal | Interpolation filter (`{name}`, `$VAR`, `%VAR%`) |
-| `AWS secret = critical` in a Markdown table (x2 docs) | `.md` treated as a config file, so bare words were kept | Markdown/reST are prose; bare identifiers are dropped there |
-| `"api_secret = settings.API_SECRET\n"` in generated source | Trailing literal `\n` escape defeated the code-reference check | Strip trailing `\n`/`\r`/`\t` escapes before the check |
-
-After these fixes the full-history self-scan (23 commits, about 9,600 added lines) has
-**no finding at or above `high`**, so the CI gate passes, and the demo results are
-unchanged (14/14, 0 false positives). This is non-trivial: the repository's own tests, rule
-files and documentation are full of secret-like strings, and the filters reject about 90
-candidates in it (30 placeholders, 23 bare identifiers, 21 code references, 5 dummy
-passwords and others). The only finding is **one archived `medium` with confidence 0.15**:
-an earlier version of a regression test contained a public Windows registry GUID. The
-current test builds the value from short pieces, but the old line stays in Git history
-forever, which is exactly why LeakLens reports archived findings at all. Section 5.4 applies
-the same triage-driven tuning loop to public repositories.
-
-### 5.4 Evaluation on public repositories
-
-The demo repository was designed by the team, so its 100 % figures only show that the
-pipeline is correct. To measure behaviour on code the team did not write, LeakLens was run
-on two kinds of public corpora (full history, all refs, cloned on 2026-11-20):
-
-- **Noise corpus**: four mature, widely used projects that should contain no live
-  production secrets. Every finding there is either noise or documentation/test material,
-  so the finding count measures false-positive pressure.
-- **Ground-truth corpora**: repositories built to benchmark secret scanners, where the
-  planted secrets are known.
-
-Each finding was traced back to its source line, grouped by root cause, and fixed
-generically (never by allowlisting a value). Every fix has a regression test, and after
-each change all corpora and the demo were re-measured to make sure no planted secret was
-lost.
-
-#### 5.4.1 False-positive reduction (noise corpus)
-
-| Repository | Commits | Added lines | Findings before | `high`+ before | Findings after | `high`+ after |
-|---|---:|---:|---:|---:|---:|---:|
-| pallets/flask | 5,607 | 119,612 | 45 | 7 | 6 | 5 |
-| psf/requests | 6,738 | 166,677 | 93 | 6 | 12 | 4 |
-| expressjs/express | 6,452 | 135,960 | 8 | 3 | 6 | 1 |
-| tiangolo/fastapi | 8,255 | 876,174 | 381 | 96 | 46 | 33 |
-| **Total** | **27,052** | **1,298,423** | **527** | **112** | **70 (-87 %)** | **43 (-62 %)** |
-
-The largest root causes and their generic fixes:
-
-| Root cause | Example | Findings | Fix |
-|---|---|---:|---|
-| Integrity hashes in lock files | `uv.lock` sha256 lines | 212 | `**/*.lock` excluded by default |
-| Design file parsed as text | `requests-logo.ai` | 44 | design and binary assets excluded |
-| Keyword matched as a substring *inside* the random token | `kEy` inside a CA-bundle base64 line | 28 | key names matched as identifier segments outside the candidate; certificate bodies skipped |
-| Password hashes treated as passwords | `$2b$12$...`, `$argon2id$...`, `hashed_password` | many | hash formats and `*hash*` keys are not credentials |
-| Dummy values | `"test-password"`, `supersecret`, `secret2`, `user:pass@proxy` | many | dropped in code and docs; kept at -0.3 in config files, where they may be real weak passwords |
-| Documented samples | RFC 6749 tokens, jwt.io sample, `John Doe` JWTs | several | known public samples and tutorial claims filtered |
-| Identifiers | `HTTP_401_UNAUTHORIZED`, `'USER_OAUTH_TOKEN'` | several | word/number identifiers and upper-case placeholder constants rejected |
-
-**The remaining 70 findings** are 32 unique values: 50 `generic-password`, 9 entropy, 7
-JWT and 4 private keys. 42 are in test paths and 35 have confidence below 0.5, so they sit
-at the bottom of the ranked list. The rest are mostly realistic-looking example keys in
-documentation (for example a 64-hex `SECRET_KEY` in the Flask and FastAPI tutorials) and
-real private keys used by the `requests` test suite. These are reported on purpose:
-developers copy tutorial keys into production, and a private key is a private key.
-
-**Second pass: names, paths and templates (2026-11-21).** gitleaks publishes the corpus
-it uses to tune its own generic rule: `gitleaks/fake-leaks/some.yaml` holds 3,285 values,
-every one labelled "placeholder or non-secret value". LeakLens flagged 92 of them. The
-causes were values that *name*, *locate* or *template* a secret instead of being one:
-Kubernetes object names (`foo-credentials`), file paths (`/secrets/sa.json`), template
-syntax (`[[.Build.Secret]]`, `$(params.X)`), upper-case constants, code fragments and
-base64 that decodes to `EXAMPLE`. Generic filters for these cut the corpus to **22 flagged
-values (99.3 % correctly ignored)**, `fake-leaks` as a whole from 528 to 312 findings and
-the noise corpus from 70 to 66. Two of the first filter versions removed real secrets and
-were narrowed before release: "unbalanced parentheses = code" dropped a random Django key
-(leaky-repo), and "inside `{{ }}` = template" dropped a `secret_id` hard-coded in an Ansible
-lookup. After the fix every finding on the demo and ground-truth repositories is kept.
-The 22 that remain are deliberate: passphrase-like values under a password key, a UUID, a
-Django `django-insecure-` key and dummy values in configuration files (kept at confidence
-0.3 because they may be real weak passwords).
-
-#### 5.4.2 Detection coverage (ground-truth corpora)
+#### 3.5.2 Ground-truth corpora
 
 | Corpus | Ground truth | Result | False positives |
 |---|---|---|---|
 | Plazmaz/leaky-repo | 43 files with secrets | 22 -> **28 files (65 %)** after the fixes below | 1 -> **0** |
-| trufflesecurity/test_keys | 2 AWS key pairs, 1 OpenSSH key | **5/5**; 3 active, 2 archived (added, then deleted in history) | **0** |
+| trufflesecurity/test_keys | 2 AWS key pairs, 1 OpenSSH key | **5/5**; 3 active, 2 archived | **0** |
 
-Gaps found with leaky-repo and fixed:
+Gaps found with leaky-repo and fixed generically: extensionless credential files
+(`~/.aws/credentials`, `.s3cfg`) now count as configuration; `.npmrc` `//registry/:_authToken=`
+lines are no longer read as comments (new `npmrc-auth` rule); new `url-credentials` and
+`xml-password` rules; PEM headers inside scanner rule files are rejected. Of the 15 files
+still missed, 14 produce no assignment-style match at all: password hashes (`/etc/shadow`,
+`.htpasswd`, ignored by design) and formats without a key name (`.pgpass` lines, positional
+`login(user, password)` calls, a bare Rails `master.key`).
 
-| Gap | Fix |
-|---|---|
-| `~/.aws/credentials`, `.s3cfg` values dropped as bare identifiers | extensionless dotfiles and credential files count as configuration |
-| `//registry.npmjs.org/:_authToken=` treated as a `//` comment | `.npmrc` comments are `#`/`;` only; new `npmrc-auth` rule |
-| `https://user:pass@host`, `.git-credentials` not detected | new `url-credentials` rule (example hosts and dummy passwords filtered outside credential files) |
-| FileZilla / IDE `<Pass>...</Pass>` not detected | new `xml-password` rule |
-| A PEM header inside a scanner's rule file reported as a private key | PEM bodies containing code characters rejected |
+#### 3.5.3 Noise corpus and false-positive reduction
 
-Of the 15 files still missed, 14 produce no regex match at all: password hashes
-(`/etc/shadow`, `.htpasswd`), which LeakLens ignores by design, and formats without an
-assignment key name (`.pgpass` colon lines, positional `login(user, password)` calls, a bare
-Rails `master.key`). One (DBeaver) holds a placeholder-like value and is filtered. In
-`test_keys` the only unreported item is a Basic-auth URL with `admin:admin`, which is a
-documented placeholder.
+| Repository | Commits | Added lines | Findings, first version | `high`+ first | Findings, v0.7.1 | `high`+ v0.7.1 |
+|---|---:|---:|---:|---:|---:|---:|
+| pallets/flask | 5,607 | 119,612 | 45 | 7 | 6 | 5 |
+| psf/requests | 6,738 | 166,677 | 93 | 6 | 12 | 4 |
+| expressjs/express | 6,452 | 135,960 | 8 | 3 | 6 | 1 |
+| tiangolo/fastapi | 8,255 | 876,174 | 381 | 96 | 42 | 33 |
+| **Total** | **27,052** | **1,298,423** | **527** | **112** | **66 (-87 %)** | **43 (-62 %)** |
 
-**Spot check.** A public Wazuh/Sysmon detection-engineering repository (7 commits, 3,684
-added lines) was also reviewed by hand, including its configuration screenshots: it
-contains no real secrets. LeakLens reported 2 medium findings there, a public Outlook
-MAPI profile GUID and a Windows AppX class id inside registry paths. Candidates that are
-registry-path segments or `{GUID}`s are now skipped, and that repository scans clean.
+| Root cause | Example | Fix |
+|---|---|---|
+| Integrity hashes in lock files (212 findings) | `uv.lock` sha256 lines | `**/*.lock` excluded by default |
+| Design file parsed as text (44) | `requests-logo.ai` | design and binary assets excluded |
+| Keyword inside the random token (28) | `kEy` inside a CA-bundle line | key names matched as identifier segments outside the candidate; certificate bodies skipped |
+| Password hashes | `$2b$12$...`, `hashed_password` | hash formats and `*hash*` keys are not credentials |
+| Dummy values | `"test-password"`, `supersecret` | dropped in code and docs; kept at -0.3 confidence in config files |
+| Documented samples | RFC 6749 tokens, jwt.io sample | known public samples filtered |
+| Names, paths, templates | `"secret": "hidden_v1"`, `[FILTERED]` in Rails logs | generic name / template filters (3.5.4) |
 
-### 5.5 Threats to validity
+The remaining 66 findings are mostly realistic-looking example keys in documentation (a
+64-hex `SECRET_KEY` in the Flask and FastAPI tutorials) and real private keys used by the
+`requests` test suite. They are reported on purpose: developers copy tutorial keys into
+production, and a private key is a private key.
 
-- **Small corpora.** Four noise projects and three labelled repositories do not cover all
-  languages, frameworks and secret formats.
-- **Tuned on the test data.** Filters were developed against the same corpora they are
-  measured on, so the after-numbers are optimistic. A held-out corpus is needed for an
-  unbiased estimate.
-- **Noise is not precision.** The noise corpus assumes mature projects hold no live
-  secrets; it measures how much a team would have to triage, not true precision.
-  Leaky-repo is scored per file, not per secret.
-- **No head-to-head comparison yet.** gitleaks and TruffleHog were not run on the same
-  corpora (`docs/ROADMAP.md`).
-- **Moving targets.** Public histories grow; numbers refer to the clone date above.
-  Appendix B lists the commands to reproduce them.
+#### 3.5.4 Labelled non-secret corpus (gitleaks)
+
+gitleaks publishes the corpus it uses to tune its generic rule:
+`gitleaks/fake-leaks/some.yaml` contains 3,285 values, each labelled "placeholder or
+non-secret value". LeakLens v0.7.0 flagged 92 of them. The causes were values that *name*,
+*locate* or *template* a secret instead of being one. New generic filters (object names,
+file paths, template syntax, constants, code fragments, sequential placeholders, base64 that
+decodes to `EXAMPLE`, and other tools' `# nosec` / `# notsecret` annotations for the
+generic rules only) reduced this to **22 flagged values: 99.3 % correctly ignored**. The
+whole `fake-leaks` repository went from 528 to 312 findings.
+
+Two early versions of these filters dropped real secrets and were narrowed before release,
+which is why every filter change is followed by a full benchmark comparison: "unbalanced
+parentheses = code" removed a random Django `SECRET_KEY` in leaky-repo, and "inside `{{ }}`
+= template" removed a `secret_id` hard-coded in an Ansible lookup that gitleaks labels as a
+valid leak. After the fix, no finding was lost on demo-repo, leaky-repo, test_keys,
+sample_secrets, secretsandstuff, NodeGoat or railsgoat.
+
+#### 3.5.5 Sample assessment: trufflesecurity/test_keys
+
+Structured like a security-assessment finding list (values masked; scan of 7 commits).
+
+| ID | Finding | Location | Exposure | Severity | Evidence | First committed | Recommendation |
+|---|---|---|---|---|---|---|---|
+| F-01 | OpenSSH private key | keys:6 | Active | Critical | `b3Bl****I=`, PEM block | 2022-06-16 (77b2a3e5) | Replace the key pair; remove the public key from every `authorized_keys`; remove from code |
+| F-02 | AWS access key id | new_key:2 | Active | Critical | `AKIA****M2` | 2023-10-18 (0416560b) | Deactivate and delete the key in IAM; review CloudTrail for its use |
+| F-03 | AWS secret access key | new_key:3 | Active | Critical | `1tUm****IU`, paired with F-02 | 2023-10-18 (0416560b) | As F-02; move credentials to a secrets manager |
+| F-04 | AWS secret access key | keys:5 | Archived | Critical | `Zt2U****th`, deleted from HEAD, present in history | 2022-06-16 (fbc14303) | Rotate even though deleted; purge history |
+| F-05 | AWS access key id | keys:4 | Archived | High | `AKIA****XG` | 2022-06-16 (fbc14303) | Rotate; purge history |
+
+Policy verdict: gate **failed** (5 findings at or above `high`, exit code 1). Exposure at scan
+time: 1,129 to 1,618 days. With `--defectdojo --notify telegram` the same command imports the
+five findings into DefectDojo (the `test_keys` product is created by the upload) and posts an
+alert with masked values only.
+
+#### 3.5.6 Automated tests and self-scan
+
+| Test module | Focus | Tests |
+|---|---|---:|
+| `test_entropy_filters.py` | entropy, masking, placeholders, every false-positive filter, regression tests for corpus findings, recall guards | 41 |
+| `test_regex_rules.py` | one generated fake per provider rule, negatives, PEM variants, context gating | 32 |
+| `test_reports_cli.py` | JSON / HTML / SARIF / DefectDojo structure, CLI exit codes, no-leak checks | 13 |
+| `test_notify.py` | Telegram, Slack, Discord, webhook: masking, escaping, token never in errors, end-to-end over local HTTP | 12 |
+| `test_scoring_exposure.py` | severity policy, active vs archived on real Git repositories | 9 |
+| `test_dashboard.py`, `test_dashboard_scan.py` | API, path traversal, scan guards (header, Host, Origin), full scan flow | 6 + 6 |
+| `test_history.py`, `test_e2e_demo.py`, `test_intel.py` | streaming parser, demo end-to-end, HIBP / OSV / verifiers with mocked HTTP | 6 + 6 + 6 |
+| `test_models.py`, `test_multi.py` | models, multi-repository aggregation, action input injection guard | 4 + 4 |
+| **Total** | runs on Python 3.11, 3.12 and 3.13 in CI | **145** |
+
+Secrets in tests are **generated at runtime** (`leaklens/fakes.py`), and leak assertions use
+`assert_no_leak()`, which fails without echoing the value. LeakLens scans its own full
+history on every CI run with `--fail-on high`; the only remaining finding is one archived
+`medium` (confidence 0.15): a public Windows registry GUID from an earlier regression test,
+kept in history forever, which is exactly the case LeakLens is designed to report.
+
+#### 3.5.7 Performance
+
+| Repository (clone over the network included) | Commits | Wall time |
+|---|---:|---:|
+| trufflesecurity/test_keys | 7 | 1.8 s |
+| GitGuardian/sample_secrets | 11 | 1.9 s |
+| Plazmaz/leaky-repo | 26 | 2.6 s |
+| pallets/flask | 5,607 | 6.0 s |
+| psf/requests | 6,738 | 7.9 s |
+| OWASP/railsgoat | 2,051 | 8.5 s |
+| gitleaks/fake-leaks | 140 | 14.4 s |
+| OWASP/NodeGoat | 499 | 21.2 s |
+
+Measured on a Windows 11 laptop. Time depends on the size of added content more than on
+the number of commits (NodeGoat and fake-leaks contain large files).
+
+### 3.6 Risk severity analysis and technical justification
+
+| Step | Rule | Justification |
+|---|---|---|
+| Base | From the rule: what the credential can do (money movement or full cloud control = critical; repository or workspace access = high; billing abuse or posting = medium; test-mode keys = low) | An AWS secret key is worse than a Google Maps key |
+| Active | +1 level | Exploitable by anyone who can read the current code |
+| Archived | at least medium | History is copied to every clone and fork; deletion is not revocation |
+| Breached / live | critical | External evidence of compromise (HIBP) or validity (provider API) |
+| Confidence | -0.3 test paths, -0.3 dummy value in a config file, -0.2 low-entropy generic value, +0.1 high-risk file (`.env`, `.key`, `.bak`) | Ranks noise down without hiding it |
+
+The CI gate fails when severity ≥ `--fail-on` and confidence ≥ `--min-confidence`. Findings
+map to CWE-798 (*Use of Hard-coded Credentials*) in the DefectDojo export. In the sample
+assessment (3.5.5), F-04 remains critical although it is archived: its base severity is
+critical (full AWS API access) and archiving only sets a floor, because a deleted key that
+was never rotated is still valid. F-05 is high: an access key id alone is less useful than
+the secret, but it identifies the account and pairs with F-04.
+
+### 3.7 Mitigation strategies and remediation steps
+
+For every leaked credential, in this order:
+
+1. **Rotate or revoke first.** Deleting the line does not help; the value is in history.
+   LeakLens prints provider-specific steps (17 guides, e.g. AWS IAM key rotation, GitHub
+   token revocation, Stripe key roll).
+2. **Investigate use.** Check the provider's audit logs (CloudTrail, GitHub audit log,
+   Stripe events) for the period in "days exposed".
+3. **Remove from current code** (active findings only) and load the value from a secrets
+   manager or the environment.
+4. **Purge history** with `git filter-repo --replace-text` or BFG Repo-Cleaner, force-push,
+   ask collaborators to re-clone, and ask the hosting provider to clear cached views. Treat
+   forks as out of reach: rotation (step 1) is what actually ends the exposure.
+5. **Prevent recurrence:** the CI gate on every push (GitHub, GitLab, Jenkins templates),
+   GitHub push protection where available, pre-commit scanning (planned), and developer
+   guidance (OWASP Secrets Management Cheat Sheet).
+
+Organizational mitigations: a one-time scan across all repositories (`scan-multi`), triage in
+DefectDojo (re-imports close a finding as mitigated when the secret leaves HEAD and keep the
+archived finding open until rotation), and alerts to the owning team's chat.
+
+### 3.8 Integration into security operations
+
+- **DefectDojo.** `--defectdojo` uploads with `reimport-scan`; product type, product,
+  engagement and test are created automatically. Because DefectDojo deduplicates on title,
+  CWE, line, file and description and does not update severity on re-import, the exposure
+  is part of the title: when a secret leaves the code, the "(Active)" finding is closed as
+  mitigated with a date and an "(Archived)" finding opens at the correct severity.
+- **Alerts.** `--notify telegram,slack,discord,webhook` sends the verdict, counts and the
+  secrets to fix first, with links to the DefectDojo test and the CI run. Configuration
+  comes only from environment variables; tokens never appear in output or error messages;
+  repository text is escaped per target and Discord mentions are disabled.
+- **Dashboard.** A local FastAPI dashboard shows exposure-split charts, a commit timeline
+  and each finding's lifecycle, and can start a scan from a pasted URL (clone, scan,
+  reports, DefectDojo, alert). Scan requests require a custom header, a loopback `Host` and
+  `Origin` (cross-site requests and DNS rebinding are refused), one scan runs at a time, and
+  keys never reach the browser.
+- **CI/CD.** Exit codes 0 / 1 / 2, SARIF for GitHub code scanning, a reusable GitHub Action
+  and pinned-image templates for GitHub Actions, GitLab CI and Jenkins.
+
+### 3.9 Security and ethical considerations of the tool
+
+1. **Masking everywhere:** `first4****last2` and SHA-256 fingerprints only; snippets mask
+   every match; PEM snippets show only the header; a test checks every output format.
+2. **Fingerprint caveat:** the SHA-256 of a weak password can be dictionary-attacked, so
+   reports are confidential; SARIF carries only an id derived from fingerprint and path.
+3. **In memory only:** raw values live in a scanner-private dictionary cleared in a
+   `finally` block.
+4. **Opt-in networking with timeouts:** breach, OSV, verification, DefectDojo and alerts
+   run only when requested; failures degrade to a warning.
+5. **k-anonymity** for HIBP with response padding.
+6. **Responsible verification:** `--verify` is off by default, prints an authorization
+   warning, and is documented for owned or authorized credentials only.
+7. **Authorized use:** a defensive tool with no bulk-search or credential-export feature;
+   the team scanned only public benchmark repositories, its own repositories and projects
+   it had permission to test.
+8. **Secure-by-design artifacts:** localhost-only dashboard with strict CSP and
+   `textContent` rendering, injection-safe GitHub Action inputs, runtime-generated test
+   secrets so the repository passes GitHub push protection.
+
+### 3.10 Limitations and threats to validity
+
+- **Detection trade-off:** pattern and entropy detection can miss unusual formats; formats
+  without a key name and password hashes are not reported.
+- **"Active" means present in HEAD;** a secret alive only on another long-lived branch is
+  labelled archived.
+- **Coverage of intelligence:** HIBP covers passwords only; liveness checks cover three
+  providers.
+- **Evaluation bias:** filters were tuned on the same corpora they are measured on; the
+  noise corpus measures triage load, not true precision; leaky-repo is scored per file. A
+  held-out corpus and a head-to-head run against gitleaks and TruffleHog are still needed.
+- **Scale:** not yet benchmarked on histories of 50,000+ commits.
 
 ---
 
-## 6. Security & Ethical Considerations
+## 4. Literature Review and Referenced Sources
 
-1. **Masking everywhere.** Outputs contain only `first4****last2` (less for short values)
-   and SHA-256 fingerprints. Snippets mask every match on the line, and PEM snippets show
-   only the header. An automated test checks every output format for leaks.
-2. **Fingerprint caveat.** SHA-256 of a weak password can be dictionary-attacked, so
-   reports are confidential artifacts. SARIF, which is uploaded to GitHub, carries only a
-   finding id derived from fingerprint and path.
-3. **In-memory only.** Raw values exist in a scanner-private dictionary that is cleared in
-   a `finally` block after every scan.
-4. **Opt-in networking.** Nothing leaves the machine unless `--check-breach`,
-   `--check-osv` or `--verify` is passed. All calls have timeouts, and failures degrade to
-   `unknown` with a warning.
-5. **k-anonymity.** For HIBP, only the first 5 hex characters of SHA-1(password) are sent,
-   with response padding enabled. The match is done locally.
-6. **Responsible verification.** `--verify` sends a credential to its own provider using
-   read-only identity endpoints. Using a found credential is ethically and legally
-   sensitive, so the feature is off by default, prints an authorization warning, and the
-   documentation restricts it to repositories and credentials the user owns or is
-   authorized to test.
-7. **Authorized use.** LeakLens is a defensive tool. Scanning third-party repositories at
-   scale to harvest credentials would be misuse, and the project does not ship features
-   for that (no bulk GitHub search, no credential export).
-8. **Secure-by-design artifacts.** The dashboard binds to localhost, sends a strict CSP,
-   and never uses `innerHTML` for repository-controlled strings. The GitHub Action passes
-   inputs via environment variables to prevent script injection. Test secrets are
-   generated at runtime, so the repository passes GitHub push protection.
+### 4.1 What is already known
 
----
+Secret leakage in repositories is well documented. Sinha et al. (MSR 2015) showed that API
+keys are routinely committed to public Java projects and proposed detection and repair
+heuristics. Meli et al. (NDSS 2019) measured leakage at GitHub scale: over 100,000
+repositories leaked secrets, thousands of new unique secrets appeared daily, and most leaks
+were not removed, or were "removed" in a later commit while staying in history. Industry
+telemetry confirms growth: GitGuardian counted 12.8 million new secrets in public commits in
+2023. Basak et al. (SecDev 2022) catalogued practices for secret management in software
+artifacts, recommending secret managers, scanning in pipelines and rotation after exposure,
+and later published SecretBench (MSR 2023), a labelled dataset of real secrets, showing
+how hard it is to evaluate detectors without ground truth. Saha et al. (COMSNETS 2020) showed
+that rule-based scanners produce many false positives and that context features reduce
+them, a result our own triage reproduced with deterministic filters.
 
-## 7. Limitations & Future Work
+### 4.2 Existing technologies
 
-| Limitation | Planned work |
-|---|---|
-| Regex/entropy trade-off; generic rules need triage | Data-driven threshold tuning, token checksum validation (GitHub CRC32), more providers |
-| Filters tuned on a small corpus (section 5.5) | Larger multi-language corpus with a held-out split; publish precision/recall per rule |
-| No comparison with gitleaks / TruffleHog on the same data | Run all three on the corpus and triage the differences |
-| Formats without a key name (`.pgpass`, positional `login(user, pass)`, bare `master.key`) | File-type-aware parsers for known credential files |
-| Password hashes are ignored by design | Optional low-severity reporting of crackable hashes |
-| "Active" only considers HEAD | Exposure across all branch tips and release tags |
-| Verification for 3 providers | AWS STS, OpenAI, SendGrid, GitLab verifiers with rate limiting |
-| HIBP covers passwords only | Correlate with provider leak feeds where available |
-| No baseline: every run reports historical leaks | `--baseline` mode that fails CI only on *new* findings |
-| Not benchmarked on 50k+ commit histories | Profiling, single-pass keyword automaton, multiprocessing |
-| No persistence of triage decisions | Dashboard triage states exported as allowlist entries |
-| Binary files / images / archives not inspected | Optional decoders (zip, docx) |
+| Capability | gitleaks | TruffleHog (OSS) | detect-secrets | GitHub secret scanning | **LeakLens** |
+|---|---|---|---|---|---|
+| Full Git history | Yes | Yes | Baseline of current files | Yes (GitHub-hosted only) | **Yes** (all refs, streamed) |
+| Rules / detectors | ~150+ | 800+ | plugins | partner patterns | 37 (YAML, documented, context-gated) |
+| Entropy | Yes | Limited | Yes | No | **Yes**, length-aware |
+| Liveness verification | No | **Yes (default on)** | No | some partners | Opt-in only, 3 providers |
+| Active vs archived prioritization | No | No | No | Partially (alert state) | **Yes** |
+| Impact radius (commits, authors, days) | No | No | No | No | **Yes** |
+| Breach-corpus check (k-anonymity) | No | No | No | No | **Yes** (passwords) |
+| Exposure-aware remediation | No | No | No | Generic docs | **Yes**, per secret type |
+| DefectDojo import / chat alerts | Report files | Enterprise | No | Native UI | **Yes** (auto-created context; Telegram, Slack, Discord, webhook) |
+| Platform | Any | Any | Any | GitHub only | Any, offline |
 
----
+Commercial platforms (GitGuardian, TruffleHog Enterprise) offer alerting and dashboards;
+the open-source CLIs write report files and leave notification to the pipeline.
 
-## 8. Conclusion
+### 4.3 Techniques and methodologies
 
-LeakLens shows that secret detection becomes far more actionable once findings are
-**prioritized by exposure**. Streaming the full Git history finds secrets that were
-"deleted" years ago or never merged. The HEAD-tree index separates credentials that are
-exploitable now from those that only live in history, and the severity policy, impact
-radius, breach and liveness signals turn a raw list into a ranked remediation queue. The
-24-hour MVP met every objective: 14/14 planted secrets found with zero false positives
-and correct exposure labels, plus JSON, HTML and SARIF reports and a CI gate. First
-versions of all final-phase capabilities are in place: multi-repo scanning, k-anonymous
-breach checks, OSV context, opt-in verification, a reusable GitHub Action and a dashboard.
-On real code, triage-driven tuning cut noise by 87 % over 27,052 commits of four popular
-projects (527 to 70 findings) and raised file-level coverage on the leaky-repo benchmark
-from 51 % to 65 % with zero false positives, without losing any planted demo secret.
-LeakLens is released as v0.5.0, including a public Docker image and ready pipeline
-templates, so any team can adopt it with a single `docker pull`. The next step is an
-unbiased evaluation: a larger held-out corpus and a head-to-head comparison with gitleaks
-and TruffleHog.
+- **Pattern matching** on provider formats (`AKIA` + 16 for AWS key ids, `ghp_` + 36 for
+  GitHub tokens) is precise because providers design prefixes for scanning.
+- **Entropy** (Shannon, 1948) finds keys of unknown providers but is noisy alone; length-aware
+  thresholds and charset rules are standard mitigations.
+- **Context and machine learning**: variable names, file types and learned classifiers
+  reduce false positives (Saha et al. 2020).
+- **Verification** against provider APIs (TruffleHog) proves validity but sends the
+  credential to the provider; LeakLens makes it opt-in for ethical reasons.
+- **k-anonymity** (Sweeney 2002), as used by the Pwned Passwords range API, lets a client
+  test a password against a breach corpus while revealing only a 5-character hash prefix.
 
----
+### 4.4 Industry standards and best practices
 
-## 9. References
+- **MITRE CWE-798** *Use of Hard-coded Credentials* and **MITRE ATT&CK T1552.001**
+  *Credentials in Files*: the weakness and the attacker technique LeakLens addresses.
+- **OWASP Secrets Management Cheat Sheet:** centralize secrets, detect leaks in pipelines,
+  rotate on exposure, never rely on deleting history.
+- **NIST SP 800-218 (SSDF):** protect code from unauthorized access and tampering, and check
+  for security issues automatically during development.
+- **NIST SP 800-63B:** check passwords against lists of breached values; LeakLens'
+  `--check-breach` applies this idea to passwords found in code.
+- **OASIS SARIF 2.1.0:** the interchange format for static-analysis results used for GitHub
+  code scanning.
+- **Git history rewriting guidance** (git-filter-repo, BFG): purge after rotation, never
+  instead of it.
+
+### 4.5 Gaps addressed by this project
+
+1. **Prioritization:** existing open-source tools report flat lists; LeakLens ranks by
+   exposure (active vs archived), impact radius and external evidence.
+2. **Privacy by design:** no full secret in any output; opt-in networking; k-anonymity.
+3. **Operational integration without hosting:** DefectDojo lifecycle tracking, chat alerts
+   and a local dashboard from a single CLI or container.
+4. **Transparent false-positive handling:** every filter is documented, counted in the
+   report and covered by a regression test, and measured on a public labelled corpus.
+
+### 4.6 References
 
 1. M. Meli, M. R. McNiece, B. Reaves. *How Bad Can It Git? Characterizing Secret Leakage in Public GitHub Repositories.* NDSS Symposium, 2019.
-2. GitGuardian. *The State of Secrets Sprawl 2024.* https://www.gitguardian.com/state-of-secrets-sprawl-report-2024
-3. U.S. Federal Trade Commission. *Uber Technologies, Inc.: revised proposed order* (2018), regarding the 2016 breach.
-4. Toyota Motor Corporation. *Notice of possible leakage of e-mail addresses* (T-Connect), October 2022.
-5. Codecov. *Bash Uploader Security Update*, April 2021. https://about.codecov.io/security-update/
-6. C. E. Shannon. *A Mathematical Theory of Communication.* Bell System Technical Journal, 1948.
-7. gitleaks. https://github.com/gitleaks/gitleaks
-8. TruffleHog. https://github.com/trufflesecurity/trufflehog
-9. GitHub Docs. *About secret scanning* and *Push protection.* https://docs.github.com/code-security/secret-scanning
-10. Have I Been Pwned. *Pwned Passwords API (range search, k-anonymity, padding).* https://haveibeenpwned.com/API/v3#PwnedPasswords
-11. OSV. *OSV.dev API: querybatch.* https://google.github.io/osv.dev/api/
-12. OASIS. *Static Analysis Results Interchange Format (SARIF) Version 2.1.0.* 2020.
-13. git-filter-repo. https://github.com/newren/git-filter-repo
-14. BFG Repo-Cleaner. https://rtyley.github.io/bfg-repo-cleaner/
-15. OWASP. *Secrets Management Cheat Sheet.* https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+2. V. S. Sinha, D. Saha, P. Dhoolia, R. Padhye, S. Mani. *Detecting and Mitigating Secret-Key Leaks in Source Code Repositories.* IEEE/ACM MSR, 2015.
+3. S. K. Basak, L. Neil, B. Reaves, L. Williams. *What are the Practices for Secret Management in Software Artifacts?* IEEE SecDev, 2022.
+4. S. K. Basak, L. Neil, B. Reaves, L. Williams. *SecretBench: A Dataset of Software Secrets.* IEEE/ACM MSR, 2023.
+5. A. Saha, T. Denning, V. Srikumar, S. K. Kasera. *Secrets in Source Code: Reducing False Positives using Machine Learning.* COMSNETS, 2020.
+6. GitGuardian. *The State of Secrets Sprawl 2024.* https://www.gitguardian.com/state-of-secrets-sprawl-report-2024
+7. U.S. Federal Trade Commission. *Uber Technologies, Inc.* revised proposed order (2018), regarding the 2016 breach.
+8. Toyota Motor Corporation. *Notice of possible leakage of e-mail addresses* (T-Connect), October 2022.
+9. Codecov. *Bash Uploader Security Update*, April 2021. https://about.codecov.io/security-update/
+10. C. E. Shannon. *A Mathematical Theory of Communication.* Bell System Technical Journal, 1948.
+11. L. Sweeney. *k-Anonymity: A Model for Protecting Privacy.* International Journal of Uncertainty, Fuzziness and Knowledge-Based Systems, 2002.
+12. MITRE. *CWE-798: Use of Hard-coded Credentials.* https://cwe.mitre.org/data/definitions/798.html
+13. MITRE ATT&CK. *T1552.001 Unsecured Credentials: Credentials In Files.* https://attack.mitre.org/techniques/T1552/001/
+14. OWASP. *Secrets Management Cheat Sheet.* https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+15. NIST. *SP 800-218, Secure Software Development Framework (SSDF) Version 1.1*, 2022.
+16. NIST. *SP 800-63B, Digital Identity Guidelines: Authentication and Lifecycle Management.*
+17. OASIS. *Static Analysis Results Interchange Format (SARIF) Version 2.1.0*, 2020.
+18. Have I Been Pwned. *Pwned Passwords API (range search, k-anonymity, padding).* https://haveibeenpwned.com/API/v3#PwnedPasswords
+19. OSV. *OSV.dev API: querybatch.* https://google.github.io/osv.dev/api/
+20. gitleaks. https://github.com/gitleaks/gitleaks · fake-leaks corpus: https://github.com/gitleaks/fake-leaks
+21. TruffleHog. https://github.com/trufflesecurity/trufflehog
+22. Yelp. detect-secrets. https://github.com/Yelp/detect-secrets
+23. GitHub Docs. *About secret scanning* and *Push protection.* https://docs.github.com/code-security/secret-scanning
+24. DefectDojo documentation: Generic Findings Import and `reimport-scan`. https://docs.defectdojo.com
+25. Telegram Bot API. https://core.telegram.org/bots/api
+26. git-filter-repo. https://github.com/newren/git-filter-repo · BFG Repo-Cleaner. https://rtyley.github.io/bfg-repo-cleaner/
+
+---
+
+## 5. Project Plan Reflection
+
+### 5.1 Plan versus implementation
+
+| Planned (hackathon / two-week roadmap) | Outcome |
+|---|---|
+| 24-hour MVP: history scan, rules + entropy, classification, JSON/HTML | Delivered, plus SARIF and the CI gate |
+| Multi-repository engine | Delivered (`scan-multi`, parallel, combined gate) |
+| HIBP / OSV / liveness checks | Delivered (opt-in), 3 liveness providers |
+| Reusable GitHub Action and GitLab template | Delivered, plus Jenkins and a public Docker image |
+| Dashboard v2 | Delivered (KPIs, timeline, lifecycle, light/dark); later extended with scanning from the browser |
+| Evaluation corpus and precision/recall tables | Partly: noise corpus, two ground-truth corpora and gitleaks' labelled corpus; no held-out split yet |
+| Head-to-head run against gitleaks and TruffleHog | Not done |
+| Baseline mode, pre-commit hook | Not done |
+| Exposure across all branch tips, 0-100 risk score | Not done |
+| Not planned, added on request | DefectDojo import with lifecycle tracking; Telegram / Slack / Discord / webhook alerts; browser-initiated scans; seven tagged releases (v0.2.0 to v0.7.1) |
+
+### 5.2 Technical learnings
+
+- **History changes the threat model.** Designing around "active vs archived" made us
+  separate *removal* from *revocation*, which became the core message of the tool.
+- **Precision is earned on other people's code.** Our demo repository scored 100 % from the
+  start; the first run on four public projects produced 527 findings. Only a triage loop on
+  real code made the tool usable.
+- **Every precision gain must be checked for recall.** Two filters that looked obviously
+  right removed real secrets (a random Django key containing `(`, a key inside a Jinja
+  template). A before/after comparison of every finding on all benchmark repositories caught
+  both before release.
+- **Integration semantics matter.** DefectDojo deduplicates on fields that excluded
+  severity, so re-imports never upgraded a finding; putting the exposure into the title gave
+  correct lifecycle tracking.
+- **Platform details are product features.** Windows reserved ports (Hyper-V 8048-8247),
+  PowerShell variable syntax, execution policy and path-length limits each broke a demo
+  step until documented or worked around.
+
+### 5.3 Professional learnings
+
+- Writing for two audiences (developers and decision-makers) forced us to state results as
+  outcomes ("rotate these first") rather than counts.
+- A tool that handles secrets must be careful about its own outputs, logs, test data and
+  error messages: tokens in URLs (Telegram) and test fixtures (GitHub push protection) were
+  real risks we had to design out.
+- Honest limitations and threats to validity make results more credible, not less.
+
+### 5.4 Time management, performance and issues
+
+The project was compressed into a 24-hour hackathon followed by an intensive integration
+period. Releases were cut whenever a feature was complete and tested (v0.2.0 to v0.7.1), with
+`CHANGELOG.md`, tags and pinned Docker images so that pipelines were never surprised. The
+main time sinks were environment issues (Windows ports and paths, DefectDojo setup),
+false-positive triage on public corpora, and late feature requests (alerts, browser scans).
+One late issue was self-inflicted: a long-running dashboard process kept an older version in
+memory and produced different numbers from the CLI until it was restarted, which looked like
+inconsistent results.
+
+### 5.5 Team dynamics and communication
+
+Work was split by module ownership (Appendix A), each module carries an `Author/Owner` line,
+and conventions were written down early (`CONTRIBUTING.md`: Conventional Commits, tests
+first for detection changes, no literal secrets). CI on every push (lint, tests on three
+Python versions, demo scan, self-scan) acted as a shared definition of "done". Integration
+happened through one maintainer account, which kept history linear and releases consistent,
+but it hides individual authorship in Git; in a future project each member should commit
+from their own account through pull requests with review.
+
+### 5.6 Challenges, risks and how they were addressed
+
+| Challenge or risk | Strategy |
+|---|---|
+| The tool itself leaking secrets | Masking by construction (no model field for raw values), no-leak tests on every format, tokens only from environment variables and never in error messages |
+| Test data blocked by GitHub push protection and our own self-scan | Fake secrets generated at runtime from split prefixes and a seeded RNG |
+| Too many false positives on real code | Root-cause triage on public corpora, generic filters, regression tests, labelled corpus as a reference |
+| Filters silently removing real secrets | Full before/after diff of findings on all benchmark repositories after each change |
+| Live demo fragility (network, DefectDojo, ports, environment) | Step-by-step demo guide with expected output, offline demo repository, reserved-port override, documented recovery steps |
+| Distribution without CI secrets for Docker Hub | Multi-architecture images built and pushed manually per release; CI still builds and smoke-tests every commit |
+| Scope creep from new integration ideas | Integrations kept opt-in and isolated behind flags; evaluation items moved to the roadmap |
+
+### 5.7 Opportunities for improvement
+
+- Reserve time for the unbiased evaluation (held-out corpus, head-to-head comparison) before
+  adding integrations.
+- Use pull requests per member with review, and a project board linking roadmap items to
+  commits.
+- Add a "what changed" check (version shown in every UI, restart after upgrade) to demos.
+- Automate release publishing with protected CI secrets once the team owns the registry
+  account.
+
+### 5.8 Lessons on execution and leadership
+
+Clear ownership plus a shared, automated definition of done (CI gate, self-scan) let six
+people change the same codebase quickly without breaking it. Saying "no" or "later" to
+attractive features is part of leadership: the features we added were valuable, but the
+items we postponed (baseline mode, head-to-head evaluation) are the ones a security team
+would ask for first. Finally, measuring before claiming, and publishing the limits next to
+the results, is what turns a prototype into something a team can trust.
 
 ---
 
 ## Appendix A: Team Contributions
 
-| Member | Role | Responsibilities (owned modules) | Report sections |
-|---|---|---|---|
-| Lala Maharramli | Team Lead / Core Architect | Overall architecture, CLI (`cli.py`, `config.py`), Git history engine (`git/history.py`), scanner and multi-repo integration, code reviews, release | 3, 4 |
-| Lala Aliyeva | Detection Rules Engineer | Regex rule library (`detectors/rules.yaml`, `detectors/regex.py`), provider-specific patterns, `docs/RULES.md` | 2, 4 |
-| Khayyam Sharbatli | Entropy & Quality Engineer | Entropy analysis (`detectors/entropy.py`), false-positive filters (`detectors/filters.py`), test suite, demo repo script | 5 |
-| Heydar Ibrahimov | Risk & Threat Intelligence | Severity/impact scoring (`scoring/`), active vs archived exposure (`git/exposure.py`), breach/OSV/verification (`intel/`) | 3.3, 6 |
-| Fizuli Gasimov | Reporting & CI/CD Engineer | JSON/HTML/SARIF reports (`reporting/`), GitHub Actions workflow and reusable action, policy gates | 3.4, 4 |
-| Ali Azimzada | UX, Dashboard & Documentation | Dashboard (`dashboard/`), HTML report UX, remediation guides (`remediation/`), presentation and final report | 1, 7, 8, editing |
+| Member | Role | Responsibilities (owned modules) |
+|---|---|---|
+| Lala Maharramli | Team Lead / Core Architect | Architecture, CLI (`cli.py`, `config.py`), Git history engine (`git/history.py`), scanner and multi-repo integration, code reviews, releases |
+| Lala Aliyeva | Detection Rules Engineer | Regex rule library (`detectors/rules.yaml`, `detectors/regex.py`), provider patterns, `docs/RULES.md` |
+| Khayyam Sharbatli | Entropy & Quality Engineer | Entropy analysis (`detectors/entropy.py`), false-positive filters (`detectors/filters.py`), test suite, demo repository |
+| Heydar Ibrahimov | Risk & Threat Intelligence | Severity and impact scoring (`scoring/`), exposure (`git/exposure.py`), HIBP / OSV / verification (`intel/`) |
+| Fizuli Gasimov | Reporting & CI/CD Engineer | JSON / HTML / SARIF / DefectDojo reports (`reporting/`), alerts (`notify.py`), GitHub Action, CI templates, Docker |
+| Ali Azimzada | UX, Dashboard & Documentation | Dashboard and browser scans (`dashboard/`), HTML report UX, remediation guides, presentations and this report |
 
 ## Appendix B: Reproducing the results
 
 ```bash
 pip install -e ".[dev]"
-pytest                                   # full suite
+pytest                                    # 145 tests
 bash scripts/make_demo_repo.sh ./demo-repo
 leaklens scan ./demo-repo --format json,html,sarif --out reports/   # exit code 1 expected
 leaklens dashboard --reports reports/
 ```
 
-With Docker only (no Python):
+With Docker only:
 
 ```bash
-docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.5.0 scan .
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.7.1 scan .
 docker compose up        # demo repo -> scan -> dashboard at http://localhost:8000
 ```
 
-Public-repository evaluation (section 5.4):
+Public-repository evaluation:
 
 ```bash
-mkdir -p bench/repos && cd bench/repos
 for r in pallets/flask psf/requests expressjs/express tiangolo/fastapi; do
-  git clone --bare "https://github.com/$r.git"
+  git clone --bare "https://github.com/$r.git" "bench/repos/$(basename $r).git"
 done
-cd ../..
 leaklens scan-multi bench/repos --format json --out bench/noise --fail-on none
-leaklens scan https://github.com/Plazmaz/leaky-repo.git --format json,html --out bench/truth --fail-on none
-leaklens scan https://github.com/trufflesecurity/test_keys.git --format json,html --out bench/truth --fail-on none
-# ground truth for leaky-repo: .leaky-meta/secrets.csv in that repository
+leaklens scan https://github.com/Plazmaz/leaky-repo --out bench/truth --fail-on none
+leaklens scan https://github.com/trufflesecurity/test_keys --out bench/truth --fail-on none
+leaklens scan https://github.com/gitleaks/fake-leaks --out bench/truth --fail-on none
 ```

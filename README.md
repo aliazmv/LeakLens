@@ -702,6 +702,20 @@ regex or commit. Suppress a single line with `# leaklens:ignore`
 - Tests and the demo build fake secrets at runtime, so this repository contains no literal
   secrets and passes GitHub push protection.
 
+## Development and tests
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"     # Windows: .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.venv/bin/pytest                      # 145 tests: unit, real-git integration, end-to-end demo, mocked network
+.venv/bin/ruff check .                # lint rules in pyproject.toml; .editorconfig for editors
+.venv/bin/leaklens scan . --fail-on high   # self-scan of the full history, as CI does
+```
+
+CI (`.github/workflows/leaklens.yml`) runs lint and the tests on Python 3.11, 3.12 and 3.13,
+a demo scan and the self-scan on every push. Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+Handover overview for new maintainers: [docs/CODEBASE.md](docs/CODEBASE.md).
+
 ## Project structure
 
 ```text
