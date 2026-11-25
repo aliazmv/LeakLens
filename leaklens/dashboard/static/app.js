@@ -433,9 +433,10 @@
     scanMessage("");
     var dd = $("opt-defectdojo");
     var notify = scan.config.channels.filter(function (c) { var i = $("opt-" + c); return i && i.checked; });
+    var branches = $("scan-branches").value.trim();
     setPref("leaklens-last-target", target);
     setBusy(true);
-    post("/api/scans", { target: target, defectdojo: !!(dd && dd.checked), notify: notify })
+    post("/api/scans", { target: target, defectdojo: !!(dd && dd.checked), notify: notify, branches: branches })
       .then(function (job) { renderJob(job); poll(job.id); })
       .catch(function (err) { setBusy(false); scanMessage(err.message); });
   });

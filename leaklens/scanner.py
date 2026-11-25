@@ -25,6 +25,7 @@ from leaklens.config import LeakLensConfig, load_config
 from leaklens.detectors.pipeline import Candidate, DetectionPipeline
 from leaklens.git import history
 from leaklens.git.exposure import HeadIndex, build_head_index
+from leaklens.git.history import GitError, run_git
 from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
 from leaklens.remediation.guides import remediation_steps
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
@@ -44,6 +45,7 @@ class ScanOptions:
 
     since: str | None = None
     max_commits: int | None = None
+    branches: list[str] | None = None
     check_breach: bool = False
     check_osv: bool = False
     verify: bool = False
@@ -68,6 +70,7 @@ class _Occurrence:
     last_order: int
     commits: list[str] = field(default_factory=list)
     authors: set[str] = field(default_factory=set)
+    branches: set[str] = field(default_factory=set)
 
 
 def _is_earlier(
@@ -211,6 +214,7 @@ class Scanner:
             path,
             since=self.options.since,
             max_commits=self.options.max_commits,
+            branches=self.options.branches,
             max_line_length=self.config.max_line_length,
             stats=stats,
         ):
@@ -224,9 +228,49 @@ class Scanner:
             if self.progress and stats["commits"] != last_reported:
                 last_reported = stats["commits"]
                 self.progress(last_reported)
+        # Attribute each finding to the branches that contain its commits.
+        # When the user asked for specific branches, only attribute to those;
+        # otherwise (scanning all branches) attribute to every containing branch.
+        requested_branches = self.options.branches
+        commit_shas = {sha for o in occ.values() for sha in o.commits}
+        branches_by_sha = self._branches_for_commits(path, commit_shas)
+        for o in occ.values():
+            for sha in o.commits:
+                branches = branches_by_sha.get(sha, set())
+                if requested_branches:
+                    branches &= set(requested_branches)
+                o.branches.update(branches)
         result.commits_scanned = stats.get("commits", 0)
         result.lines_scanned = stats.get("lines", 0)
         return occ
+
+    def _branches_for_commits(
+        self, path: Path, shas: set[str]
+    ) -> dict[str, set[str]]:
+        """Return ``{sha: set of branch names containing the commit}``.
+
+        Uses ``git branch --contains <sha>`` so a finding is attributed to every
+        branch whose history includes the commit that added the secret.
+        Remote-tracking refs (``origin/main``) are stripped to their short name.
+        """
+        result: dict[str, set[str]] = {}
+        for sha in shas:
+            try:
+                out = run_git(path, "branch", "--contains", sha)
+            except GitError:
+                result[sha] = set()
+                continue
+            branches: set[str] = set()
+            for line in out.splitlines():
+                name = line.strip().lstrip("*").strip()
+                if not name:
+                    continue
+                if name.startswith("remotes/"):
+                    parts = name.split("/", 1)
+                    name = parts[1] if len(parts) > 1 else name
+                branches.add(name)
+            result[sha] = branches
+        return result
 
     def _scan_filesystem(
         self, root: Path, result: ScanResult
@@ -313,6 +357,7 @@ class Scanner:
                     head_locations=head_locs,
                     impact_radius=radius,
                     tags=list(o.cand.tags),
+                    branches=sorted(o.branches),
                 )
             )
         return findings

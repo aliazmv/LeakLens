@@ -155,19 +155,43 @@ def _clean_path(raw: str) -> str | None:
     return raw
 
 
+def _resolve_branch(repo: Path | str, branch: str) -> str:
+    """Return a rev-parse-able ref for ``branch``, raising :class:`GitError` if missing.
+
+    A bare clone of a remote URL stores branches as remote-tracking refs
+    (``origin/main``), so a name that isn't a local branch is retried as
+    ``origin/<name>`` before giving up.
+    """
+    candidates = [branch, f"origin/{branch}"]
+    last_error: str | None = None
+    for ref in candidates:
+        try:
+            return (
+                run_git(repo, "rev-parse", "--verify", "--quiet", ref).strip() or ref
+            )
+        except GitError as exc:
+            last_error = str(exc)
+    raise GitError(f"branch not found: {branch} ({last_error})")
+
+
 def iter_file_diffs(
     repo: Path | str,
     since: str | None = None,
     max_commits: int | None = None,
+    branches: list[str] | None = None,
     max_line_length: int = 4000,
     stats: dict[str, int] | None = None,
 ) -> Iterator[FileDiff]:
-    """Stream :class:`FileDiff` objects for every commit reachable from any ref.
+    """Stream :class:`FileDiff` objects for commits.
+
+    By default every ref is scanned (``git log --all``, all branches and tags).
+    When ``branches`` is given, only those branches are scanned instead.
 
     Args:
         repo: path to a work tree or bare repository.
         since: optional ``git log --since`` expression (e.g. ``2024-01-01``).
         max_commits: optional cap on the number of commits read.
+        branches: optional list of branch names to scan (default: all refs).
         max_line_length: added lines longer than this are truncated before scanning.
         stats: optional dict updated in place with ``commits`` and ``lines`` counters.
     """
@@ -178,7 +202,6 @@ def iter_file_diffs(
         "-c",
         "core.quotepath=false",
         "log",
-        "--all",
         "-p",
         "--no-color",
         "--unified=0",
@@ -186,6 +209,11 @@ def iter_file_diffs(
         "--no-textconv",
         f"--format={_LOG_FORMAT}",
     ]
+    if branches:
+        for branch in branches:
+            cmd.append(_resolve_branch(repo, branch))
+    else:
+        cmd.append("--all")
     if since:
         cmd.append(f"--since={since}")
     if max_commits:

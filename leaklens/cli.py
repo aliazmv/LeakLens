@@ -75,6 +75,9 @@ def scan(
     ),
     since: str | None = typer.Option(None, "--since", help="Only commits after DATE (git syntax)."),
     max_commits: int | None = typer.Option(None, "--max-commits", min=1, help="Commit cap."),
+    branches: str | None = typer.Option(
+        None, "--branches", help="Comma-separated branches to scan (default: every branch)."
+    ),
     check_breach: bool = typer.Option(
         False, "--check-breach", help="Check passwords against HIBP (k-anonymity, opt-in)."
     ),
@@ -142,6 +145,7 @@ def scan(
     options = ScanOptions(
         since=since,
         max_commits=max_commits,
+        branches=[b.strip() for b in branches.split(",") if b.strip()] if branches else None,
         check_breach=check_breach,
         check_osv=check_osv,
         verify=verify,

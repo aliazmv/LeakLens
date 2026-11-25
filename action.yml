@@ -41,6 +41,9 @@ inputs:
   max-commits:
     description: "Optional cap on commits scanned. Empty = no cap."
     default: ""
+  branches:
+    description: "Comma-separated branches to scan. Empty = scan every branch."
+    default: ""
   min-confidence:
     description: "Ignore findings below this confidence (0..1) for the gate."
     default: "0"
@@ -101,6 +104,7 @@ runs:
         LL_OUT: ${{ inputs.output-dir }}
         LL_SINCE: ${{ inputs.since }}
         LL_MAX_COMMITS: ${{ inputs.max-commits }}
+        LL_BRANCHES: ${{ inputs.branches }}
         LL_MIN_CONF: ${{ inputs.min-confidence }}
         LL_BREACH: ${{ inputs.check-breach }}
         LL_OSV: ${{ inputs.check-osv }}
@@ -113,6 +117,7 @@ runs:
         args=(scan "$LL_PATH" --format "$LL_FORMAT" --out "$LL_OUT" --fail-on "$LL_FAIL_ON" --min-confidence "$LL_MIN_CONF")
         [ -n "$LL_SINCE" ] && args+=(--since "$LL_SINCE")
         [ -n "$LL_MAX_COMMITS" ] && args+=(--max-commits "$LL_MAX_COMMITS")
+        [ -n "$LL_BRANCHES" ] && args+=(--branches "$LL_BRANCHES")
         [ "$LL_BREACH" = "true" ] && args+=(--check-breach)
         [ "$LL_OSV" = "true" ] && args+=(--check-osv)
         [ -n "$LL_NOTIFY" ] && args+=(--notify "$LL_NOTIFY" --notify-on "$LL_NOTIFY_ON")

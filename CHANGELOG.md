@@ -4,6 +4,16 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Added
+- **Multi-branch scanning**: scan specific branches instead of every branch with `--branches main,develop` (CLI), the `branches` input (GitHub Action), or the **Branches to scan** field (dashboard). Leave it blank to scan every branch as before.
+- **Branch attribution**: every finding now shows which branch(es) it belongs to (`Branch(es)` column), so you can see at a glance whether a secret is on `main`, a feature branch, or multiple branches.
+- **Per-branch findings table**: the terminal output now groups findings by branch under "Findings by branch", so you can see which secrets live on which branch without checking GitHub manually.
+
+### Changed
+- `--branches` works with `--since` and `--max-commits` the same way as scanning all branches.
+- Unknown branch names produce a clear error instead of a cryptic git failure.
+- When you scan specific branches with `--branches`, the per-branch output now lists only those branches you asked for — not every branch that happens to contain the same commits. Scanning all branches (the default) still shows every branch.
+
 ## [0.7.1] - 2026-11-21
 
 Fewer false positives from the generic password rule.

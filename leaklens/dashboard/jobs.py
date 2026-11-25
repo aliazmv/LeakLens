@@ -87,6 +87,7 @@ class Step:
 class Job:
     id: str
     target: str
+    branches: list[str]
     steps: list[Step]
     status: str = "running"  # running | done | failed
     created: float = field(default_factory=time.time)
@@ -140,7 +141,7 @@ class ScanJobs:
         return next(reversed(self._jobs.values()), None)
 
     def start(self, raw_target: str, defectdojo: bool = False,
-              channels: list[str] | None = None) -> Job:
+              channels: list[str] | None = None, branches: str = "") -> Job:
         """Validate and start a scan; raises ``ValueError`` or :class:`BusyError`."""
         target = validate_target(raw_target)
         channels = list(dict.fromkeys(channels or []))
@@ -156,6 +157,7 @@ class ScanJobs:
         keys += ["defectdojo"] if defectdojo else []
         keys += ["alert"] if channels else []
         job = Job(id=uuid.uuid4().hex[:12], target=target,
+                  branches=[b.strip() for b in branches.split(",") if b.strip()],
                   steps=[Step(k, STEP_LABELS[k]) for k in keys])
         job.steps[0].state = "running"  # the browser shows progress immediately
         with self._lock:
@@ -205,7 +207,11 @@ class ScanJobs:
         local = Path(job.target)
         try:
             cfg = load_config(None, repo_path=local if local.is_dir() else None)
-            result = Scanner(cfg, ScanOptions(), progress=progress).scan(job.target)
+            result = Scanner(
+                cfg,
+                ScanOptions(branches=job.branches),
+                progress=progress,
+            ).scan(job.target)
         except (GitError, FileNotFoundError, ValueError, OSError) as exc:
             failed = clone if clone is not None and clone.state == "running" else scan
             failed.state, failed.detail = "failed", str(exc)[:300]

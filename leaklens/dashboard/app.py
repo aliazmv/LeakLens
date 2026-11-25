@@ -39,6 +39,7 @@ class ScanRequest(BaseModel):
     target: str = Field(max_length=500)
     defectdojo: bool = False
     notify: list[str] = Field(default_factory=list, max_length=4)
+    branches: str = ""
 
 
 def _host_only(value: str) -> str:
@@ -280,7 +281,7 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
     def start_scan(body: ScanRequest, request: Request) -> dict[str, Any]:
         manager = _scan_guard(request, write=True)
         try:
-            return manager.start(body.target, body.defectdojo, body.notify).to_dict()
+            return manager.start(body.target, body.defectdojo, body.notify, body.branches).to_dict()
         except BusyError as exc:
             raise HTTPException(409, "a scan is already running") from exc
         except ValueError as exc:

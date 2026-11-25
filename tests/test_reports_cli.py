@@ -281,6 +281,8 @@ def test_same_secret_in_two_files_counts_once_as_unique(make_repo) -> None:
     print_summary(result, console)
     text = console.export_text()
     fp = result.findings[0].fingerprint[:6]
-    assert text.count(f"#{fp}") == 2              # same id on both rows = same secret
+    # Each finding row appears once overall and once in its per-branch table,
+    # so the same secret id shows up on both rows (2 rows × 2 tables = 4).
+    assert text.count(f"#{fp}") == 4              # same id on both rows = same secret
     assert "2 findings = 1 unique secrets" in text
     assert_no_leak(text, gh)

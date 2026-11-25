@@ -119,6 +119,7 @@ class Finding(BaseModel):
     head_locations: list[str] = Field(default_factory=list)
     impact_radius: ImpactRadius = Field(default_factory=ImpactRadius)
     tags: list[str] = Field(default_factory=list)
+    branches: list[str] = Field(default_factory=list)
 
     @property
     def confidence_label(self) -> str:

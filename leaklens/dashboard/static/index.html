@@ -43,6 +43,11 @@
                placeholder="https://github.com/org/repo" aria-label="Repository URL or local path">
         <button id="scan-btn" class="btn-primary" type="submit">Scan</button>
       </div>
+      <div class="scan-row">
+        <input id="scan-branches" type="text" autocomplete="off" spellcheck="false"
+               placeholder="main,develop,feature (leave blank for all branches)"
+               aria-label="Branches to scan, comma separated">
+      </div>
       <div class="scan-opts" id="scan-opts" role="group" aria-label="After the scan"></div>
       <p class="scan-msg" id="scan-msg" role="alert" hidden></p>
     </form>
