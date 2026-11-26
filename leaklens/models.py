@@ -120,6 +120,7 @@ class Finding(BaseModel):
     impact_radius: ImpactRadius = Field(default_factory=ImpactRadius)
     tags: list[str] = Field(default_factory=list)
     branches: list[str] = Field(default_factory=list)
+    risk_score: int = 0
 
     @property
     def confidence_label(self) -> str:
@@ -156,6 +157,8 @@ class RepoSummary(BaseModel):
     breached: int = 0
     verified_live: int = 0
     highest_severity: Severity | None = None
+    risk_score: int = 0
+    risk_classification: str = "none"
 
 
 class ScanResult(BaseModel):
@@ -182,7 +185,7 @@ class ScanResult(BaseModel):
         return summarize(self.repo, self.findings)
 
 
-def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
+def summarize(repo: str, findings: list[Finding], config: "ScoringConfig | None" = None) -> RepoSummary:
     """Build a :class:`RepoSummary` from a list of findings."""
     by_sev = {s.value: 0 for s in reversed(SEVERITY_ORDER)}
     by_cat: dict[str, int] = {}
@@ -192,6 +195,13 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
         by_cat[f.category] = by_cat.get(f.category, 0) + 1
         if highest is None or f.severity.rank > highest.rank:
             highest = f.severity
+    # Compute risk score and classification
+    from leaklens.scoring.risk import ScoringConfig, classify_score, compute_repo_score
+
+    config = config or ScoringConfig.default()
+    risk_score = compute_repo_score(findings, config)
+    risk_classification = classify_score(risk_score, config.classification_thresholds)
+
     return RepoSummary(
         repo=repo,
         total=len(findings),
@@ -203,4 +213,6 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
         breached=sum(1 for f in findings if f.breach_status == BreachStatus.FOUND),
         verified_live=sum(1 for f in findings if f.verification == VerificationStatus.LIVE),
         highest_severity=highest,
+        risk_score=risk_score,
+        risk_classification=risk_classification,
     )

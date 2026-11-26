@@ -29,6 +29,7 @@ from leaklens.git.history import GitError, run_git
 from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
 from leaklens.remediation.guides import remediation_steps
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
+from leaklens.scoring.risk import compute_all_scores, ScoringConfig, compute_finding_score
 
 if TYPE_CHECKING:
     import httpx
@@ -147,6 +148,18 @@ class Scanner:
                     index.add(occ.cand.fingerprint, f"{occ.file}:{occ.first_line}")
             result.findings = self._build_findings(name, occurrences, index)
             self._enrich(result, path)
+            # Compute risk scores for findings and repository
+            scoring_config = ScoringConfig(
+                severity_scores=self.config.scoring.severity_scores,
+                classification_thresholds=self.config.scoring.classification_thresholds,
+                confidence_multipliers=self.config.scoring.confidence_multipliers,
+                validity_bonuses=self.config.scoring.validity_bonuses,
+                exposure_multipliers=self.config.scoring.exposure_multipliers,
+                branch_factor=self.config.scoring.branch_factor,
+                diminishing_returns_k=self.config.scoring.diminishing_returns_k,
+                max_score=self.config.scoring.max_score,
+            )
+            result.findings, _, _ = compute_all_scores(result.findings, scoring_config)
             result.findings.sort(
                 key=lambda f: (
                     -f.severity.rank,

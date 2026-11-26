@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from leaklens import __version__
-from leaklens.models import SEVERITY_ORDER, ScanResult, Severity
+from leaklens.models import SEVERITY_ORDER, RepoSummary, ScanResult, Severity
 from leaklens.remediation.guides import all_guides, get_guide
 
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -207,6 +207,11 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
             }
             for s in reversed(SEVERITY_ORDER)
         }
+        # Compute repository risk score and classification
+        from leaklens.scoring.risk import ScoringConfig, compute_repo_score, classify_score
+        scoring_config = ScoringConfig.default()
+        repo_score = compute_repo_score(findings, scoring_config)
+        repo_class = classify_score(repo_score, scoring_config.classification_thresholds)
         return {
             "repos": len(selected),
             "total": len(findings),
@@ -217,6 +222,8 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
             "breached": sum(1 for f in findings if f.breach_status.value == "found"),
             "verified_live": sum(1 for f in findings if f.verification.value == "live"),
             "by_category": dict(by_cat.most_common()),
+            "risk_score": repo_score,
+            "risk_classification": repo_class,
             "top_rules": dict(by_rule.most_common(8)),
             "commits_scanned": sum(r.commits_scanned for r in selected.values()),
             "unique_secrets": len({f.fingerprint for f in findings}),

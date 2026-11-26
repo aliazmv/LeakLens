@@ -47,6 +47,8 @@ def test_reports_and_overview(client: TestClient) -> None:
     assert [r["id"] for r in reports] == ["demo-repo"]  # summary + broken files skipped
     ov = client.get("/api/overview").json()
     assert ov["total"] == 14 and ov["active"] == 8 and ov["archived"] == 6
+    # New format includes risk fields
+    assert "risk_score" in ov and "risk_classification" in ov
     split = ov["severity_by_exposure"]
     assert sum(v["active"] + v["archived"] for v in split.values()) == 14
     assert client.get("/api/reports/demo-repo").json()["repo"] == "demo-repo"

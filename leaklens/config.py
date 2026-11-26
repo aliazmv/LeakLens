@@ -11,7 +11,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field, field_validator
 
-from leaklens.models import Severity
+from leaklens.models import ExposureStatus, Severity
 
 CONFIG_FILENAMES: tuple[str, ...] = (".leaklens.yml", ".leaklens.yaml")
 
@@ -86,6 +86,32 @@ class AllowlistSettings(BaseModel):
     commits: list[str] = Field(default_factory=list)
 
 
+class ScoringSettings(BaseModel):
+    """Repository risk scoring weights and thresholds (Feature 3.b)."""
+
+    severity_scores: dict[str, int] = Field(default_factory=lambda: {
+        "low": 15, "medium": 35, "high": 65, "critical": 90
+    })
+    classification_thresholds: dict[str, tuple[int, int]] = Field(default_factory=lambda: {
+        "none": (0, 0), "low": (1, 24), "medium": (25, 49), "high": (50, 74), "critical": (75, 100)
+    })
+    confidence_multipliers: dict[str, float] = Field(default_factory=lambda: {
+        "high": 1.0, "medium": 0.8, "low": 0.6
+    })
+    validity_bonuses: dict[str, int] = Field(default_factory=lambda: {
+        "breached": 10, "verified_live": 15, "verified_invalid": -10
+    })
+    exposure_multipliers: dict[str, float] = Field(default_factory=lambda: {
+        "active": 1.0, "archived": 0.7
+    })
+    branch_factor: float = 0.05
+    diminishing_returns_k: float = 0.5
+    max_score: int = 100
+
+    class Config:
+        extra = "forbid"
+
+
 class LeakLensConfig(BaseModel):
     """Effective configuration for a scan (defaults overridden by ``.leaklens.yml``)."""
 
@@ -93,6 +119,7 @@ class LeakLensConfig(BaseModel):
     min_confidence: float = 0.0
     entropy: EntropySettings = Field(default_factory=EntropySettings)
     allowlist: AllowlistSettings = Field(default_factory=AllowlistSettings)
+    scoring: ScoringSettings = Field(default_factory=ScoringSettings)
     exclude_paths: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDES))
     extra_exclude_paths: list[str] = Field(default_factory=list)
     test_path_patterns: list[str] = Field(
