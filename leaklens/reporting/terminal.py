@@ -24,6 +24,7 @@ def _build_finding_table(findings: list, top: int) -> Table:
     """Build the findings table (masked values only) for a list of findings."""
     table = Table(show_lines=False, header_style="bold")
     table.add_column("Severity", no_wrap=True)
+    table.add_column("Risk", no_wrap=True)
     table.add_column("Rule", overflow="fold")
     table.add_column("Location", overflow="fold")
     table.add_column("Exposure", no_wrap=True)
@@ -34,7 +35,8 @@ def _build_finding_table(findings: list, top: int) -> Table:
         exp_style = "bold red" if f.exposure_status == ExposureStatus.ACTIVE else "dim"
         branches = ", ".join(f.branches) if f.branches else "-"
         table.add_row(
-            Text(f.severity.value.upper(), style=SEV_STYLE[f.severity.value]),
+            Text(f"{f.severity.value.upper()} ({f.risk_score})", style=SEV_STYLE[f.severity.value]),
+            Text(str(f.risk_score), style="white"),
             f.rule_id,
             f"{f.file}:{f.line}",
             Text(f.exposure_status.value, style=exp_style),

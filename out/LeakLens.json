@@ -1,0 +1,126 @@
+{
+  "tool": "LeakLens",
+  "version": "0.7.1",
+  "repo": "LeakLens",
+  "repo_path": "/src/LeakLens",
+  "scan_mode": "git-history",
+  "scanned_at": "2026-11-26T15:42:46.977883Z",
+  "duration_seconds": 0.656,
+  "commits_scanned": 50,
+  "lines_scanned": 15781,
+  "findings": [
+    {
+      "id": "LL-785fd9eb7b39",
+      "rule_id": "generic-high-entropy",
+      "rule_name": "Generic High-Entropy Secret",
+      "category": "generic",
+      "secret_masked": "9375****76",
+      "fingerprint": "eb0d9b9c6990bcafdca10abbbabe346261d4c58964b1742f509ace50f3106d8d",
+      "repo": "LeakLens",
+      "file": "tests/test_entropy_filters.py",
+      "line": 295,
+      "commit_sha": "5c65f6e0b4cf6afc414d7b331b93279dbff2e3d4",
+      "author": "aliazmv",
+      "commit_date": "2026-11-21T03:11:54+04:00",
+      "entropy": 3.715,
+      "confidence": 0.15,
+      "severity": "medium",
+      "exposure_status": "archived",
+      "impact": "A random-looking value assigned near a secret-like name; likely an API key, token or signing secret for an unrecognized provider. ARCHIVED: removed from HEAD but still recoverable from Git history (introduced in 5c65f6e0); anyone with a clone or fork can retrieve it, so it must still be rotated. Radius: 1 commit(s), 1 author(s), 1 file(s), exposed for 5 day(s).",
+      "breach_status": "unknown",
+      "verification": "not_checked",
+      "remediation": [
+        "Treat the secret as compromised. Rotate or revoke it FIRST. Rewriting history does not un-leak a value that was already pushed, cloned or forked.",
+        "Identify which service issued the value (variable name, surrounding code, commit message, author).",
+        "Revoke or rotate it at the provider and review its access logs.",
+        "If it is not a secret (hash, test vector, ID), add `# leaklens:ignore` on the line or its fingerprint to the allowlist in .leaklens.yml.",
+        "Purge it from Git history: `git filter-repo --replace-text replacements.txt` (recommended) or `bfg --replace-text replacements.txt`, then `git push --force --all && git push --force --tags`.",
+        "Ask collaborators to re-clone, delete stale forks/caches, and contact your Git host's support to purge cached views of removed commits and pull requests.",
+        "Add a pre-commit hook and the LeakLens GitHub Action (`--fail-on high`) so new leaks are blocked before merge.",
+        "Add the file pattern to .gitignore (e.g. `.env`, `*.pem`) and commit a `.env.example` with placeholders instead."
+      ],
+      "remediation_key": "generic-api-key",
+      "remediation_title": "Identify and rotate the credential",
+      "snippet": "+ \"\\\\\" + \"9375****76\" + r\"\\;\\HTTP Password</TargetObject>\",",
+      "first_seen_commit": "5c65f6e0b4cf6afc414d7b331b93279dbff2e3d4",
+      "first_seen_date": "2026-11-21T03:11:54+04:00",
+      "last_seen_commit": "5c65f6e0b4cf6afc414d7b331b93279dbff2e3d4",
+      "last_seen_date": "2026-11-21T03:11:54+04:00",
+      "occurrences": 1,
+      "commits": [
+        "5c65f6e0b4cf6afc414d7b331b93279dbff2e3d4"
+      ],
+      "authors": [
+        "aliazmv"
+      ],
+      "head_locations": [],
+      "impact_radius": {
+        "commits": 1,
+        "authors": 1,
+        "files": 1,
+        "days_exposed": 5,
+        "in_head": false
+      },
+      "tags": [
+        "test-path",
+        "generic"
+      ],
+      "branches": [
+        "main"
+      ]
+    }
+  ],
+  "dependency_advisories": [],
+  "errors": [],
+  "settings": {
+    "since": null,
+    "max_commits": null,
+    "fail_on": "high",
+    "min_confidence": 0.0,
+    "check_breach": false,
+    "check_osv": false,
+    "verify": false,
+    "rules": 37,
+    "filtered": {
+      "code-fragment": 6,
+      "code-reference": 17,
+      "constant-name": 1,
+      "css-keyword": 1,
+      "documented-sample": 2,
+      "dummy-password": 3,
+      "enum-values": 1,
+      "example-host": 5,
+      "file-path": 4,
+      "hash-value": 1,
+      "identifier": 10,
+      "pem-header-in-code": 1,
+      "placeholder": 37,
+      "placeholder-constant": 1,
+      "placeholder-name": 1,
+      "property-name": 5,
+      "prose": 2,
+      "resource-name": 28,
+      "shebang": 1,
+      "template-expression": 4
+    }
+  },
+  "summary": {
+    "repo": "LeakLens",
+    "total": 1,
+    "unique_secrets": 1,
+    "by_severity": {
+      "critical": 0,
+      "high": 0,
+      "medium": 1,
+      "low": 0
+    },
+    "by_category": {
+      "generic": 1
+    },
+    "active": 0,
+    "archived": 1,
+    "breached": 0,
+    "verified_live": 0,
+    "highest_severity": "medium"
+  }
+}

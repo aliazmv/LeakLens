@@ -138,7 +138,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
         <tr class="finding" data-id="{{ f.id }}" data-sev="{{ f.severity.value }}" data-exp="{{ f.exposure_status.value }}"
             data-cat="{{ f.category }}" data-text="{{ (f.file ~ ' ' ~ f.rule_id ~ ' ' ~ f.rule_name ~ ' ' ~ f.author ~ ' ' ~ f.commit_sha)|lower }}"
             tabindex="0" aria-expanded="false">
-          <td><span class="chip sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
+          <td><span class="chip sev-{{ f.severity.value }}">{{ f.severity.value }} ({{ f.risk_score }})</span></td>
           <td>{{ f.rule_name }}<br><span class="meta mono">{{ f.rule_id }}</span></td>
           <td class="file mono">{{ f.file }}:{{ f.line }}</td>
           <td><span class="exp exp-{{ f.exposure_status.value }}">{{ f.exposure_status.value|upper }}</span>

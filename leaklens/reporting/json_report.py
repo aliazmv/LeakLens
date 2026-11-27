@@ -12,7 +12,7 @@ from leaklens.models import ScanResult
 
 def render_json(result: ScanResult) -> str:
     """Serialize a scan result (masked values only) to pretty JSON."""
-    return result.model_dump_json(indent=2)
+    return result.model_dump_json(indent=2, exclude=[])
 
 
 def write_json(result: ScanResult, path: Path) -> Path:

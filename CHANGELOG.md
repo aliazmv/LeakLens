@@ -2,12 +2,16 @@
 
 All notable changes to LeakLens. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.8.1] - 2026-11-27
 
 ### Added
 - **Multi-branch scanning**: scan specific branches instead of every branch with `--branches main,develop` (CLI), the `branches` input (GitHub Action), or the **Branches to scan** field (dashboard). Leave it blank to scan every branch as before.
 - **Branch attribution**: every finding now shows which branch(es) it belongs to (`Branch(es)` column), so you can see at a glance whether a secret is on `main`, a feature branch, or multiple branches.
 - **Per-branch findings table**: the terminal output now groups findings by branch under "Findings by branch", so you can see which secrets live on which branch without checking GitHub manually.
+- **Risk severity scores**: Terminal output now displays risk scores alongside severity (e.g., `CRITICAL (90)`).
+- **HTML report enhancement**: Severity chips now include the computed risk score (e.g., `critical (90)`).
+- **JSON report inclusion**: JSON reports now include the `risk_score` field for each finding and repository-level scoring with `risk_score` and `risk_classification` in the summary.
+- **Repository risk scoring**: Added repository-level risk computation with diminishing returns, exposed in JSON reports and terminal summary.
 
 ### Changed
 - `--branches` works with `--since` and `--max-commits` the same way as scanning all branches.
@@ -28,7 +32,7 @@ Fewer false positives from the generic password rule.
 - `# nosec`, `//nolint:gosec` and `# notsecret` comments silence the generic rules (not the
   provider-specific ones).
 - gitleaks generic false-positive corpus: 92 -> 22 of 3,285 values flagged; `fake-leaks`
-  528 -> 312 findings; noise corpus 70 -> 66; no finding lost on the demo or benchmark
+ 528 -> 312 findings; noise corpus 70 -> 66; no finding lost on the demo or benchmark
   repositories.
 
 ## [0.7.0] - 2026-11-21
