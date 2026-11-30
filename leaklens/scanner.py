@@ -28,8 +28,8 @@ from leaklens.git.exposure import HeadIndex, build_head_index
 from leaklens.git.history import GitError, run_git
 from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
 from leaklens.remediation.guides import remediation_steps
+from leaklens.scoring.risk import ScoringConfig, compute_all_scores
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
-from leaklens.scoring.risk import compute_all_scores, ScoringConfig, compute_finding_score
 
 if TYPE_CHECKING:
     import httpx

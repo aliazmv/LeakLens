@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from leaklens import __version__
-from leaklens.models import SEVERITY_ORDER, RepoSummary, ScanResult, Severity
+from leaklens.models import SEVERITY_ORDER, ScanResult, Severity
 from leaklens.remediation.guides import all_guides, get_guide
 
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -208,7 +208,7 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
             for s in reversed(SEVERITY_ORDER)
         }
         # Compute repository risk score and classification
-        from leaklens.scoring.risk import ScoringConfig, compute_repo_score, classify_score
+        from leaklens.scoring.risk import ScoringConfig, classify_score, compute_repo_score
         scoring_config = ScoringConfig.default()
         repo_score = compute_repo_score(findings, scoring_config)
         repo_class = classify_score(repo_score, scoring_config.classification_thresholds)

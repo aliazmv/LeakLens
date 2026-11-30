@@ -31,6 +31,7 @@ from leaklens.models import (
     Severity,
     VerificationStatus,
 )
+from leaklens.scanner import scan_target
 from leaklens.scoring.risk import (
     ScoringConfig,
     classify_score,
@@ -38,9 +39,7 @@ from leaklens.scoring.risk import (
     compute_finding_score,
     compute_repo_score,
 )
-from leaklens.scanner import scan_target
-from tests.conftest import commit_file, make_repo, requires_git
-
+from tests.conftest import commit_file, requires_git
 
 # --- Helpers to build Finding objects for unit tests ---
 
@@ -591,6 +590,7 @@ class TestBackwardCompatibility:
     def test_cli_exit_codes_unchanged(self, make_repo):
         """CLI exit codes should remain unchanged (0=clean, 1=findings, 2=error)."""
         from typer.testing import CliRunner
+
         from leaklens.cli import app
 
         runner = CliRunner()

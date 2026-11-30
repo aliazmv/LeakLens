@@ -11,7 +11,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field, field_validator
 
-from leaklens.models import ExposureStatus, Severity
+from leaklens.models import Severity
 
 CONFIG_FILENAMES: tuple[str, ...] = (".leaklens.yml", ".leaklens.yaml")
 

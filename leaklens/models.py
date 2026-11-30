@@ -10,9 +10,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field, computed_field
+
+if TYPE_CHECKING:
+    from leaklens.scoring.risk import ScoringConfig
 
 
 class Severity(StrEnum):
@@ -121,6 +124,7 @@ class Finding(BaseModel):
     tags: list[str] = Field(default_factory=list)
     branches: list[str] = Field(default_factory=list)
     risk_score: int = 0
+    risk_factors: dict[str, int] = Field(default_factory=dict)
 
     @property
     def confidence_label(self) -> str:
@@ -158,6 +162,7 @@ class RepoSummary(BaseModel):
     verified_live: int = 0
     highest_severity: Severity | None = None
     risk_score: int = 0
+    risk_factors: dict[str, int] = Field(default_factory=dict)
     risk_classification: str = "none"
 
 
@@ -185,7 +190,9 @@ class ScanResult(BaseModel):
         return summarize(self.repo, self.findings)
 
 
-def summarize(repo: str, findings: list[Finding], config: "ScoringConfig | None" = None) -> RepoSummary:
+def summarize(
+    repo: str, findings: list[Finding], config: ScoringConfig | None = None
+) -> RepoSummary:
     """Build a :class:`RepoSummary` from a list of findings."""
     by_sev = {s.value: 0 for s in reversed(SEVERITY_ORDER)}
     by_cat: dict[str, int] = {}

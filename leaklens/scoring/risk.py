@@ -1,24 +1,14 @@
 """Repository risk scoring (0-100).
 
-Author/Owner: LeakLens Team
+Author/Owner: Heydar Ibrahimov (Risk & Threat Intelligence)
 
-Individual finding risk score (0-100) based on:
-- Credential type severity (base weight)
-- Detection confidence (multiplier)
-- Credential validity (breach/verification status)
-- Exposure context (active vs archived, branches)
-
-Repository-level risk score (0-100) based on unique credentials:
-- Aggregates unique finding scores (by fingerprint)
-- Uses diminishing returns formula to avoid inflation from many low-risk findings
-- Critical credentials have appropriate weight
-- Deterministic for identical findings and configuration
+Individual finding risk score (0-100) based on the exact formula from heydar-ibrahimov-english.md.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Any
 
 from leaklens.models import (
     BreachStatus,
@@ -28,13 +18,12 @@ from leaklens.models import (
     VerificationStatus,
 )
 
-
-# Default severity base scores (0-100 scale)
+# Default severity base scores (0-100 scale) as per specification
 DEFAULT_SEVERITY_SCORES: dict[Severity, int] = {
-    Severity.LOW: 15,
-    Severity.MEDIUM: 35,
-    Severity.HIGH: 65,
-    Severity.CRITICAL: 90,
+    Severity.LOW: 10,
+    Severity.MEDIUM: 25,
+    Severity.HIGH: 40,
+    Severity.CRITICAL: 55,
 }
 
 # Default classification thresholds
@@ -46,34 +35,10 @@ DEFAULT_CLASSIFICATION_THRESHOLDS: dict[str, tuple[int, int]] = {
     "critical": (75, 100),
 }
 
-# Confidence multipliers
-CONFIDENCE_MULTIPLIERS: dict[str, float] = {
-    "high": 1.0,      # confidence >= 0.75
-    "medium": 0.8,    # confidence >= 0.45
-    "low": 0.6,       # confidence < 0.45
-}
-
-# Validity bonuses
-VALIDITY_BONUSES: dict[str, int] = {
-    "breached": 10,           # breach_status == FOUND
-    "verified_live": 15,      # verification == LIVE
-    "verified_invalid": -10,  # verification == INVALID
-}
-
-# Exposure multipliers
-EXPOSURE_MULTIPLIERS: dict[ExposureStatus, float] = {
-    ExposureStatus.ACTIVE: 1.0,
-    ExposureStatus.ARCHIVED: 0.7,
-}
-
-# Branch exposure factor (additional branches beyond first)
-BRANCH_FACTOR: float = 0.05  # 5% per additional branch
-
 
 @dataclass(frozen=True)
 class ScoringConfig:
     """Configuration for risk scoring."""
-
     severity_scores: dict[Severity, int]
     classification_thresholds: dict[str, tuple[int, int]]
     confidence_multipliers: dict[str, float]
@@ -81,47 +46,102 @@ class ScoringConfig:
     exposure_multipliers: dict[ExposureStatus, float]
     branch_factor: float
     max_score: int = 100
-    diminishing_returns_k: float = 0.5  # Controls diminishing returns curve
+    diminishing_returns_k: float = 0.5
 
     @classmethod
     def default(cls) -> ScoringConfig:
         return cls(
             severity_scores=DEFAULT_SEVERITY_SCORES.copy(),
             classification_thresholds=DEFAULT_CLASSIFICATION_THRESHOLDS.copy(),
-            confidence_multipliers=CONFIDENCE_MULTIPLIERS.copy(),
-            validity_bonuses=VALIDITY_BONUSES.copy(),
-            exposure_multipliers=EXPOSURE_MULTIPLIERS.copy(),
-            branch_factor=BRANCH_FACTOR,
+            confidence_multipliers={
+                "high": 1.0,
+                "medium": 0.8,
+                "low": 0.6,
+            },
+            validity_bonuses={
+                "breached": 10,
+                "verified_live": 15,
+                "verified_invalid": -10,
+            },
+            exposure_multipliers={
+                ExposureStatus.ACTIVE: 1.0,
+                ExposureStatus.ARCHIVED: 0.7,
+            },
+            branch_factor=0.05,
         )
 
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> ScoringConfig:
-        """Create config from dict (e.g., from YAML config)."""
-        defaults = cls.default()
-        # Merge severity scores with defaults (partial override)
-        severity_scores = defaults.severity_scores.copy()
-        if "severity_scores" in data:
-            severity_scores.update({Severity.parse(k): v for k, v in data["severity_scores"].items()})
 
-        # Merge exposure multipliers with defaults
-        exposure_multipliers = defaults.exposure_multipliers.copy()
-        if "exposure_multipliers" in data:
-            exposure_multipliers.update({ExposureStatus(k): v for k, v in data["exposure_multipliers"].items()})
+def compute_finding_score(finding: Finding, config: ScoringConfig | None = None) -> int:
+    """Compute individual finding risk score (0-100) using the exact formula.
 
-        return cls(
-            severity_scores=severity_scores,
-            classification_thresholds=data.get("classification_thresholds", defaults.classification_thresholds),
-            confidence_multipliers=data.get("confidence_multipliers", defaults.confidence_multipliers),
-            validity_bonuses=data.get("validity_bonuses", defaults.validity_bonuses),
-            exposure_multipliers=exposure_multipliers,
-            branch_factor=data.get("branch_factor", defaults.branch_factor),
-            max_score=data.get("max_score", defaults.max_score),
-            diminishing_returns_k=data.get("diminishing_returns_k", defaults.diminishing_returns_k),
-        )
+    Formula components:
+    1. severity_base: 55 (critical), 40 (high), 25 (medium), 10 (low)
+    2. exposure_bonus: +20 (active HEAD), +15 (other branch), 0 (archived)
+    3. breach_bonus: +15 if breach_status == FOUND or verification == LIVE
+    4. age_bonus: min(10, round(log2(1 + days_exposed/30) * 2))
+    5. spread_bonus: min(5, authors-1 + (files-1) + refs//2)
+    6. confidence_multiplier: total x (0.6 + 0.4 x confidence)
+    7. verified_invalid_penalty: if verification == INVALID, score x 0.5 (applied last)
+    """
+    if config is None:
+        config = ScoringConfig.default()
+
+    # 1. Severity base score
+    base_score = config.severity_scores.get(finding.severity, DEFAULT_SEVERITY_SCORES[finding.severity])
+
+    # 2. Exposure bonus
+    if finding.exposure_status == ExposureStatus.ACTIVE:
+        exposure_bonus = 20
+    elif finding.exposure_status == ExposureStatus.ARCHIVED:
+        exposure_bonus = 0
+    else:
+        exposure_bonus = 15  # active on another branch
+
+    # 3. Breach/live bonus
+    breach_bonus = 0
+    if finding.breach_status == BreachStatus.FOUND:
+        breach_bonus = config.validity_bonuses.get("breached", 10)
+    if finding.verification == VerificationStatus.LIVE:
+        breach_bonus += config.validity_bonuses.get("verified_live", 15)
+
+    # 4. Age bonus (from impact_radius)
+    days_exposed = finding.impact_radius.days_exposed
+    age_bonus = min(10, round(math.log2(1 + days_exposed / 30) * 2))
+
+    # 5. Spread bonus (from impact_radius)
+    authors_count = len(finding.authors) if finding.authors else 1
+    files_count = finding.impact_radius.files
+    refs_count = len(finding.branches) if finding.branches else 0
+    spread_bonus = min(
+        5,
+        (authors_count - 1) + (files_count - 1) + (refs_count // 2)
+    )
+
+    # Calculate subtotal before confidence multiplier
+    subtotal = (
+        base_score
+        + exposure_bonus
+        + breach_bonus
+        + age_bonus
+        + spread_bonus
+    )
+
+    # 6. Confidence multiplier
+    confidence = finding.confidence
+    conf_mult = 0.6 + 0.4 * confidence
+    score_with_confidence = subtotal * conf_mult
+
+    # 7. Verified invalid penalty (applied last)
+    if finding.verification == VerificationStatus.INVALID:
+        score_with_confidence *= 0.5
+
+    # Clamp to 0-100 and round to integer
+    final_score = max(0, min(config.max_score, round(score_with_confidence)))
+    return final_score
 
 
 def _confidence_bucket(confidence: float) -> str:
-    """Map confidence float to bucket name."""
+    """Map confidence float to bucket name for external use."""
     if confidence >= 0.75:
         return "high"
     if confidence >= 0.45:
@@ -129,46 +149,27 @@ def _confidence_bucket(confidence: float) -> str:
     return "low"
 
 
-def compute_finding_score(finding: Finding, config: ScoringConfig) -> int:
-    """Compute individual finding risk score (0-100).
+def compute_risk(finding: Finding, config: ScoringConfig | None = None) -> int:
+    """Alias for compute_finding_score for backward compatibility."""
+    return compute_finding_score(finding, config)
 
-    Formula:
-    base_score = severity_score[severity]
-    score = base_score * confidence_multiplier * exposure_multiplier
-    + validity_bonuses (breached, verified_live, verified_invalid)
-    + branch_factor * (num_branches - 1) * base_score
-    """
-    # Base score from severity
-    base_score = config.severity_scores.get(finding.severity, DEFAULT_SEVERITY_SCORES[finding.severity])
 
-    # Confidence multiplier
-    confidence_bucket = _confidence_bucket(finding.confidence)
-    conf_mult = config.confidence_multipliers.get(confidence_bucket, CONFIDENCE_MULTIPLIERS[confidence_bucket])
-
-    # Exposure multiplier
-    exp_mult = config.exposure_multipliers.get(
-        finding.exposure_status, EXPOSURE_MULTIPLIERS[finding.exposure_status]
-    )
-
-    # Compute base adjusted score
-    score = base_score * conf_mult * exp_mult
-
-    # Validity bonuses
-    if finding.breach_status == BreachStatus.FOUND:
-        score += config.validity_bonuses.get("breached", VALIDITY_BONUSES["breached"])
-    if finding.verification == VerificationStatus.LIVE:
-        score += config.validity_bonuses.get("verified_live", VALIDITY_BONUSES["verified_live"])
-    if finding.verification == VerificationStatus.INVALID:
-        score += config.validity_bonuses.get("verified_invalid", VALIDITY_BONUSES["verified_invalid"])
-
-    # Branch exposure bonus (additional branches beyond first)
-    num_branches = len(finding.branches) if finding.branches else 1
-    if num_branches > 1:
-        branch_bonus = config.branch_factor * (num_branches - 1) * base_score
-        score += branch_bonus
-
-    # Clamp to valid range
-    return max(0, min(config.max_score, round(score)))
+def classify_score(score: int, thresholds: dict[str, tuple[int, int]] | None = None) -> str:
+    """Classify a risk score into a risk level."""
+    if thresholds is None:
+        thresholds = DEFAULT_CLASSIFICATION_THRESHOLDS
+    for level, (low, high) in thresholds.items():
+        if low <= score <= high:
+            return level
+    if score == 0:
+        return "none"
+    if score >= 75:
+        return "critical"
+    if score >= 50:
+        return "high"
+    if score >= 25:
+        return "medium"
+    return "low"
 
 
 def compute_repo_score(findings: list[Finding], config: ScoringConfig) -> int:
@@ -182,7 +183,7 @@ def compute_repo_score(findings: list[Finding], config: ScoringConfig) -> int:
     2. For each unique credential, take the maximum finding score
     3. Sort scores descending
     4. Apply diminishing returns: sum(score_i * k^(i-1)) where k < 1
-    4. Normalize to 0-100 scale
+    5. Normalize to 0-100 scale
     """
     if not findings:
         return 0
@@ -217,26 +218,6 @@ def compute_repo_score(findings: list[Finding], config: ScoringConfig) -> int:
     return max(0, min(config.max_score, round(normalized)))
 
 
-def classify_score(score: int, thresholds: dict[str, tuple[int, int]] | None = None) -> str:
-    """Classify a risk score into a risk level."""
-    if thresholds is None:
-        thresholds = DEFAULT_CLASSIFICATION_THRESHOLDS
-
-    for level, (low, high) in thresholds.items():
-        if low <= score <= high:
-            return level
-    # Default fallback
-    if score == 0:
-        return "none"
-    if score >= 75:
-        return "critical"
-    if score >= 50:
-        return "high"
-    if score >= 25:
-        return "medium"
-    return "low"
-
-
 def compute_all_scores(
     findings: list[Finding], config: ScoringConfig | None = None
 ) -> tuple[list[Finding], int, str]:
@@ -257,3 +238,13 @@ def compute_all_scores(
     repo_classification = classify_score(repo_score, config.classification_thresholds)
 
     return findings, repo_score, repo_classification
+
+
+__all__ = [
+    "ScoringConfig",
+    "classify_score",
+    "compute_all_scores",
+    "compute_finding_score",
+    "compute_repo_score",
+    "compute_risk",
+]

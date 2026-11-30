@@ -1,6 +1,6 @@
 from pathlib import Path
+
 from leaklens.scanner import Scanner, ScanOptions
-from leaklens.models import ExposureStatus
 
 # Use test-repo as target
 repo_path = Path('test-repo')
