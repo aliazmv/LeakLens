@@ -15,7 +15,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -276,19 +276,58 @@ def iter_added_lines(repo: Path | str, **kwargs: object) -> Iterator[AddedLine]:
             yield AddedLine(commit=fd.commit, file=fd.file, line_no=line_no, text=text)
 
 
-def iter_head_blobs(
+@dataclass(frozen=True)
+class RefTip:
+    """A branch or tag and the commit at its tip."""
+
+    name: str  #: short name, e.g. ``main``, ``origin/release/1.x``, ``v1.0``
+    commit: str
+    kind: str  #: ``branch``, ``remote`` or ``tag``
+
+
+def list_ref_tips(repo: Path | str, include_tags: bool = False) -> list[RefTip]:
+    """Return every local branch, remote-tracking branch and (optionally) tag tip.
+
+    Symbolic refs such as ``origin/HEAD`` are skipped, and annotated tags are
+    peeled to their commit. Refs that do not point at a commit are ignored.
+    """
+    patterns = ["refs/heads", "refs/remotes"] + (["refs/tags"] if include_tags else [])
+    fields = (
+        "refname", "refname:short", "objecttype", "objectname",
+        "*objecttype", "*objectname", "symref",
+    )
+    fmt = "%00".join(f"%({name})" for name in fields)  # git expands %00 to a NUL byte
+    try:
+        out = run_git(repo, "for-each-ref", f"--format={fmt}", *patterns)
+    except GitError:
+        return []
+    tips: list[RefTip] = []
+    for line in out.splitlines():
+        parts = line.split("\x00")
+        if len(parts) != 7:
+            continue
+        full, short, otype, oid, ptype, poid, symref = parts
+        if symref:
+            continue
+        if otype == "tag":
+            otype, oid = ptype, poid
+        if otype != "commit" or not oid:
+            continue
+        kind = "tag" if full.startswith("refs/tags/") else (
+            "remote" if full.startswith("refs/remotes/") else "branch"
+        )
+        tips.append(RefTip(name=short, commit=oid, kind=kind))
+    return tips
+
+
+def list_tree_blobs(
     repo: Path | str,
+    rev: str = "HEAD",
     max_bytes: int = 2_000_000,
     path_filter: Callable[[str], bool] | None = None,
-) -> Iterator[tuple[str, str]]:
-    """Yield ``(path, text)`` for every text file in the HEAD tree (optionally filtered).
-
-    Uses ``git ls-tree`` + a single ``git cat-file --batch`` process. Binary
-    files (NUL byte in the first 8 KiB) and files over ``max_bytes`` are skipped.
-    """
-    if head_sha(repo) is None:
-        return
-    listing = run_git(repo, "ls-tree", "-r", "-z", "--long", "--full-tree", "HEAD")
+) -> list[tuple[str, str]]:
+    """Return ``(blob_sha, path)`` for every file in ``rev``'s tree up to ``max_bytes``."""
+    listing = run_git(repo, "ls-tree", "-r", "-z", "--long", "--full-tree", rev)
     entries: list[tuple[str, str]] = []
     for rec in listing.split("\x00"):
         if not rec or "\t" not in rec:
@@ -303,9 +342,14 @@ def iter_head_blobs(
         if path_filter is not None and not path_filter(path):
             continue
         entries.append((parts[2], path))
-    if not entries:
-        return
+    return entries
 
+
+def iter_blob_texts(repo: Path | str, shas: Iterable[str]) -> Iterator[tuple[str, str]]:
+    """Yield ``(sha, text)`` for each text blob, using one ``git cat-file --batch`` process.
+
+    Binary blobs (NUL byte in the first 8 KiB) and missing objects are skipped.
+    """
     proc = subprocess.Popen(
         [git_executable(), "-C", str(repo), "cat-file", "--batch"],
         stdin=subprocess.PIPE,
@@ -314,7 +358,7 @@ def iter_head_blobs(
     )
     assert proc.stdin is not None and proc.stdout is not None
     try:
-        for sha, path in entries:
+        for sha in shas:
             proc.stdin.write(f"{sha}\n".encode())
             proc.stdin.flush()
             header = proc.stdout.readline().decode("utf-8", "replace").split()
@@ -325,10 +369,33 @@ def iter_head_blobs(
             proc.stdout.read(1)  # trailing newline
             if b"\x00" in data[:8192]:
                 continue
-            yield path, data.decode("utf-8", "replace")
+            yield sha, data.decode("utf-8", "replace")
     finally:
         proc.stdin.close()
         if proc.poll() is None:
             proc.kill()
         proc.wait()
         proc.stdout.close()
+
+
+def iter_head_blobs(
+    repo: Path | str,
+    max_bytes: int = 2_000_000,
+    path_filter: Callable[[str], bool] | None = None,
+) -> Iterator[tuple[str, str]]:
+    """Yield ``(path, text)`` for every text file in the HEAD tree (optionally filtered).
+
+    Uses ``git ls-tree`` + a single ``git cat-file --batch`` process. Binary
+    files (NUL byte in the first 8 KiB) and files over ``max_bytes`` are skipped.
+    """
+    if head_sha(repo) is None:
+        return
+    entries = list_tree_blobs(repo, "HEAD", max_bytes=max_bytes, path_filter=path_filter)
+    if not entries:
+        return
+    paths_by_sha: dict[str, list[str]] = {}
+    for sha, path in entries:
+        paths_by_sha.setdefault(sha, []).append(path)
+    for sha, text in iter_blob_texts(repo, paths_by_sha):
+        for path in paths_by_sha[sha]:
+            yield path, text

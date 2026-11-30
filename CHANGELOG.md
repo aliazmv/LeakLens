@@ -4,6 +4,24 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+Exposure across every branch, not only HEAD.
+
+### Added
+- A secret removed from `HEAD` but still at the tip of another branch (an unmerged
+  `feature/*`, a `release/1.x`) is now **active**, not archived: anyone who checks out,
+  merges or deploys that branch can use it. Findings carry `active_refs` (the branches)
+  and `ref_locations` (`branch:path:line`), the impact text names the branches, and the
+  terminal, Markdown, HTML report, dashboard, DefectDojo description and alerts show
+  `active@<branch>`. The summary counts `active_other_refs`.
+- `exposure_refs` in `.leaklens.yml`: `head` (previous behaviour), `branches` (default)
+  or `all` (branches plus tags; annotated tags are peeled).
+- Each distinct blob is read once across all tips; more than 200 tips besides HEAD are
+  skipped with a warning in the scan's `errors`.
+
+### Changed
+- Demo repository: the Stripe key on the unmerged `feature/payments-v2` branch is now
+  active (9 active, 5 archived instead of 8 and 6). Severity counts are unchanged.
+
 ## [0.7.1] - 2026-11-21
 
 Fewer false positives from the generic password rule.

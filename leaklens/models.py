@@ -81,6 +81,8 @@ class ImpactRadius(BaseModel):
     files: int = 0
     days_exposed: int = 0
     in_head: bool = False
+    #: branches / tags whose tip still contains the secret
+    refs: int = 0
 
 
 class Finding(BaseModel):
@@ -117,8 +119,22 @@ class Finding(BaseModel):
     commits: list[str] = Field(default_factory=list)
     authors: list[str] = Field(default_factory=list)
     head_locations: list[str] = Field(default_factory=list)
+    #: branches (and tags, with ``exposure_refs: all``) whose tip still contains the secret
+    active_refs: list[str] = Field(default_factory=list)
+    #: ``ref:path:line`` locations at tips other than HEAD
+    ref_locations: list[str] = Field(default_factory=list)
     impact_radius: ImpactRadius = Field(default_factory=ImpactRadius)
     tags: list[str] = Field(default_factory=list)
+
+    @property
+    def exposure_label(self) -> str:
+        """``active``, ``archived``, or ``active@<branch>`` when only another branch has it."""
+        if self.exposure_status == ExposureStatus.ACTIVE and self.active_refs and (
+            not self.impact_radius.in_head
+        ):
+            extra = f"+{len(self.active_refs) - 1}" if len(self.active_refs) > 1 else ""
+            return f"active@{self.active_refs[0]}{extra}"
+        return self.exposure_status.value
 
     @property
     def confidence_label(self) -> str:
@@ -151,6 +167,8 @@ class RepoSummary(BaseModel):
     by_severity: dict[str, int] = Field(default_factory=dict)
     by_category: dict[str, int] = Field(default_factory=dict)
     active: int = 0
+    #: active findings that are no longer in HEAD but remain at another branch/tag tip
+    active_other_refs: int = 0
     archived: int = 0
     breached: int = 0
     verified_live: int = 0
@@ -198,6 +216,11 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
         by_severity=by_sev,
         by_category=dict(sorted(by_cat.items(), key=lambda kv: -kv[1])),
         active=sum(1 for f in findings if f.exposure_status == ExposureStatus.ACTIVE),
+        active_other_refs=sum(
+            1
+            for f in findings
+            if f.exposure_status == ExposureStatus.ACTIVE and not f.impact_radius.in_head
+        ),
         archived=sum(1 for f in findings if f.exposure_status == ExposureStatus.ARCHIVED),
         breached=sum(1 for f in findings if f.breach_status == BreachStatus.FOUND),
         verified_live=sum(1 for f in findings if f.verification == VerificationStatus.LIVE),

@@ -53,10 +53,13 @@ Git history ──► 1. Read ──► 2. Detect ──► 3. Filter ──► 
 3. **Filter.** False positives are dropped: placeholders (`password="changeme"`),
    variables (`${API_KEY}`, `$PWD`), code references (`os.environ["TOKEN"]`), test
    fixtures, allowlists and inline `# leaklens:ignore`.
-4. **Prioritize.** Each secret is checked against the current `HEAD`:
-   - **Active**: still in the code today. Most urgent, so severity is raised one level.
-   - **Archived**: deleted later but still in history. Anyone with a clone can recover it,
-     so it is never rated below `medium`.
+4. **Prioritize.** Each secret is checked against the current `HEAD` and the tip of every
+   branch (and, with `exposure_refs: all`, every tag):
+   - **Active**: still in the code today, in `HEAD` or on a branch such as an unmerged
+     `feature/*` or `release/1.x` (shown as `active@feature/x`). Most urgent, so severity
+     is raised one level.
+   - **Archived**: deleted from every tip but still in history. Anyone with a clone can
+     recover it, so it is never rated below `medium`.
    - Opt-in checks: breached passwords (HIBP, k-anonymity) and token liveness (`--verify`).
      Either one makes the finding `critical`.
 5. **Report.** Terminal table, HTML, JSON and SARIF (GitHub Security tab). Secrets are
@@ -120,7 +123,7 @@ command: which secrets leaked, whether they are still active, and what to fix fi
 ### Final Project MVP Expectations
 - [x] **Multi-Repository Detection Engine:** Engine capable of scanning multiple repositories concurrently (`leaklens scan-multi`), supporting directories or `repos.txt`, producing per-repo reports and an aggregated `leaklens-multi-summary.json`.
 - [x] **Credential Cross-Checking:** Compare leaked credentials against open breach databases (Have I Been Pwned Pwned Passwords via privacy-preserving **k-anonymity**) and cross-check pinned dependencies against OSV.dev advisories, with opt-in live token verification (`--verify`).
-- [x] **Exposure Prioritization:** Differentiate between **active** exposures (present in current `HEAD`, exploitable immediately) and **archived** exposures (deleted from HEAD but recoverable from history), escalating severity accordingly and quantifying blast-radius impact (commits, authors, files, days exposed).
+- [x] **Exposure Prioritization:** Differentiate between **active** exposures (present in current `HEAD` or at any branch tip, exploitable immediately) and **archived** exposures (deleted from HEAD but recoverable from history), escalating severity accordingly and quantifying blast-radius impact (commits, authors, files, days exposed).
 - [x] **CI/CD Integration:** Enforce automated policy gates in CI/CD pipelines via a reusable **GitHub Action** (`action.yml`) with configurable failure thresholds (`--fail-on critical|high|medium`), standard exit codes (`0` clean, `1` breach, `2` error), and ready-to-use GitLab CI / Jenkins templates.
 - [x] **Results Dashboard:** Provide a modern web-based results dashboard (FastAPI + client-side rendered SPA) with real-time filtering, repository overviews, and actionable, provider-specific remediation guides (`remediation/guides.yaml`).
 
@@ -136,7 +139,7 @@ flowchart LR
     C --> C2["entropy.py<br/>Shannon base64/hex"]
     C1 & C2 --> C3["filters.py<br/>placeholders, test paths, allowlist, ignore"]
     C3 --> D["scanner.py<br/>dedup fingerprint+file, first/last seen"]
-    D --> E["git/exposure.py<br/>HEAD tree index: active vs archived"]
+    D --> E["git/exposure.py<br/>HEAD + branch tip index: active vs archived"]
     E --> F["scoring/severity.py<br/>severity, confidence, impact radius"]
     F --> G{opt-in intel}
     G --> G1[intel/breach.py HIBP k-anon]
@@ -496,7 +499,7 @@ docker compose up      # 16-commit demo repo with 14 planted FAKE secrets -> sca
 +--------------------------------------- LeakLens scan summary ---------------------------------------+
 | demo-repo  (git-history, 16 commits, 55 added lines, 0.1s)                                          |
 | Findings: 14   critical: 6   high: 6   medium: 2   low: 0                                           |
-| Active (in HEAD): 8   Archived (history only): 6                                                    |
+| Active: 9   Archived (history only): 5   Active only on other branches: 1                            |
 +-----------------------------------------------------------------------------------------------------+
 | Severity | Rule                   | Location             | Exposure | Secret             | Commit   |
 |----------+------------------------+----------------------+----------+--------------------+----------|
@@ -505,7 +508,7 @@ docker compose up      # 16-commit demo repo with 14 planted FAKE secrets -> sca
 | CRITICAL | aws-secret-access-key  | app/settings.py:2    | active   | OAYG****9D #ccb57b | 803d7a88 |
 | CRITICAL | database-uri           | docker-compose.yml:5 | active   | F4u1****Dm #d0ab8d | ba944f4e |
 | CRITICAL | stripe-live-secret-key | .env:2               | archived | sk_l****gC #e9e5e8 | b1cc8d39 |
-| CRITICAL | stripe-live-secret-key | app/payments.py:1    | archived | sk_l****af #8f6f15 | a9d58031 |
+| CRITICAL | stripe-live-secret-key | app/payments.py:1    | active@feature/payments-v2 | sk_l****af #8f6f15 | a9d58031 |
 | HIGH     | slack-webhook          | app/notify.py:1      | active   | http****Eq #dbf809 | ba944f4e |
 +-----------------------------------------------------------------------------------------------------+
 ... and 7 more (see the reports)
@@ -683,6 +686,17 @@ threshold, entropy thresholds, excluded paths, and an allowlist by fingerprint, 
 regex or commit. Suppress a single line with `# leaklens:ignore`
 (`pragma: allowlist secret` and `gitleaks:allow` are also honored).
 
+`exposure_refs` decides which code counts as "today" for the active/archived label:
+
+| Value | A secret is active when it is still at the tip of |
+|---|---|
+| `head` | `HEAD` only (behaviour before v0.8.0) |
+| `branches` (default) | `HEAD` or any local or remote-tracking branch |
+| `all` | `HEAD`, any branch or any tag (released versions) |
+
+Each distinct file is read once however many branches share it. Up to 200 tips besides
+`HEAD` are checked; if a repository has more, the scan says so in its warnings.
+
 ## Security notes
 
 - **No full secrets anywhere.** Reports, terminal output, SARIF, the dashboard and logs only
@@ -707,7 +721,7 @@ regex or commit. Suppress a single line with `# leaklens:ignore`
 ```bash
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"     # Windows: .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.venv/bin/pytest                      # 145 tests: unit, real-git integration, end-to-end demo, mocked network
+.venv/bin/pytest                      # 153 tests: unit, real-git integration, end-to-end demo, mocked network
 .venv/bin/ruff check .                # lint rules in pyproject.toml; .editorconfig for editors
 .venv/bin/leaklens scan . --fail-on high   # self-scan of the full history, as CI does
 ```
@@ -728,7 +742,7 @@ leaklens/
   masking.py              masking, fingerprints, line redaction
   fakes.py / demo.py      runtime fake-secret generators and demo repo builder
   git/history.py          streaming git log parser, HEAD blob reader
-  git/exposure.py         active vs archived (HEAD tree index)
+  git/exposure.py         active vs archived (HEAD and branch/tag tip index)
   detectors/rules.yaml    rule library
   detectors/regex.py      rule engine, keyword prefilter, PEM reassembly
   detectors/entropy.py    Shannon entropy + generic high-entropy detector

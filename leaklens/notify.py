@@ -207,6 +207,8 @@ def _bold(text: str, style: str) -> str:
 
 def _finding_lines(f: Finding, style: str, multi: bool) -> list[str]:
     exposure = "active" if f.exposure_status == ExposureStatus.ACTIVE else "archived"
+    if f.exposure_status == ExposureStatus.ACTIVE and f.active_refs and not f.impact_radius.in_head:
+        exposure = f"active on {f.active_refs[0]}"
     where = f"{f.repo}/{f.file}" if multi else f.file
     return [
         f"• {_bold(f.severity.value.upper(), style)} · {_esc(f.rule_name, style)}"
@@ -232,7 +234,7 @@ def render_text(alert: Alert, style: str = "plain", top: int | None = None) -> s
         lines += [
             f"{_bold(str(alert.total), style)} findings · {alert.unique} unique secrets",
             sev,
-            f"active (in HEAD) {alert.active} · archived (history only) {alert.archived}",
+            f"active {alert.active} · archived (history only) {alert.archived}",
         ]
     else:
         lines.append("No secrets found.")

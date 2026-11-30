@@ -99,7 +99,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
     <div class="card high"><div class="label">High</div><div class="value">{{ sev.high }}</div></div>
     <div class="card medium"><div class="label">Medium</div><div class="value">{{ sev.medium }}</div></div>
     <div class="card low"><div class="label">Low</div><div class="value">{{ sev.low }}</div></div>
-    <div class="card active"><div class="label">Active (in HEAD)</div><div class="value">{{ summary.active }}</div></div>
+    <div class="card active"><div class="label">Active{% if summary.active_other_refs %} ({{ summary.active_other_refs }} only on branches){% endif %}</div><div class="value">{{ summary.active }}</div></div>
     <div class="card"><div class="label">Archived (history)</div><div class="value">{{ summary.archived }}</div></div>
     {% if summary.breached %}<div class="card critical"><div class="label">Breached</div><div class="value">{{ summary.breached }}</div></div>{% endif %}
   </section>
@@ -142,6 +142,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
           <td>{{ f.rule_name }}<br><span class="meta mono">{{ f.rule_id }}</span></td>
           <td class="file mono">{{ f.file }}:{{ f.line }}</td>
           <td><span class="exp exp-{{ f.exposure_status.value }}">{{ f.exposure_status.value|upper }}</span>
+            {% if f.exposure_status.value == "active" and f.active_refs and not f.impact_radius.in_head %}<br><span class="meta mono">on {{ f.active_refs|first }}{% if f.active_refs|length > 1 %} +{{ f.active_refs|length - 1 }}{% endif %}</span>{% endif %}
             {% if f.breach_status.value == "found" %}<br><span class="chip sev-critical">breached</span>{% endif %}
             {% if f.verification.value == "live" %}<br><span class="chip sev-critical">live</span>{% endif %}</td>
           <td class="mono">{{ f.secret_masked }}</td>
@@ -163,6 +164,8 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
                   <dt>Last seen</dt><dd class="mono">{{ f.last_seen_commit|short(12) }} ({{ f.last_seen_date|date }})</dd>
                   <dt>Occurrences</dt><dd>{{ f.occurrences }} commit(s), {{ f.impact_radius.authors }} author(s), {{ f.impact_radius.files }} file(s)</dd>
                   <dt>In HEAD at</dt><dd class="mono">{{ f.head_locations|join(", ") or "-" }}</dd>
+                  {% if f.active_refs %}<dt>Active on</dt><dd class="mono">{{ f.active_refs|join(", ") }}</dd>{% endif %}
+                  {% if f.ref_locations %}<dt>Other tips at</dt><dd class="mono">{{ f.ref_locations|join(", ") }}</dd>{% endif %}
                   <dt>Entropy</dt><dd>{{ "%.2f"|format(f.entropy) }} bits/char</dd>
                   <dt>Confidence</dt><dd>{{ "%.2f"|format(f.confidence) }} ({{ f.confidence_label }})</dd>
                   <dt>Breach / verify</dt><dd>{{ f.breach_status.value }} / {{ f.verification.value }}</dd>
