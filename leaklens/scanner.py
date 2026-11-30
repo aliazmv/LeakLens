@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from leaklens import __version__
+from leaklens.baseline import Baseline, apply_baseline
 from leaklens.config import LeakLensConfig, load_config
 from leaklens.detectors.pipeline import Candidate, DetectionPipeline
 from leaklens.git import history
@@ -50,6 +51,8 @@ class ScanOptions:
     no_git: bool = False
     repo_name: str | None = None
     config_path: Path | None = None
+    #: accepted findings; matching findings are marked ``baselined`` and skip the gate
+    baseline: Baseline | None = None
 
 
 @dataclass
@@ -229,6 +232,11 @@ class Scanner:
             "rules": len(self.pipeline.engine.rules),
             "filtered": dict(sorted(self.pipeline.rejected.items())),
         }
+        if self.options.baseline is not None:
+            baseline = self.options.baseline
+            result.settings["baseline"] = str(baseline.path) if baseline.path else "baseline"
+            result.settings["baseline_entries"] = len(baseline.entries)
+            result.settings["baselined"] = apply_baseline(baseline, result.findings)
         return result
 
     # ------------------------------------------------------------------ collection

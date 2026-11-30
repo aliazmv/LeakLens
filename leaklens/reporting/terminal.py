@@ -71,8 +71,15 @@ def print_staged(result: ScanResult, console: Console, top: int = 50) -> None:
     console.print(Panel(STAGED_FIX_HINT, title="Next steps", border_style="yellow"))
 
 
-def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
-    """Print a summary panel and the top findings table (masked values only)."""
+def print_summary(
+    result: ScanResult, console: Console, top: int = 25, show_baselined: bool = False
+) -> None:
+    """Print a summary panel and the top findings table (masked values only).
+
+    Findings accepted in a baseline are hidden unless ``show_baselined`` is set; the
+    panel always shows the ``New: N   Baselined: M`` split so a suppressed finding is
+    never invisible.
+    """
     s = result.summary
     sev = s.by_severity
     head = Text()
@@ -84,6 +91,9 @@ def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
     head.append(f"Findings: {s.total}")
     if s.unique_secrets and s.unique_secrets < s.total:
         head.append(f" ({s.unique_secrets} unique secrets)", style="dim")
+    if s.baselined or "baseline" in result.settings:
+        head.append(f"   New: {s.new}")
+        head.append(f"   Baselined: {s.baselined}", style="dim")
     head.append("   ")
     for name in ("critical", "high", "medium", "low"):
         head.append(f"{name}: {sev.get(name, 0)}", style=SEV_STYLE[name])
@@ -98,6 +108,17 @@ def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
     if not result.findings:
         console.print("[green]No secrets found.[/green]")
         return
+    findings = (
+        result.findings
+        if show_baselined
+        else [f for f in result.findings if not f.baselined]
+    )
+    if not findings:
+        console.print(
+            f"[dim]All {len(result.findings)} finding(s) are accepted in the baseline "
+            "(--show-baselined lists them). Rotate them anyway.[/dim]"
+        )
+        return
     table = Table(show_lines=False, header_style="bold")
     table.add_column("Severity", no_wrap=True)
     table.add_column("Rule", overflow="fold")
@@ -105,20 +126,30 @@ def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
     table.add_column("Exposure", no_wrap=True)
     table.add_column("Secret", no_wrap=True)
     table.add_column("Commit", no_wrap=True)
-    for f in result.findings[:top]:
-        exp_style = "bold red" if f.exposure_status == ExposureStatus.ACTIVE else "dim"
+    for f in findings[:top]:
+        if f.baselined:
+            exp_style = "dim"
+            exposure = f"{f.exposure_label} (baselined)"
+        else:
+            exp_style = "bold red" if f.exposure_status == ExposureStatus.ACTIVE else "dim"
+            exposure = f.exposure_label
         table.add_row(
             Text(f.severity.value.upper(), style=SEV_STYLE[f.severity.value]),
             f.rule_id,
             f"{f.file}:{f.line}",
-            Text(f.exposure_label, style=exp_style),
+            Text(exposure, style=exp_style),
             # short fingerprint: look-alike masks (every PEM body starts "MIIE") stay distinct
             Text.assemble(f.secret_masked, (f" #{f.fingerprint[:6]}", "dim")),
             f.commit_sha[:8],
         )
     console.print(table)
-    if len(result.findings) > top:
-        console.print(f"[dim]... and {len(result.findings) - top} more (see the reports)[/dim]")
+    if len(findings) > top:
+        console.print(f"[dim]... and {len(findings) - top} more (see the reports)[/dim]")
+    if s.baselined and not show_baselined:
+        console.print(
+            f"[dim]{s.baselined} baselined finding(s) hidden; --show-baselined lists "
+            "them.[/dim]"
+        )
     if s.unique_secrets < s.total:
         console.print(
             f"[dim]One finding per file a secret appears in: {s.total} findings = "
