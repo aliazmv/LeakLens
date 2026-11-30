@@ -7,7 +7,7 @@ FROM python:3.12-slim
 
 LABEL org.opencontainers.image.title="LeakLens" \
       org.opencontainers.image.description="Git-history secret detection and exposure prioritization" \
-      org.opencontainers.image.source="https://github.com/lalamaharramli/LeakLens" \
+      org.opencontainers.image.source="https://github.com/aliazmv/LeakLens" \
       org.opencontainers.image.licenses="MIT"
 
 # git is the only system dependency. Mounted repositories are owned by the host user,

@@ -2,8 +2,8 @@
 
 **Git-History Secret Detection and Exposure Prioritization for DevSecOps**
 
-[![LeakLens CI](https://github.com/lalamaharramli/LeakLens/actions/workflows/leaklens.yml/badge.svg)](https://github.com/lalamaharramli/LeakLens/actions/workflows/leaklens.yml)
-[![Docker image](https://github.com/lalamaharramli/LeakLens/actions/workflows/docker.yml/badge.svg)](https://github.com/lalamaharramli/LeakLens/actions/workflows/docker.yml)
+[![LeakLens CI](https://github.com/aliazmv/LeakLens/actions/workflows/leaklens.yml/badge.svg)](https://github.com/aliazmv/LeakLens/actions/workflows/leaklens.yml)
+[![Docker image](https://github.com/aliazmv/LeakLens/actions/workflows/docker.yml/badge.svg)](https://github.com/aliazmv/LeakLens/actions/workflows/docker.yml)
 [![Docker Hub](https://img.shields.io/badge/docker-aliazmv%2Fleaklens-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/aliazmv/leaklens)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -72,7 +72,7 @@ finding returns exit code 1 and stops the pipeline. Exit 0 = clean, 2 = scan err
 
 ```
 GitHub repository (source)                 Docker Hub (ready-to-run tool)
-lalamaharramli/LeakLens   ──── build ────► aliazmv/leaklens  (public, amd64 + arm64)
+aliazmv/LeakLens   ──── build ────► aliazmv/leaklens  (public, amd64 + arm64)
                                                    ▲
                                                    │ docker pull
                                    developers, demos and CI pipelines
@@ -189,12 +189,12 @@ first run.
 
 ```bash
 # Linux / macOS
-curl -fsSL https://raw.githubusercontent.com/lalamaharramli/LeakLens/main/bin/leaklens -o ~/.local/bin/leaklens
+curl -fsSL https://raw.githubusercontent.com/aliazmv/LeakLens/main/bin/leaklens -o ~/.local/bin/leaklens
 chmod +x ~/.local/bin/leaklens
 ```
 ```powershell
 # Windows (PowerShell)
-iwr https://raw.githubusercontent.com/lalamaharramli/LeakLens/main/bin/leaklens.cmd -OutFile $env:LOCALAPPDATA\Microsoft\WindowsApps\leaklens.cmd
+iwr https://raw.githubusercontent.com/aliazmv/LeakLens/main/bin/leaklens.cmd -OutFile $env:LOCALAPPDATA\Microsoft\WindowsApps\leaklens.cmd
 ```
 
 **Step 2. Scan a repository:**
@@ -227,7 +227,7 @@ docker compose down -v   # stop
 ### B. Python (no Docker)
 
 ```powershell
-git clone https://github.com/lalamaharramli/LeakLens.git leaklens
+git clone https://github.com/aliazmv/LeakLens.git leaklens
 cd leaklens
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dashboard]"     # Linux/macOS: .venv/bin/python
@@ -258,7 +258,7 @@ README. Commands are for **Windows PowerShell**; Linux/macOS equivalents are in 
 
 ```powershell
 cd $HOME                                   # Linux/macOS: cd ~
-git clone https://github.com/lalamaharramli/LeakLens.git leaklens
+git clone https://github.com/aliazmv/LeakLens.git leaklens
 cd leaklens
 python -m venv .venv                       # Linux/macOS: python3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dashboard]"      # Linux/macOS: .venv/bin/pip install -e ".[dashboard]"
@@ -551,7 +551,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
-      - uses: lalamaharramli/LeakLens@v0.7.1
+      - uses: aliazmv/LeakLens@v0.7.1
         with:
           fail-on: high             # critical|high|medium|low|none
           format: json,html,sarif

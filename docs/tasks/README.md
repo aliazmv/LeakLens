@@ -21,7 +21,7 @@ rebase edin (aşağıda, "Merge qaydası").
 ## 1. Quraşdırma (bir dəfə)
 
 ```powershell
-git clone https://github.com/lalamaharramli/LeakLens.git
+git clone https://github.com/aliazmv/LeakLens.git
 cd LeakLens
 git checkout feat/<sizin-branch>          # məs. feat/risk-score
 python -m venv .venv
