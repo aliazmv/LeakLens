@@ -25,6 +25,8 @@ _LOG_FORMAT = "%x01LEAKLENS%x01%H%x01%an%x01%aI"
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _URL_RE = re.compile(r"^(?:https?://|ssh://|git://|git@[^:]+:|file://)")
 MAX_LINES_PER_CHUNK = 20_000
+#: pseudo ``commit_sha`` of a staged-scan finding: the line is not committed yet.
+STAGED_SHA = "STAGED"
 
 
 class GitError(RuntimeError):
@@ -155,6 +157,120 @@ def _clean_path(raw: str) -> str | None:
     return raw
 
 
+class _DiffParser:
+    """Incremental parser for ``git log -p`` and ``git diff --cached`` output.
+
+    The caller feeds decoded output lines and receives a :class:`FileDiff` each time one
+    file's diff is complete. Both the history scan and the staged scan use this one state
+    machine, so hunk headers, renames, binary files and content lines are read with
+    exactly the same rules; only the source of the lines differs.
+    """
+
+    def __init__(
+        self,
+        commit: CommitInfo | None = None,
+        max_line_length: int = 4000,
+        stats: dict[str, int] | None = None,
+    ) -> None:
+        self.commit = commit
+        self.max_line_length = max_line_length
+        self.counters = stats if stats is not None else {}
+        self.counters.setdefault("commits", 0)
+        self.counters.setdefault("lines", 0)
+        self._current: FileDiff | None = None
+        self._in_header = False
+        self._next_line = 0
+
+    def feed(self, line: str) -> FileDiff | None:
+        """Parse one output line; return a completed :class:`FileDiff`, if any."""
+        if line.startswith(_COMMIT_MARK):
+            done = self._flush()
+            parts = line[len(_COMMIT_MARK) :].split("\x01")
+            self.commit = CommitInfo(
+                sha=parts[0] if parts else "",
+                author=parts[1] if len(parts) > 1 else "",
+                date=_parse_date(parts[2]) if len(parts) > 2 else None,
+            )
+            self.counters["commits"] += 1
+            return done
+
+        if line.startswith("diff --git "):
+            done = self._flush()
+            self._in_header = True
+            return done
+
+        if self._in_header:
+            if line.startswith("+++ "):
+                path = _clean_path(line[4:])
+                self._current = FileDiff(self.commit, path) if (path and self.commit) else None
+                return None
+            if not line.startswith("@@"):
+                return None  # ---, index, mode, rename, "Binary files ... differ"
+            self._in_header = False
+
+        if line.startswith("@@"):
+            m = _HUNK_RE.match(line)
+            self._next_line = int(m.group(1)) if m else 0
+            return None
+
+        if self._current is None or not line.startswith("+"):
+            return None
+        text = line[1:]
+        if len(text) > self.max_line_length:
+            text = text[: self.max_line_length]
+        self._current.lines.append((self._next_line, text))
+        self.counters["lines"] += 1
+        self._next_line += 1
+        if len(self._current.lines) >= MAX_LINES_PER_CHUNK:
+            done, self._current = self._current, FileDiff(self.commit, self._current.file)
+            return done
+        return None
+
+    def close(self) -> FileDiff | None:
+        """Return the last file diff when the output ends."""
+        return self._flush()
+
+    def _flush(self) -> FileDiff | None:
+        done = self._current
+        self._current = None
+        return done if done is not None and done.lines else None
+
+
+def _stream_diffs(
+    cmd: list[str], parser: _DiffParser, *, label: str, tolerate: str = ""
+) -> Iterator[FileDiff]:
+    """Run ``cmd``, feed its stdout to ``parser`` and yield every completed diff.
+
+    ``tolerate`` is an error-text fragment that is not treated as a failure (``git log``
+    on a repository without commits).
+    """
+    with tempfile.TemporaryFile() as err_buf:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err_buf)
+        assert proc.stdout is not None
+        try:
+            for raw in proc.stdout:
+                line = raw.decode("utf-8", "replace").rstrip("\n")
+                if line.endswith("\r"):
+                    line = line[:-1]
+                done = parser.feed(line)
+                if done is not None:
+                    yield done
+            done = parser.close()
+            if done is not None:
+                yield done
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            proc.stdout.close()
+        err_buf.seek(0)
+        err = err_buf.read().decode("utf-8", "replace").strip()
+        # (If the consumer stops early, GeneratorExit propagates through the
+        # ``finally`` above and this check is never reached.)
+        if proc.returncode != 0 and (not tolerate or tolerate not in err):
+            raise GitError(f"{label} failed (exit {proc.returncode}): {err}")
+
+
 def iter_file_diffs(
     repo: Path | str,
     since: str | None = None,
@@ -191,82 +307,56 @@ def iter_file_diffs(
     if max_commits:
         cmd.append(f"--max-count={int(max_commits)}")
 
-    counters = stats if stats is not None else {}
-    counters.setdefault("commits", 0)
-    counters.setdefault("lines", 0)
+    parser = _DiffParser(max_line_length=max_line_length, stats=stats)
+    yield from _stream_diffs(
+        cmd, parser, label="git log", tolerate="does not have any commits"
+    )
 
-    with tempfile.TemporaryFile() as err_buf:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err_buf)
-        assert proc.stdout is not None
-        commit: CommitInfo | None = None
-        current: FileDiff | None = None
-        in_header = False
-        next_line = 0
-        try:
-            for raw in proc.stdout:
-                line = raw.decode("utf-8", "replace").rstrip("\n")
-                if line.endswith("\r"):
-                    line = line[:-1]
 
-                if line.startswith(_COMMIT_MARK):
-                    if current is not None and current.lines:
-                        yield current
-                    current = None
-                    parts = line[len(_COMMIT_MARK) :].split("\x01")
-                    sha = parts[0] if parts else ""
-                    author = parts[1] if len(parts) > 1 else ""
-                    date = _parse_date(parts[2]) if len(parts) > 2 else None
-                    commit = CommitInfo(sha=sha, author=author, date=date)
-                    counters["commits"] += 1
-                    continue
+def iter_staged_diffs(
+    repo: Path | str,
+    max_line_length: int = 4000,
+    stats: dict[str, int] | None = None,
+) -> Iterator[FileDiff]:
+    """Stream the added lines of the **staged** diff only (index versus HEAD).
 
-                if line.startswith("diff --git "):
-                    if current is not None and current.lines:
-                        yield current
-                    current = None
-                    in_header = True
-                    continue
+    Runs ``git diff --cached --unified=0`` and reuses :class:`_DiffParser`, so a staged
+    scan reads hunks exactly like the history scan. Unstaged work-tree edits, untracked
+    files and every existing commit are ignored: this is what ``git commit`` would add.
 
-                if in_header:
-                    if line.startswith("+++ "):
-                        path = _clean_path(line[4:])
-                        current = FileDiff(commit, path) if (path and commit) else None
-                        continue
-                    if line.startswith("@@"):
-                        in_header = False
-                    else:
-                        continue  # ---, index, mode, rename, "Binary files ... differ"
-
-                if line.startswith("@@"):
-                    m = _HUNK_RE.match(line)
-                    next_line = int(m.group(1)) if m else 0
-                    continue
-
-                if current is None:
-                    continue
-                if line.startswith("+"):
-                    text = line[1:]
-                    if len(text) > max_line_length:
-                        text = text[:max_line_length]
-                    current.lines.append((next_line, text))
-                    counters["lines"] += 1
-                    next_line += 1
-                    if len(current.lines) >= MAX_LINES_PER_CHUNK:
-                        yield current
-                        current = FileDiff(current.commit, current.file)
-            if current is not None and current.lines:
-                yield current
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-            proc.wait()
-            proc.stdout.close()
-        err_buf.seek(0)
-        err = err_buf.read().decode("utf-8", "replace").strip()
-        # (If the consumer stops early, GeneratorExit propagates through the
-        # ``finally`` above and this check is never reached.)
-        if proc.returncode != 0 and "does not have any commits" not in err:
-            raise GitError(f"git log failed (exit {proc.returncode}): {err}")
+    Every :class:`FileDiff` carries the pseudo commit ``STAGED``, because the line is not
+    committed yet. Deleted files and deleted lines produce no added lines, so a removal
+    can never look like a new exposure. An index with unresolved merge conflicts is
+    rejected instead of being parsed as a combined diff.
+    """
+    if not is_git_repo(repo):
+        raise GitError(f"not a git repository: {repo}")
+    unmerged = run_git(repo, "diff", "--cached", "--name-only", "--diff-filter=U")
+    if unmerged.strip():
+        raise GitError(
+            "the index has unresolved merge conflicts; resolve them and re-add the files "
+            "before scanning staged changes"
+        )
+    cmd = [
+        git_executable(),
+        "-C",
+        str(repo),
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "--cached",
+        "--no-color",
+        "--unified=0",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--diff-filter=ACMR",
+    ]
+    parser = _DiffParser(
+        commit=CommitInfo(sha=STAGED_SHA, author="", date=None),
+        max_line_length=max_line_length,
+        stats=stats,
+    )
+    yield from _stream_diffs(cmd, parser, label="git diff --cached")
 
 
 def iter_added_lines(repo: Path | str, **kwargs: object) -> Iterator[AddedLine]:

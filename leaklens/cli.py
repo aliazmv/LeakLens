@@ -67,9 +67,18 @@ def _fail(msg: str) -> typer.Exit:
 
 @app.command()
 def scan(
-    target: str = typer.Argument(..., help="Local repository path, bare repo, or git URL."),
-    fmt: str = typer.Option("json,html", "--format", "-f", help="json,html,sarif,defectdojo"),
+    target: str = typer.Argument(
+        ".", help="Local repository path, bare repo, or git URL (default: current folder)."
+    ),
+    fmt: str | None = typer.Option(
+        None, "--format", "-f",
+        help="json,html,sarif,defectdojo (default: json,html; none with --staged).",
+    ),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
+    staged: bool = typer.Option(
+        False, "--staged",
+        help="Scan only the staged lines of the next commit (no history, no reports).",
+    ),
     fail_on: str | None = typer.Option(
         None, "--fail-on", help="critical|high|medium|low|none (default: config, else high)."
     ),
@@ -109,18 +118,41 @@ def scan(
         "findings", "--notify-on", help="When to alert: findings|fail|always."
     ),
 ) -> None:
-    """Scan a repository's FULL Git history for secrets and gate on severity."""
+    """Scan a repository's FULL Git history for secrets and gate on severity.
+
+    With ``--staged`` only the lines the next ``git commit`` would add are scanned, which
+    makes the command usable as a pre-commit hook. The policy gate, exit codes (0/1/2),
+    masking and allowlists are identical in both modes.
+    """
     import os
 
     from leaklens.config import load_config
     from leaklens.git.history import GitError
     from leaklens.reporting import parse_formats, write_reports
     from leaklens.reporting.policy import evaluate_gate
-    from leaklens.reporting.terminal import print_summary
+    from leaklens.reporting.terminal import print_staged, print_summary
     from leaklens.scanner import Scanner, ScanOptions
 
     try:
-        formats = parse_formats(fmt)
+        if staged:
+            conflicting = [
+                name
+                for name, used in (
+                    ("--since", since is not None),
+                    ("--max-commits", max_commits is not None),
+                    ("--check-breach", check_breach),
+                    ("--check-osv", check_osv),
+                    ("--verify", verify),
+                    ("--no-git", no_git),
+                )
+                if used
+            ]
+            if conflicting:
+                raise ValueError(
+                    f"--staged scans only the index and cannot be combined with "
+                    f"{', '.join(conflicting)}"
+                )
+        formats = parse_formats(fmt if fmt is not None else ("" if staged else "json,html"))
         local = Path(target)
         cfg = load_config(config, repo_path=local if local.is_dir() else None)
         if min_confidence is not None:
@@ -149,18 +181,25 @@ def scan(
         config_path=config,
     )
     try:
-        with err_console.status("Scanning history...") as status:
-            def progress(n: int) -> None:
-                status.update(f"Scanning history... {n} commits")
+        if staged:
+            with err_console.status("Scanning staged changes..."):
+                result = Scanner(cfg, options).scan_staged(target)
+        else:
+            with err_console.status("Scanning history...") as status:
+                def progress(n: int) -> None:
+                    status.update(f"Scanning history... {n} commits")
 
-            result = Scanner(cfg, options, progress=progress).scan(target)
+                result = Scanner(cfg, options, progress=progress).scan(target)
     except (GitError, FileNotFoundError, ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
 
-    written = write_reports(result, out, formats)
+    written = write_reports(result, out, formats) if formats else []
     gate = evaluate_gate(result, threshold, cfg.min_confidence)
     if not quiet:
-        print_summary(result, console, top=top)
+        if staged:
+            print_staged(result, console, top=top)
+        else:
+            print_summary(result, console, top=top)
         for p in written:
             console.print(f"[dim]report:[/dim] {p}")
     for warning in result.errors:

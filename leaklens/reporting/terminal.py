@@ -19,6 +19,57 @@ SEV_STYLE = {
     "low": "cyan",
 }
 
+#: shown once below a staged scan, never per finding, so the output stays short
+STAGED_FIX_HINT = (
+    "1. Rotate the credential - assume it is already compromised.\n"
+    "2. Keep it out of the commit: load it from an environment variable or a secrets "
+    "manager, and add the file to .gitignore.\n"
+    "3. False positive? Append '# leaklens:ignore' to that line (it stays visible in "
+    "review). Do not use 'git commit --no-verify': it skips every check, not just this one."
+)
+
+
+def print_staged(result: ScanResult, console: Console, top: int = 50) -> None:
+    """Print the compact, redacted result of ``leaklens scan --staged``.
+
+    Only the file, line, rule, masked value and short fingerprint are shown; the full
+    secret is never printed, and the fix guidance is printed once instead of per finding.
+    """
+    s = result.summary
+    sev = s.by_severity
+    head = Text()
+    head.append(f"{result.repo}", style="bold")
+    head.append(
+        f"  (staged, {result.settings.get('staged_files', 0)} file(s), "
+        f"{result.lines_scanned} added line(s), {result.duration_seconds:.2f}s)\n"
+    )
+    head.append(f"Findings: {s.total}   ")
+    for name in ("critical", "high", "medium", "low"):
+        head.append(f"{name}: {sev.get(name, 0)}", style=SEV_STYLE[name])
+        head.append("   ")
+    console.print(Panel(head, title="LeakLens staged scan", border_style="blue"))
+
+    if not result.findings:
+        console.print("[green]No staged secrets: nothing to block.[/green]")
+        return
+
+    table = Table(show_lines=False, header_style="bold")
+    table.add_column("Severity", no_wrap=True)
+    table.add_column("Rule", overflow="fold")
+    table.add_column("Location", overflow="fold")
+    table.add_column("Secret", no_wrap=True)
+    for f in result.findings[:top]:
+        table.add_row(
+            Text(f.severity.value.upper(), style=SEV_STYLE[f.severity.value]),
+            f.rule_id,
+            f"{f.file}:{f.line}",
+            Text.assemble(f.secret_masked, (f" #{f.fingerprint[:6]}", "dim")),
+        )
+    console.print(table)
+    if len(result.findings) > top:
+        console.print(f"[dim]... and {len(result.findings) - top} more[/dim]")
+    console.print(Panel(STAGED_FIX_HINT, title="Next steps", border_style="yellow"))
+
 
 def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
     """Print a summary panel and the top findings table (masked values only)."""
