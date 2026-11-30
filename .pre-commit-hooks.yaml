@@ -1,0 +1,21 @@
+# LeakLens hooks for the pre-commit framework (https://pre-commit.com).
+#
+# Add this repository to your .pre-commit-config.yaml:
+#
+#   - repo: https://github.com/aliazmv/LeakLens
+#     rev: v0.7.1          # pin a tag: the hook then updates only when you bump it
+#     hooks:
+#       - id: leaklens
+#
+# pre-commit installs this checkout into its own virtual environment and runs the entry
+# below, so nothing has to be installed globally. `pass_filenames: false` is required:
+# the hook scans the Git index itself instead of the file list pre-commit passes, so a
+# renamed or partly staged file cannot be missed.
+#
+# No Python installation wanted? See examples/hooks/ for the Docker variant.
+- id: leaklens
+  name: LeakLens secret scan
+  description: Block hardcoded secrets and credentials in staged lines.
+  entry: leaklens scan --staged
+  language: python
+  pass_filenames: false

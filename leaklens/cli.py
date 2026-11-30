@@ -1,5 +1,5 @@
 """Typer CLI: ``scan``, ``scan-multi``, ``report``, ``defectdojo-upload``, ``notify``,
-``dashboard``, ``rules``.
+``dashboard``, ``rules``, ``install-hook``, ``uninstall-hook``.
 
 Author/Owner: Lala Maharramli (Team Lead / Core Architect)
 
@@ -357,6 +357,57 @@ def scan_multi(
     if gate.violated:
         raise typer.Exit(EXIT_POLICY_VIOLATION)
     raise typer.Exit(EXIT_ERROR if summary.failed else EXIT_OK)
+
+
+@app.command("install-hook")
+def install_hook(
+    target: str = typer.Argument(
+        ".", help="Repository to install the hook in (default: current folder)."
+    ),
+    force: bool = typer.Option(
+        False, "--force",
+        help="Save an existing hook as pre-commit.bak and replace it.",
+    ),
+) -> None:
+    """Install a pre-commit hook that runs 'leaklens scan --staged'.
+
+    The hook blocks a commit only when the policy gate does, so the threshold stays in
+    .leaklens.yml. An existing hook is never overwritten without --force.
+    """
+    from leaklens.git.history import GitError
+    from leaklens.hooks import HookError, install
+
+    try:
+        path, backup = install(target, force=force)
+    except (HookError, GitError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    console.print(f"[green]hook installed:[/green] {path}")
+    if backup is not None:
+        console.print(f"[yellow]previous hook saved as:[/yellow] {backup}")
+    console.print(
+        "[dim]Runs 'leaklens scan --staged' on every commit. Remove it with "
+        "'leaklens uninstall-hook'.[/dim]"
+    )
+
+
+@app.command("uninstall-hook")
+def uninstall_hook(
+    target: str = typer.Argument(
+        ".", help="Repository to remove the hook from (default: current folder)."
+    ),
+) -> None:
+    """Remove the LeakLens pre-commit hook; hooks written by others are left alone."""
+    from leaklens.git.history import GitError
+    from leaklens.hooks import HookError, uninstall
+
+    try:
+        removed = uninstall(target)
+    except (HookError, GitError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    if removed is None:
+        console.print("No pre-commit hook to remove.")
+        return
+    console.print(f"[green]hook removed:[/green] {removed}")
 
 
 @app.command()
