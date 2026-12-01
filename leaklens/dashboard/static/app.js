@@ -6,7 +6,7 @@
   var SEVERITIES = ["critical", "high", "medium", "low"];
   var SVGNS = "http://www.w3.org/2000/svg";
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var state = { report: "", severities: new Set(SEVERITIES), exposure: "", category: "", q: "", overview: null };
+  var state = { report: "", severities: new Set(SEVERITIES), exposure: "", category: "", baselined: "", q: "", overview: null };
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, attrs, children) {
@@ -113,6 +113,12 @@
     var days = o.max_days_exposed || 0;
     t.appendChild(tile("Longest active exposure", days >= 365 ? (days / 365.25).toFixed(1) + " yrs" : days ? fmt(days) + " d" : "-",
       days ? fmt(days) + " days since the first commit" : "no active findings", null));
+    // Only when a baseline is in use: without one every finding is new, and two extra
+    // tiles would just repeat "Findings" and "0".
+    if (o.baselined) {
+      t.appendChild(tile("New", fmt(o.new), "not in the baseline", null));
+      t.appendChild(tile("Baselined", fmt(o.baselined), "reviewed, accepted risk", "baselined"));
+    }
   }
 
   // ---------------------------------------------------------------- severity x exposure
@@ -251,7 +257,7 @@
         el("td", {}, [sevPill(f.severity)]),
         el("td", {}, [el("div", { class: "type-cell" }, [el("span", { text: f.rule_name }), el("small", { text: f.repo })])]),
         el("td", { class: "mono loc", title: f.file + ":" + f.line, text: f.file + ":" + f.line }),
-        el("td", {}, [expPill(f.exposure_status)]),
+        el("td", {}, [expPill(f.exposure_status), f.baselined ? el("span", { class: "pill base", text: "baselined" }) : null]),
         el("td", { class: "mono", text: f.secret_masked }),
         el("td", { class: "date", text: monthYear(f.first_seen_date || f.commit_date) })
       ]);
@@ -276,7 +282,8 @@
   function renderDetail(f) {
     var d = $("detail"); clear(d);
     var r = f.impact_radius || {}, active = f.exposure_status === "active";
-    d.appendChild(el("div", {}, [sevPill(f.severity), " ", expPill(f.exposure_status)]));
+    d.appendChild(el("div", {}, [sevPill(f.severity), " ", expPill(f.exposure_status),
+      f.baselined ? el("span", { class: "pill base", text: "baselined" }) : null]));
     d.appendChild(el("h3", { text: f.rule_name }));
     d.appendChild(el("p", { class: "where", text: f.repo + " › " + f.file + ":" + f.line }));
     d.appendChild(el("div", { class: "facts" }, [
@@ -309,6 +316,10 @@
       : active
       ? "Anyone who can read the current code can use this secret right now."
       : "Deleting it was not enough: the value is still in every clone. Rotate it." }));
+    if (f.baselined) {
+      d.appendChild(el("div", { class: "callout baselined", text:
+        "Accepted in the baseline: reviewed, so it no longer fails the policy gate. That is a triage decision, not a fix - the credential still exists and must be rotated." }));
+    }
 
     d.appendChild(el("h4", { text: "Secret (masked)" }));
     d.appendChild(el("p", { class: "mono", text: f.secret_masked + "   · confidence " + f.confidence.toFixed(2) + " (" + f.confidence_label + ")" }));
@@ -456,8 +467,9 @@
     loadFindings();
   }
   function loadFindings() {
+    var baseline = state.baselined === "new" ? "false" : state.baselined === "baselined" ? "true" : "";
     api("/api/findings" + qs({ report: state.report, severity: Array.from(state.severities), exposure: state.exposure,
-      category: state.category, q: state.q })).then(renderFindings).catch(showError);
+      category: state.category, baselined: baseline, q: state.q })).then(renderFindings).catch(showError);
   }
   function showError(err) {
     $("hero-total").textContent = "!";
@@ -479,6 +491,7 @@
   });
   $("report-select").addEventListener("change", function (e) { state.report = e.target.value; refresh(); });
   $("f-exposure").addEventListener("change", function (e) { state.exposure = e.target.value; loadFindings(); });
+  $("f-baselined").addEventListener("change", function (e) { state.baselined = e.target.value; loadFindings(); });
   $("f-category").addEventListener("change", function (e) { state.category = e.target.value; loadFindings(); });
   var t = null;
   $("f-q").addEventListener("input", function (e) { clearTimeout(t); t = setTimeout(function () { state.q = e.target.value; loadFindings(); }, 200); });
