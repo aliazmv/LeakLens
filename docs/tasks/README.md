@@ -1,28 +1,28 @@
 # Capstone tapşırıqları: ümumi təlimat (hamı oxusun)
 
-Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər **6 tapşırığa** bölünüb (altıncısı —
-Fizuli Gasimov — **təklifdir**, komanda təsdiqi gözləyir). Hər nəfərin
-öz branch-ı və öz təlimat faylı var. **Əvvəl bu faylı, sonra öz faylınızı oxuyun.**
+Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər **6 tapşırığa** bölünüb. Altı nəfərlik
+hazırkı bölgü komanda rəhbəri tərəfindən 2026-12-01 tarixində təsdiqlənib. Hər nəfərin öz branch-ı
+və öz təlimat faylı var. **Əvvəl bu faylı, sonra öz faylınızı oxuyun.**
 
 Ümumi prioritetlər, asılılıqlar və progress: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
 Sənəd dəyişiklikləri: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 
-| Üzv | Branch | Tapşırıq | Fayl | Vəziyyət (2026-12-01) |
+| Üzv | Aktiv branch | Tapşırıq | Fayl | Yoxlanılmış vəziyyət (2026-12-01) |
 |---|---|---|---|---|
-| Ali Azimzada | `feat/breach-intel` | Sızmış secret-lərin data breach-lərdə yoxlanması (genişləndirilmiş) | [ali-azimzada.md](ali-azimzada.md) | başlamayıb |
-| Heydar Ibrahimov | `feat/risk-score` | 0-100 risk skoru və risk-əsaslı gate | [heydar-ibrahimov.md](heydar-ibrahimov.md) | başlamayıb |
-| Lala Aliyeva | `feat/rules-v2` | Yeni provayder qaydaları + token checksum yoxlaması | [lala-aliyeva.md](lala-aliyeva.md) | başlamayıb |
-| Khayyam Sharbatli | `feat/benchmark` | gitleaks və TruffleHog ilə müqayisə (precision/recall) | [khayyam-sharbatli.md](khayyam-sharbatli.md) | başlamayıb |
-| Lala Maharramli | `feat/precommit-baseline` | Pre-commit hook + baseline rejimi | [lala-maharramli.md](lala-maharramli.md) | **6 commit hazır**, push olunmayıb |
-| Fizuli Gasimov (**təklif**) | `feat/ci-integrations` | CI/CD inteqrasiyası v2 (Code Quality, JUnit, GitLab, PR şərhi, release) | [fizuli-gasimov.md](fizuli-gasimov.md) | başlamayıb |
+| Ali Azimzada | `feat/breach-intel` | Breach Intelligence v2, arxitektura və inteqrasiya | [ali-azimzada.md](ali-azimzada.md) | implementasiya commit-i yoxdur |
+| Heydar Ibrahimov | `feature/severity-scoring` | 0-100 risk skoru və risk-əsaslı gate | [heydar-ibrahimov.md](heydar-ibrahimov.md) | PR #3 açıqdır, CI qırmızıdır |
+| Lala Aliyeva | `feat/rules-v2` | Yeni provayder qaydaları + token checksum yoxlaması | [lala-aliyeva.md](lala-aliyeva.md) | implementasiya commit-i yoxdur |
+| Khayyam Sharbatli | `feat/benchmark` | gitleaks və TruffleHog ilə müqayisə (precision/recall) | [khayyam-sharbatli.md](khayyam-sharbatli.md) | corpus, metrics və runner commit olunub; PR yoxdur |
+| Lala Maharramli | `feat/precommit-baseline` | Pre-commit hook + baseline rejimi | [lala-maharramli.md](lala-maharramli.md) | 6 feature commit-i; draft PR #4 |
+| Fizuli Gasimov | `feat/ci-integrations` | CI/CD v2: Code Quality, JUnit, GitLab, PR şərhi və release | [fizuli-gasimov.md](fizuli-gasimov.md) | brief commit olunub; implementasiya yoxdur |
 
-> **Vəziyyət qaydası:** "başlamayıb" = remote branch-da `cb4ec19`-dan sonra commit yoxdur (yoxlanılıb).
-> Kompüterdə saxlanılan lokal iş **NOT VERIFIED** sayılır və tamamlanmış kimi göstərilmir.
+> **Vəziyyət qaydası:** yalnız GitHub-da görünən kod və test nəticəsi təsdiqlənmiş sayılır. Bir üzvün
+> lokal kompüterində ola biləcək push olunmamış iş “yoxdur” kimi qəbul edilmir; sadəcə **NOT VERIFIED**-dir.
 
 Bütün branch-lar `feat/branch-exposure`-dan yaradılıb. Bu, hackathon-dan sonrakı ilk yenilikdir:
 secret HEAD-dən silinsə də başqa branch-da qalıbsa "active" sayılır. Yəni hər kəs ən son kodla
-başlayır. `feat/branch-exposure` `main`-ə merge olunandan sonra öz branch-ınızı `main` üzərinə
-rebase edin (aşağıda, "Merge qaydası").
+başlayır. `feat/branch-exposure` PR #1 ilə `main`-ə merge olunub. Aktiv branch-lar inteqrasiyadan
+əvvəl ən son `origin/main` ilə sinxronlaşdırılmalıdır (aşağıda, “Merge qaydası”).
 
 ---
 

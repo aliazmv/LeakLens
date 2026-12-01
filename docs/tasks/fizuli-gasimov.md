@@ -1,11 +1,11 @@
 # Tapşırıq: CI/CD inteqrasiyası v2. GitLab, PR şərhi və buraxılış pipeline-ı
 
-**Sahibi:** Fizuli Gasimov (Reporting & CI/CD Engineer) · **Branch:** `feat/ci-integrations` · **Müddət:** ~2 həftə (P0 hissəsi: ~1–2 gün)
+**Sahibi:** Fizuli Gasimov (Reporting & CI/CD Engineer) · **Branch:** `feat/ci-integrations` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
-> **STATUS: TƏKLİF — komanda təsdiqi gözləyir.**
-> Bu, altıncı üzv üçün **yeni təklif olunan** tapşırıqdır və `docs/ROADMAP.md`-dəki Day 6 (GitLab CI)
-> və Day 13 (release/TestPyPI) işlərinin əvəzidir. Təsdiqə qədər branch yaradılmır, kod yazılmır.
+> **STATUS: TƏSDİQLƏNİB — cari capstone tapşırığı.**
+> Altı nəfərlik bölgü komanda rəhbəri tərəfindən 2026-12-01 tarixində təsdiqlənib. Bu brief Fizulinin
+> hackathon dövründəki Reporting/CI/CD sahəsini genişləndirir; mövcud töhfələri yenidən yazmır.
 > Prioritetlər, asılılıqlar və inteqrasiya qaydası: [`docs/CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
 > Dəyişiklik jurnalı: [`docs/TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 
@@ -13,9 +13,9 @@
 
 | Bənd | Vəziyyət |
 |---|---|
-| Remote `feat/ci-integrations` | **yoxdur** (branch yaradılmayıb) |
+| Remote `feat/ci-integrations` | mövcuddur (`0f45874`), yalnız task brief commit-i |
 | §0-dakı hackathon infrastrukturu | **tamamlanıb**, CI-də yaşıldır |
-| Bu tapşırığın bəndləri (§1–§6) | **heç biri başlamayıb** |
+| Bu tapşırığın implementasiya bəndləri (§1–§6) | GitHub-da təsdiqlənmiş implementasiya yoxdur |
 
 ### Sənədin iddiaları kodla yoxlanıldı (2026-12-01)
 
@@ -117,7 +117,7 @@ Opsional, vaxt qalsa: `--format gitlab-secrets` (GitLab Secret Detection report)
 
 ### 3. GitHub Action (`action.yml`)
 
-**a) Baseline (P0 — Lala Maharramli-nin işi ilə inteqrasiya)**
+**a) Baseline Action input-u — TƏKLİF, TƏSDİQ GÖZLƏYİR**
 
 - Yeni input `baseline` (default `""`). Dolu olanda `leaklens scan --baseline <fayl>` işlədilir.
 - Baseline faylı repoda saxlanılır (`git add` ilə), Action onu olduğu kimi ötürür.
@@ -149,7 +149,7 @@ Hər iki yeni format da bu job-da yaradılıb yoxlanır.
 **Əlavə:** həmin job-da `leaklens install-hook` + fake secret ilə `git commit` bloklanması və
 `baseline create` → `New: 0` ssenarisi də yoxlanılır (Lala-nın funksiyaları CI-də ilk dəfə işləyir).
 
-**d) Risk gate input-u (Heydar ilə bölgü):** `fail-on-risk` input-unu siz `action.yml`-a əlavə edirsiniz,
+**d) Risk gate input-u — TƏKLİF, TƏSDİQ GÖZLƏYİR:** `fail-on-risk` input-unu siz `action.yml`-a əlavə edirsiniz,
 `--fail-on-risk` bayrağını və düsturu Heydar yazır. Sizin hissə yalnız env ilə ötürmə + CI yoxlamasıdır.
 
 ### 4. Buraxılış pipeline-ı (`.github/workflows/release.yml`, yeni)
@@ -199,12 +199,20 @@ Sizin branch-ınız onlardan sonra merge olunur. Rebase-dən sonra yeni formatla
 - `baselined` finding-lər Code Quality-də olmur, JUnit-də `<skipped>` olur;
 - `risk_score` Code Quality `description`-ına və JUnit `failure` mesajına yazılır (`risk 87/100`).
 
-## Prioritetlər (deadline nəzərə alınmaqla)
+## Prioritetlər
+
+**Orijinal brief-in scope-u dəyişdirilməyib:** §1–§6-dakı Code Quality, JUnit, GitLab template,
+PR comment, Action testi, release pipeline və sənədlər cari tapşırığın P0 qəbul meyarlarıdır.
+`gitlab-secrets` formatı orijinal brief-də açıq şəkildə opsionaldır və P1-dir.
+
+Aşağıdakı daha kiçik “deadline slice” əvvəlki auditdə təklif olunub, lakin komanda rəhbəri ayrıca
+təsdiqləməyib. Buna görə bu cədvəl scope-u və Definition of Done-u dəyişmir:
 
 | Səviyyə | Bəndlər | Nəticə |
 |---|---|---|
-| **P0** | §1a codequality, §1b junit, §2 GitLab şablonu, §3a baseline input, §3c action-test job, testlər + `docs/CI.md` | CI-da görünən nəticə, baseline CI-da işləyir |
-| **P1** | §3b sticky PR şərhi, §4 release dry-run, §3d `fail-on-risk` input | "peşəkar DevSecOps" görünüşü |
+| **Təklif olunan ilk slice** | §1a codequality, §1b junit, §2 GitLab şablonu, §3c action-test job, testlər + `docs/CI.md` | CI-da görünən nəticə |
+| **Təklif olunan ikinci slice** | §3b sticky PR şərhi, §4 release dry-run | PR və buraxılış avtomatlaşdırması |
+| **Ayrıca təsdiq tələb edir** | §3a `baseline`, §3d `fail-on-risk` Action input-ları | Başqa üzvlərin feature-lərini Action-a bağlayır |
 | **P2** | Real GitLab MR yoxlaması, Jenkins/Azure geniş testi, TestPyPI pending publisher hazırlığı | sübut və miqyas |
 | **P3** | `gitlab-secrets` formatı, enterprise inteqrasiyalar, supply-chain (SBOM/provenance) | gələcək |
 
