@@ -149,3 +149,10 @@ def test_digitalocean_token_variants() -> None:
     assert "digitalocean-token" in _ids(f'DIGITALOCEAN_ACCESS_TOKEN="{token}"')
     assert "digitalocean-token" not in _ids("DIGITALOCEAN_ACCESS_TOKEN=dop_v1_xxxxx")
     assert "digitalocean-token" not in _ids("DIGITALOCEAN_ACCESS_TOKEN=dop_v1_" + "0" * 63)
+
+
+def test_huggingface_token_variants() -> None:
+    token = fakes.make("huggingface-token")
+    assert "huggingface-token" in _ids(f'HUGGINGFACE_TOKEN="{token}"')
+    assert "huggingface-token" not in _ids("HUGGINGFACE_TOKEN=hf_normal_word")
+    assert "huggingface-token" not in _ids("HUGGINGFACE_TOKEN=hf_xxxx")

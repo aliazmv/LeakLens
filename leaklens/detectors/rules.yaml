@@ -484,3 +484,16 @@ rules:
     impact: >-
       Authenticates to the DigitalOcean API and grants the account resources and scopes
       selected for the personal or OAuth access token.
+
+  - id: huggingface-token
+    name: Hugging Face User Token
+    category: api-key
+    regex: '\b(?P<secret>hf_[A-Za-z]{34,64})(?![A-Za-z0-9_-])'
+    keywords: [hf_]
+    base_severity: high
+    confidence: 0.85
+    priority: 100
+    remediation_key: huggingface
+    impact: >-
+      Grants access to the Hugging Face account and repositories allowed by the token role,
+      including private repository reads or writes depending on the token scope.

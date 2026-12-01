@@ -189,6 +189,11 @@ def digitalocean_token(rng: random.Random) -> str:
     return "dop" + "_v1_" + _rand(rng, HEX, 64)
 
 
+def huggingface_token(rng: random.Random) -> str:
+    """Fake Hugging Face user token with a runtime-generated suffix."""
+    return "hf" + "_" + _rand(rng, string.ascii_letters, 34)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -214,6 +219,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "vault-token": vault_token,
     "doppler-token": doppler_token,
     "digitalocean-token": digitalocean_token,
+    "huggingface-token": huggingface_token,
 }
 
 

@@ -191,3 +191,11 @@ guides:
       - "Create a replacement token with the narrowest custom scopes and a short expiration, and store it in a secrets manager."
     references:
       - https://docs.digitalocean.com/reference/api/create-personal-access-token/
+  huggingface:
+    title: Revoke the Hugging Face token
+    steps:
+      - "Open Hugging Face Settings -> Access Tokens, delete the exposed token and refresh or create a replacement token."
+      - "Audit private repository and organization activity for unexpected reads or writes since the first-seen date."
+      - "Use a fine-grained token with the least repository and permission scope required."
+    references:
+      - https://huggingface.co/docs/hub/en/security-tokens

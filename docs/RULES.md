@@ -171,12 +171,17 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   the inspected official pages do not publish the `dop_v1_`, `doo_v1_`, or `dor_v1_` prefixes
   or a 64-character hexadecimal suffix. Official source for token creation and management:
   https://docs.digitalocean.com/reference/api/create-personal-access-token/
+- **Hugging Face token:** Official docs confirm the `hf_` prefix for user/OAuth access tokens
+  and recommend revoking or refreshing exposed tokens. They do not publish a fixed suffix
+  length or alphabet; the common 34-character length is therefore represented with a
+  conservative 34–64 alphabetic-character range rather than being presented as official.
+  Official source: https://huggingface.co/docs/hub/en/security-tokens
 
-## Current rule set (40)
+## Current rule set (41)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token, Doppler token and DigitalOcean token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token and Hugging Face token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database
