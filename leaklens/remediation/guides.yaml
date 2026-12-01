@@ -175,3 +175,11 @@ guides:
       - "Rotate dynamic or static secrets accessed by the token and replace CI credentials with short-lived, least-privilege tokens or AppRole/JWT/OIDC authentication."
     references:
       - https://developer.hashicorp.com/vault/docs/concepts/tokens
+  doppler:
+    title: Revoke the Doppler token
+    steps:
+      - "In Doppler, revoke the leaked personal, service-account or service token from the relevant dashboard scope and create a replacement."
+      - "Review Doppler audit logs for config reads and changes made with the token since the first-seen date."
+      - "Use a scoped service token for the target config or Doppler OIDC where supported instead of a long-lived personal token."
+    references:
+      - https://docs.doppler.com/docs/service-tokens

@@ -179,6 +179,11 @@ def vault_token(rng: random.Random) -> str:
     return "hv" + "s." + _mixed(rng, URLSAFE, 24)
 
 
+def doppler_token(rng: random.Random) -> str:
+    """Fake Doppler token with a config-name and token segment."""
+    return "dp" + ".st" + ".prd" + "." + _mixed(rng, URLSAFE, 32)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -202,6 +207,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "jwt": jwt,
     "database-uri": database_uri,
     "vault-token": vault_token,
+    "doppler-token": doppler_token,
 }
 
 

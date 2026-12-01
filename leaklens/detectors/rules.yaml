@@ -458,3 +458,16 @@ rules:
     impact: >-
       Authenticates to HashiCorp Vault and uses the policies attached to the token,
       potentially exposing secrets, dynamic credentials and privileged operations.
+
+  - id: doppler-token
+    name: Doppler Token
+    category: cloud-credential
+    regex: '\b(?P<secret>dp\.(?:pt|st|sa)(?:\.[A-Za-z0-9_-]+)*\.[A-Za-z0-9_-]{20,128})(?![A-Za-z0-9_-])'
+    keywords: [dp.pt., dp.st., dp.sa.]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: doppler
+    impact: >-
+      Authenticates to Doppler and grants access to secrets in the project and config
+      associated with the token.

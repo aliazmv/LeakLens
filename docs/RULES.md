@@ -161,12 +161,17 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
 - **HashiCorp Vault token:** service, batch and recovery tokens use `hvs.`, `hvb.` and
   `hvr.` prefixes followed by at least 24 randomly generated characters.
   Official source: https://developer.hashicorp.com/vault/docs/concepts/tokens
+- **Doppler token:** Official docs confirm the `dp.st.` service-token prefix and show
+  `dp.st.<config>.<token>`-style values. The exact `dp.pt.` and `dp.sa.` formats,
+  suffix lengths and character constraints were not confirmed in the official pages
+  inspected here, so they use an additional conservative 20–128 character suffix range.
+  Official source: https://docs.doppler.com/docs/service-tokens
 
-## Current rule set (38)
+## Current rule set (39)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token and Doppler token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database

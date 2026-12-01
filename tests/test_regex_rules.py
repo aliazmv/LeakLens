@@ -131,3 +131,14 @@ def test_vault_token_variants() -> None:
     assert "vault-token" in _ids(f'VAULT_TOKEN="{token}"')
     assert "vault-token" not in _ids("VAULT_TOKEN=hvs.xxxxx")
     assert "vault-token" not in _ids("VAULT_TOKEN=hvs.short")
+
+
+def test_doppler_token_variants() -> None:
+    token = fakes.make("doppler-token")
+    assert "doppler-token" in _ids(f'DOPPLER_TOKEN="{token}"')
+    assert "doppler-token" in _ids("DOPPLER_TOKEN=dp.pt.prd.Abcdefghijklmnopqrstuvwx")
+    assert "doppler-token" in _ids("DOPPLER_TOKEN=dp.sa.team.prd.Abcdefghijklmnopqrstuvwx")
+    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.st.xxxx")
+    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.st.prd.short")
+    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.pt.prd.short")
+    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.sa.team.short")
