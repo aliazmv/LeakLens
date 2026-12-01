@@ -207,3 +207,11 @@ guides:
       - "Create a replacement key with the narrowest role or domain scope and store it in a secrets manager."
     references:
       - https://help.mailgun.com/hc/en-us/articles/203380100-Where-can-I-find-my-API-keys-and-SMTP-credentials
+  datadog:
+    title: Revoke the Datadog API key
+    steps:
+      - "Open Datadog Organization Settings -> API Keys, revoke the leaked key and create a replacement key."
+      - "Review Audit Trail and API activity for unexpected role, team or resource changes since the first-seen date."
+      - "Store the replacement key in a secrets manager and prefer scoped application or service credentials where appropriate."
+    references:
+      - https://docs.datadoghq.com/account_management/api-app-keys/

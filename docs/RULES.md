@@ -176,12 +176,16 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   length or alphabet; the common 34-character length is therefore represented with a
   conservative 34–64 alphabetic-character range rather than being presented as official.
   Official source: https://huggingface.co/docs/hub/en/security-tokens
+- **Datadog API key:** Format confidence is low. The official page confirms Datadog API
+  keys and their management, but does not publish a 32-hex-character format. This rule therefore
+  requires a nearby `datadog` or `dd_api_key` context and uses the existing context mechanism.
+  Official source: https://docs.datadoghq.com/account_management/api-app-keys/
 
-## Current rule set (42)
+## Current rule set (43)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token and Mailgun API key, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key and Datadog API key, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database

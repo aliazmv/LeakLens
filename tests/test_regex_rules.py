@@ -36,7 +36,9 @@ def test_rules_load_and_validate() -> None:
 @pytest.mark.parametrize("rule_id", sorted(fakes.FACTORIES))
 def test_each_fake_secret_detected_by_its_rule(rule_id: str) -> None:
     secret = fakes.make(rule_id)
-    line = f'value = "{secret}"'
+    rule = ENGINE.rule(rule_id)
+    context = " " + rule.context[0] if rule and rule.context else ""
+    line = f'value = "{secret}"{context}'
     matches = ENGINE.scan_line(line, 3)
     hit = [m for m in matches if m.rule.id == rule_id]
     assert hit, f"rule {rule_id} did not fire"
@@ -163,3 +165,12 @@ def test_mailgun_api_key_variants() -> None:
     assert "mailgun-api-key" in _ids(f'MAILGUN_API_KEY="{token}"')
     assert "mailgun-api-key" not in _ids("MAILGUN_API_KEY=key-xxxxx")
     assert "mailgun-api-key" not in _ids("MAILGUN_API_KEY=key-" + "0" * 31)
+
+
+def test_datadog_api_key_variants() -> None:
+    token = fakes.make("datadog-api-key")
+    assert "datadog-api-key" in _ids(f'DD_API_KEY="{token}"')
+    assert "datadog-api-key" in _ids(f'DATADOG_API_KEY="{token}"')
+    assert "datadog-api-key" not in _ids('checksum="' + "0123456789abcdef0123456789abcdef" + '"')
+    assert "datadog-api-key" not in _ids('DD_API_KEY="' + "0" * 31 + '"')
+    assert "datadog-api-key" not in _ids('DD_API_KEY="' + "0" * 33 + '"')

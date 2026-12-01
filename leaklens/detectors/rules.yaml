@@ -510,3 +510,17 @@ rules:
     impact: >-
       Provides access to Mailgun account APIs and can send email or modify account domains,
       routes, webhooks and mailing configuration according to the key role.
+
+  - id: datadog-api-key
+    name: Datadog API Key
+    category: api-key
+    regex: '\b(?P<secret>[0-9a-fA-F]{32})(?![0-9A-Za-z])'
+    keywords: [datadog, dd_api_key]
+    context: [datadog, dd_api_key]
+    base_severity: medium
+    confidence: 0.4
+    priority: 100
+    remediation_key: datadog
+    impact: >-
+      Allows submission and API access to Datadog data according to the organization's
+      API-key permissions and may expose monitoring data or enable telemetry abuse.

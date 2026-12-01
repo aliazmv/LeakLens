@@ -199,6 +199,11 @@ def mailgun_api_key(rng: random.Random) -> str:
     return "key" + "-" + _rand(rng, HEX, 32)
 
 
+def datadog_api_key(rng: random.Random) -> str:
+    """Fake Datadog API key with a runtime-generated 32-hex suffix."""
+    return _rand(rng, HEX, 32)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -226,6 +231,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "digitalocean-token": digitalocean_token,
     "huggingface-token": huggingface_token,
     "mailgun-api-key": mailgun_api_key,
+    "datadog-api-key": datadog_api_key,
 }
 
 
