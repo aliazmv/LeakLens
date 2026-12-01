@@ -204,6 +204,11 @@ def datadog_api_key(rng: random.Random) -> str:
     return _rand(rng, HEX, 32)
 
 
+def heroku_token(rng: random.Random) -> str:
+    """Fake Heroku Platform API token."""
+    return "H" + "RKU-" + _mixed(rng, URLSAFE, 64)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -232,6 +237,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "huggingface-token": huggingface_token,
     "mailgun-api-key": mailgun_api_key,
     "datadog-api-key": datadog_api_key,
+    "heroku-token": heroku_token,
 }
 
 

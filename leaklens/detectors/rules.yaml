@@ -524,3 +524,16 @@ rules:
     impact: >-
       Allows submission and API access to Datadog data according to the organization's
       API-key permissions and may expose monitoring data or enable telemetry abuse.
+
+  - id: heroku-token
+    name: Heroku Platform API Token
+    category: cloud-credential
+    regex: '\b(?P<secret>HRKU-[A-Za-z0-9_-]{40,80})(?![A-Za-z0-9_-])'
+    keywords: [hrku-]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: heroku
+    impact: >-
+      Authenticates to the Heroku Platform API and can manage applications, config variables,
+      add-ons and account resources allowed by the authorization scope.

@@ -215,3 +215,11 @@ guides:
       - "Store the replacement key in a secrets manager and prefer scoped application or service credentials where appropriate."
     references:
       - https://docs.datadoghq.com/account_management/api-app-keys/
+  heroku:
+    title: Revoke the Heroku API token
+    steps:
+      - "Revoke the leaked authorization and create a replacement token through the Heroku CLI or account authorization settings."
+      - "Review Heroku audit logs and application activity for unexpected deployments, config-variable changes or add-on activity."
+      - "Use short-lived credentials or least-privilege authorizations where possible and store replacements in a secrets manager."
+    references:
+      - https://devcenter.heroku.com/articles/platform-api-quickstart

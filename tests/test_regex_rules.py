@@ -174,3 +174,10 @@ def test_datadog_api_key_variants() -> None:
     assert "datadog-api-key" not in _ids('checksum="' + "0123456789abcdef0123456789abcdef" + '"')
     assert "datadog-api-key" not in _ids('DD_API_KEY="' + "0" * 31 + '"')
     assert "datadog-api-key" not in _ids('DD_API_KEY="' + "0" * 33 + '"')
+
+
+def test_heroku_token_variants() -> None:
+    token = fakes.make("heroku-token")
+    assert "heroku-token" in _ids(f'HEROKU_API_KEY="{token}"')
+    assert "heroku-token" not in _ids("HEROKU_API_KEY=HRKU-" + "A" * 39)
+    assert "heroku-token" not in _ids("HEROKU_API_KEY=HRKU-" + "A" * 81)

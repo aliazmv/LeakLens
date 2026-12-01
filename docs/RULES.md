@@ -180,12 +180,16 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   keys and their management, but does not publish a 32-hex-character format. This rule therefore
   requires a nearby `datadog` or `dd_api_key` context and uses the existing context mechanism.
   Official source: https://docs.datadoghq.com/account_management/api-app-keys/
+- **Heroku token:** Format confidence is medium. The official page confirms the `HRKU-`
+  prefix and provides an example token, but does not publish an exact suffix length or a
+  formal allowed-character set. The rule uses a conservative 40–80 character suffix range.
+  Official source: https://devcenter.heroku.com/articles/platform-api-quickstart
 
-## Current rule set (43)
+## Current rule set (44)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key and Datadog API key, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key and Heroku token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database
