@@ -1,0 +1,66 @@
+# LeakLens secret scan for GitLab CI, as an include-able template.
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+#
+# Include this file from .gitlab-ci.yml and configure it via inputs. The repo is
+# currently private, so `include: remote:` over a raw GitHub link does not work:
+# copy this file into your repository and use `include: local:` (see examples/
+# ci/gitlab-ci.yml), or switch to `remote:` once the repo is public (docs/CI.md).
+#
+# The job runs on merge request pipelines and the default branch, scans the full
+# history (GIT_DEPTH: "0") and reports:
+#   * Code Quality (merge request widget, free tier)  -> artifacts:reports:codequality
+#   * JUnit unit-test report (merge request widget)   -> artifacts:reports:junit
+# HTML / JSON / SARIF / DefectDojo stay downloadable artifacts.
+#
+# Optional integrations, kept from the old example, use masked CI/CD variables:
+#   * DefectDojo:  DD_URL + DD_API_KEY
+#   * Alert:       ALERT_TO (e.g. telegram) + TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
+# Without them those lines are skipped; the job still fails on findings >= fail-on.
+#
+# NOTE: the image tag is pinned (never `latest`). Bump it once the image with the
+# codequality/junit formats is published, or point `image` at your own registry
+# build (docs/CI.md).
+spec:
+  inputs:
+    stage:
+      default: test
+      description: Pipeline stage for the scan job.
+    image:
+      default: aliazmv/leaklens:0.7.1
+      description: LeakLens Docker image (pin a version, never `latest`).
+    fail-on:
+      default: high
+      description: Gate threshold (critical|high|medium|low|none).
+    formats:
+      default: json,html,sarif,codequality,junit
+      description: Report formats, comma separated (keep codequality and junit for the widgets).
+    output-dir:
+      default: leaklens-reports
+      description: Directory the reports are written to.
+
+---
+
+leaklens:
+  stage: $[[ inputs.stage ]]
+  image:
+    name: $[[ inputs.image ]]
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"            # full history - LeakLens scans every commit
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - git fetch --unshallow || true
+    - code=0; leaklens scan . --format "$[[ inputs.formats ]]" --out "$[[ inputs.output-dir ]]" --fail-on "$[[ inputs.fail-on ]]" || code=$?
+    - name="$(basename "$CI_PROJECT_DIR")"
+    - if [ -n "${DD_URL:-}" ]; then leaklens defectdojo-upload "$[[ inputs.output-dir ]]/$name.defectdojo.json" --product "$name"; fi
+    - if [ -n "${ALERT_TO:-}" ]; then leaklens notify "$[[ inputs.output-dir ]]/$name.json" --to "$ALERT_TO" --fail-on "$[[ inputs.fail-on ]]" || true; fi
+    - exit "$code"
+  artifacts:
+    when: always
+    paths:
+      - $[[ inputs.output-dir ]]/
+    reports:
+      codequality: $[[ inputs.output-dir ]]/$CI_PROJECT_NAME.codequality.json
+      junit: $[[ inputs.output-dir ]]/$CI_PROJECT_NAME.junit.xml

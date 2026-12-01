@@ -1,25 +1,18 @@
-# LeakLens secret scan for GitLab CI. Add this job to .gitlab-ci.yml.
+# LeakLens secret scan for GitLab CI. Copy this into .gitlab-ci.yml.
 # Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
 #
-# Optional DefectDojo upload: add the masked CI/CD variables DD_URL and DD_API_KEY.
+# The actual job lives in ci/gitlab/leaklens.yml (an include-able template with
+# `spec: inputs`). Because the LeakLens repo is private, `include: remote:` over a
+# raw GitHub link does not work, so copy ci/gitlab/leaklens.yml into your repo and
+# include it with `local:`. Once the repo is public you can use `remote:` instead
+# (see docs/CI.md).
+#
+# Optional DefectDojo upload: add masked CI/CD variables DD_URL and DD_API_KEY.
 # Optional alert: set ALERT_TO (e.g. telegram) plus masked TELEGRAM_BOT_TOKEN and
 # TELEGRAM_CHAT_ID (or SLACK_WEBHOOK_URL / DISCORD_WEBHOOK_URL / LEAKLENS_WEBHOOK_URL).
-# Without them those lines are skipped. The job still fails on findings >= high.
-leaklens:
-  stage: test
-  image:
-    name: aliazmv/leaklens:0.7.1
-    entrypoint: [""]
-  variables:
-    GIT_DEPTH: "0"            # full history - LeakLens scans every commit
-  script:
-    - git fetch --unshallow || true
-    - code=0; leaklens scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high || code=$?
-    - name="$(basename "$CI_PROJECT_DIR")"
-    - if [ -n "${DD_URL:-}" ]; then leaklens defectdojo-upload "leaklens-reports/$name.defectdojo.json" --product "$name"; fi
-    - if [ -n "${ALERT_TO:-}" ]; then leaklens notify "leaklens-reports/$name.json" --to "$ALERT_TO" --fail-on high || true; fi
-    - exit "$code"
-  artifacts:
-    when: always
-    paths:
-      - leaklens-reports/
+include:
+  - local: ci/gitlab/leaklens.yml
+    inputs:
+      image: aliazmv/leaklens:0.7.1   # pin a version; bump once codequality/junit ship
+      fail-on: high
+      formats: json,html,sarif,codequality,junit

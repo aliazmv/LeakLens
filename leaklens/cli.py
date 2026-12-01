@@ -79,7 +79,10 @@ def scan(
     ),
     fmt: str | None = typer.Option(
         None, "--format", "-f",
-        help="json,html,sarif,defectdojo (default: json,html; none with --staged).",
+        help=(
+            "json,html,sarif,defectdojo,codequality,junit "
+            "(default: json,html; none with --staged)."
+        ),
     ),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
     staged: bool = typer.Option(
@@ -231,7 +234,11 @@ def scan(
     except (GitError, FileNotFoundError, ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
 
-    written = write_reports(result, out, formats) if formats else []
+    written = (
+        write_reports(result, out, formats, fail_on=threshold, min_confidence=cfg.min_confidence)
+        if formats
+        else []
+    )
     gate = evaluate_gate(result, threshold, cfg.min_confidence, risk_threshold)
     if result.summary.baselined:
         err_console.print(
@@ -329,7 +336,9 @@ def scan_multi(
     source: Path = typer.Argument(
         ..., help="repos.txt (one path/URL per line) or a directory of git repositories."
     ),
-    fmt: str = typer.Option("json,html", "--format", "-f", help="json,html,sarif,defectdojo"),
+    fmt: str = typer.Option(
+        "json,html", "--format", "-f", help="json,html,sarif,defectdojo,codequality,junit"
+    ),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
     fail_on: str = typer.Option("high", "--fail-on", help="critical|high|medium|low|none."),
     fail_on_risk: int | None = typer.Option(
@@ -384,7 +393,9 @@ def scan_multi(
         status = "[green]ok[/green]" if o.ok else f"[red]failed: {o.error}[/red]"
         console.print(f"  {o.repo}: {status}")
 
-    summary, results = scan_many(targets, out, formats, options, shared_cfg, workers, done)
+    summary, results = scan_many(
+        targets, out, formats, options, shared_cfg, workers, done, fail_on=fail_on
+    )
     gate = evaluate_gate(results, fail_on, fail_on_risk=fail_on_risk)
 
     table = Table(title="LeakLens multi-repository summary")
@@ -664,7 +675,9 @@ def baseline_show(
 @app.command()
 def report(
     json_report: Path = typer.Argument(..., exists=True, dir_okay=False, help="LeakLens JSON."),
-    fmt: str = typer.Option("html,sarif", "--format", "-f", help="json,html,sarif,defectdojo"),
+    fmt: str = typer.Option(
+        "html,sarif", "--format", "-f", help="json,html,sarif,defectdojo,codequality,junit"
+    ),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
 ) -> None:
     """Re-render HTML / SARIF (or JSON) from an existing JSON report."""
@@ -807,6 +820,42 @@ def notify(
             failed = True
             err_console.print(f"[red]not sent[/red] - {error}")
     raise typer.Exit(EXIT_ERROR if failed else EXIT_OK)
+
+
+@app.command("pr-comment")
+def pr_comment(
+    report_file: Path = typer.Argument(..., exists=True, dir_okay=False, help="LeakLens JSON."),
+    fail_on: str | None = typer.Option(
+        None, "--fail-on", help="Gate threshold (default: from the report)."
+    ),
+) -> None:
+    """Post or update the LeakLens report comment on the current pull request.
+
+    Configured only through the environment: GITHUB_TOKEN, GITHUB_REPOSITORY and
+    GITHUB_EVENT_PATH. Needs ``pull-requests: write``; on a fork PR the token is
+    read-only and the failure degrades to a ``::warning::``.
+    """
+    from leaklens.reporting.pr_comment import post_pr_comment
+
+    status = post_pr_comment(report_file, fail_on)
+    if status == "created":
+        console.print("PR comment written.")
+    elif status == "updated":
+        console.print("PR comment updated.")
+    elif status == "not-a-pull-request":
+        console.print("[dim]not a pull_request event; no comment written[/dim]")
+    elif status == "missing-configuration":
+        err_console.print("[yellow]warning:[/yellow] GITHUB_TOKEN / GITHUB_REPOSITORY not set")
+    elif status == "fork-read-only":
+        console.print(
+            "::warning title=LeakLens::Could not write the PR comment (HTTP 403); "
+            "on a fork pull request the token is read-only."
+        )
+    else:  # request-failed | http-error
+        console.print(
+            f"::warning title=LeakLens::Could not write the PR comment ({status})."
+        )
+    raise typer.Exit(EXIT_OK)
 
 
 @app.command()

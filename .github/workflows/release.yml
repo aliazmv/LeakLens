@@ -1,0 +1,98 @@
+# Release pipeline: build, test and (on a tag) publish to TestPyPI + GitHub Release.
+# Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
+#
+# Triggers:
+#   * push of a `v*` tag  -> full release (TestPyPI via trusted publishing, GitHub Release)
+#   * workflow_dispatch   -> dry-run: build, twine check and smoke test, publish NOTHING
+#
+# Docker Hub is deliberately NOT pushed from here (team decision): the image is
+# published by hand; `docker.yml` only builds and smoke-tests it.
+#
+# TestPyPI publishing uses trusted publishing (OIDC): no API token secret exists.
+# Ali (repo admin) configures a "pending publisher" on TestPyPI with:
+#   project = leaklens, owner = aliazmv, repository = LeakLens,
+#   workflow = release.yml, environment = testpypi
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[dev]" build twine
+      - name: Tests
+        run: pytest
+      - name: Check the tag matches pyproject.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python scripts/check_version.py "${{ github.ref_name }}"
+      - name: Build sdist + wheel
+        run: python -m build
+      - name: Twine check
+        run: python -m twine check dist/*
+      - name: Smoke test the wheel (clean venv)
+        run: |
+          python -m venv /tmp/leaklens-smoke
+          /tmp/leaklens-smoke/bin/pip install --quiet dist/*.whl
+          /tmp/leaklens-smoke/bin/leaklens --version
+          /tmp/leaklens-smoke/bin/python -m leaklens.demo /tmp/leaklens-smoke/demo-repo
+          set +e
+          /tmp/leaklens-smoke/bin/leaklens scan /tmp/leaklens-smoke/demo-repo \
+            --out /tmp/leaklens-smoke/reports --fail-on high
+          code=$?
+          set -e
+          test "$code" = "1"   # the demo repo plants FAKE secrets -> gate must fail
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Publish to TestPyPI + GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write    # trusted publishing (OIDC)
+      contents: write    # GitHub Release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to TestPyPI (trusted publishing, no token)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+      - name: Extract release notes from CHANGELOG
+        run: |
+          python - <<'PY' > release-notes.md
+          import pathlib
+          import re
+          tag = "${{ github.ref_name }}"
+          version = tag[1:] if tag.startswith("v") else tag
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(rf"## \[{re.escape(version)}\].*?(?=\n## \[|\Z)", text, re.S)
+          print((m.group(0).rstrip() if m else f"LeakLens {tag}") + "\n")
+          PY
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --notes-file release-notes.md

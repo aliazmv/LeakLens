@@ -626,6 +626,11 @@ violations. Inputs reach the shell only through environment variables, which pre
 script injection. This repository dogfoods it in
 [`.github/workflows/leaklens.yml`](.github/workflows/leaklens.yml).
 
+With `comment-on-pr: "true"` the action also writes (and on later pushes updates) a
+pull-request comment with the gate verdict and the top masked findings — see
+`leaklens pr-comment`. For GitLab CI/CD (include template, Code Quality + JUnit MR widgets)
+and Jenkins (`junit` step), see [docs/CI.md](docs/CI.md).
+
 ## Report formats
 
 | Format | File | Purpose |
@@ -634,6 +639,8 @@ script injection. This repository dogfoods it in
 | HTML | `reports/<repo>.html` | Self-contained, offline report: summary cards, severity bar, filters (severity, exposure, category, search), expandable impact + remediation |
 | SARIF 2.1.0 | `reports/<repo>.sarif` | GitHub code scanning alerts with `security-severity` |
 | DefectDojo | `reports/<repo>.defectdojo.json` | Generic Findings Import for DefectDojo; upload with `leaklens defectdojo-upload` |
+| Code Quality | `reports/<repo>.codequality.json` | GitLab Code Quality MR widget: severity-mapped findings, stable finding-id `fingerprint` |
+| JUnit XML | `reports/<repo>.junit.xml` | GitLab unit test reports, Jenkins `junit` step, Azure DevOps: gate violations become `<failure>` |
 | Markdown | `$GITHUB_STEP_SUMMARY` | CI job summary (written automatically inside GitHub Actions) |
 | Multi-repo | `reports/leaklens-multi-summary.json` | Aggregated `scan-multi` results |
 
@@ -783,7 +790,7 @@ Each distinct file is read once however many branches share it. Up to 200 tips b
 ```bash
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"     # Windows: .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.venv/bin/pytest                      # 153 tests: unit, real-git integration, end-to-end demo, mocked network
+.venv/bin/pytest                      # 178 tests: unit, real-git integration, end-to-end demo, mocked network
 .venv/bin/ruff check .                # lint rules in pyproject.toml; .editorconfig for editors
 .venv/bin/leaklens scan . --fail-on high   # self-scan of the full history, as CI does
 ```
@@ -814,17 +821,18 @@ leaklens/
   intel/breach.py         HIBP k-anonymity
   intel/osv.py            OSV.dev batch queries
   intel/verify.py         opt-in liveness checks
-  reporting/              json_report, html_report (+templates), sarif, defectdojo, terminal, markdown, policy
+  reporting/              json_report, html_report (+templates), sarif, defectdojo, codequality, junit, pr_comment, terminal, markdown, policy
   remediation/            guides.yaml + guides.py
   dashboard/              app.py (FastAPI) + static/ (index.html, app.js, style.css)
 tests/                    pytest suite (unit, integration, end-to-end, offline intel mocks)
 bin/                      leaklens (sh) / leaklens.cmd: run the Docker image like a local command
 examples/ci/              ready GitHub Actions, GitLab CI and Jenkins pipelines
-scripts/                  make_demo_repo.sh (demo repo), live_demo.ps1 (presentation script)
+ci/gitlab/                include-able GitLab CI/CD template (spec: inputs)
+scripts/                  make_demo_repo.sh (demo repo), live_demo.ps1 (presentation script), check_version.py
 Dockerfile, docker-compose.yml   image and the demo / scan / dashboard stack
 action.yml                reusable GitHub Action
-.github/workflows/        CI: lint, tests, demo scan, self-scan gate; Docker image build
-docs/                     architecture, rules, roadmap, demo script, DefectDojo, presentation, final report
+.github/workflows/        CI: lint, tests, demo scan, self-scan gate, action-test; Docker image build; release pipeline
+docs/                     architecture, rules, roadmap, demo script, DefectDojo, CI, release, presentation, final report
 CHANGELOG.md              release notes
 ```
 

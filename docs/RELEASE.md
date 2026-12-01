@@ -1,0 +1,67 @@
+# Releasing
+
+*Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)*
+
+A release is a `v*` tag on green `main`, a GitHub Release, a TestPyPI upload and (by hand)
+a Docker Hub image. The pipeline is `.github/workflows/release.yml`; run a `workflow_dispatch`
+first as a dry-run — it builds, checks and smoke-tests but publishes nothing.
+
+## 1. Prepare
+
+1. Update `CHANGELOG.md`: move everything under `## [Unreleased]` into a new
+   `## [X.Y.Z] - YYYY-MM-DD` section (keep the same Added / Changed / Fixed / Security
+   headings).
+2. Bump the version in `pyproject.toml` (`[project] version = "X.Y.Z"`).
+3. Open a PR, wait for CI (lint, tests, demo scan, self-scan) to go green and merge.
+
+## 2. Tag and release
+
+```bash
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+Pushing the tag triggers `release.yml`, which:
+
+1. runs the tests;
+2. stops if the tag does not match `pyproject.toml` (`scripts/check_version.py`);
+3. builds the sdist and wheel (`python -m build`) and checks them (`twine check`);
+4. smoke-tests the wheel in a clean venv (`leaklens --version` and a demo scan that must
+   exit 1);
+5. publishes to **TestPyPI** with trusted publishing (OIDC) — no API token exists;
+6. creates a **GitHub Release** with the release notes taken from the CHANGELOG section
+   and the wheel + sdist attached.
+
+`workflow_dispatch` runs the same build/test steps and publishes nothing (dry-run).
+
+## 3. Trusted publishing (one time)
+
+Publishing to TestPyPI uses [trusted publishing](https://docs.pypi.org/trusted-publishers/),
+so no token secret is ever stored in CI. Before the first real release the repo admin
+(Ali) configures a **pending publisher** on TestPyPI for the project with:
+
+| Setting | Value |
+|---|---|
+| Project name | `leaklens` |
+| Owner | `aliazmv` |
+| Repository name | `LeakLens` |
+| Workflow name | `release.yml` |
+| Environment name | `testpypi` |
+
+Check that `leaklens` is not already taken on TestPyPI first; if it is, agree an
+alternative name with the team. The first tag push creates the project automatically.
+
+For the `v1.0.0rc1` verification (before `v1.0.0`, with Lala Maharramli), the release
+pipeline must show only the dry-run green.
+
+## 4. Docker image (manual)
+
+Docker Hub publishing is **not** part of `release.yml` — the team keeps the Docker Hub
+secrets out of CI. Ali pushes the image by hand after the release:
+
+```bash
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t aliazmv/leaklens:X.Y.Z -t aliazmv/leaklens:latest --push .
+```
+
+`docker.yml` only builds and smoke-tests the image on every change.

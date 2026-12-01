@@ -92,6 +92,7 @@ def scan_many(
     config: LeakLensConfig | None = None,
     workers: int = 4,
     on_done: Callable[[RepoOutcome], None] | None = None,
+    fail_on: str | None = None,
 ) -> tuple[MultiScanSummary, list[ScanResult]]:
     """Scan ``targets`` in parallel and write per-repo reports + the summary file."""
     base = options or ScanOptions()
@@ -103,7 +104,7 @@ def scan_many(
             result = Scanner(config, opts).scan(target)
         except (GitError, FileNotFoundError, ValueError, OSError) as exc:
             return RepoOutcome(target=target, repo=name, ok=False, error=str(exc)), None
-        paths = write_reports(result, out_dir, formats)
+        paths = write_reports(result, out_dir, formats, fail_on=fail_on)
         return (
             RepoOutcome(
                 target=target,

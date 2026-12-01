@@ -15,6 +15,7 @@
 #       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 #
 # Requires `permissions: security-events: write` for the SARIF upload.
+# `comment-on-pr: true` additionally needs `permissions: pull-requests: write`.
 name: "LeakLens Secret Scan"
 description: "Scan the full Git history for secrets, prioritize active vs archived leaks and enforce a severity gate."
 author: "LeakLens Team"
@@ -33,7 +34,7 @@ inputs:
     description: "Also fail when any finding's 0-100 risk score is >= this value. Empty = off (or fail_on_risk from .leaklens.yml)."
     default: ""
   format:
-    description: "Report formats (comma separated): json,html,sarif,defectdojo."
+    description: "Report formats (comma separated): json,html,sarif,defectdojo,codequality,junit."
     default: "json,html,sarif"
   output-dir:
     description: "Directory for reports."
@@ -65,6 +66,9 @@ inputs:
   upload-artifact:
     description: "Upload the reports directory as a workflow artifact."
     default: "true"
+  comment-on-pr:
+    description: "Write or update a LeakLens report comment on the pull request (requires the workflow to grant `pull-requests: write`). Only runs for `pull_request` events."
+    default: "false"
   python-version:
     description: "Python version used to run LeakLens."
     default: "3.12"
@@ -131,7 +135,7 @@ runs:
         total = 0
         for p in pathlib.Path(sys.argv[1]).glob("*.json"):
             data = json.loads(p.read_text(encoding="utf-8"))
-            if data.get("tool") == "LeakLens":  # skip *.defectdojo.json and summaries
+            if isinstance(data, dict) and data.get("tool") == "LeakLens":
                 total += len(data.get("findings", []))
         print(total)
         PY
@@ -156,6 +160,32 @@ runs:
         name: leaklens-reports
         path: ${{ inputs.output-dir }}
         if-no-files-found: warn
+
+    - name: Comment on the pull request (optional)
+      if: ${{ always() && inputs.comment-on-pr == 'true' && github.event_name == 'pull_request' && steps.scan.outputs.exit-code != '2' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        GITHUB_EVENT_PATH: ${{ github.event_path }}
+        LL_OUT: ${{ inputs.output-dir }}
+        LL_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        report=$(python - "$LL_OUT" <<'PY'
+        import json, pathlib, sys
+        for p in pathlib.Path(sys.argv[1]).glob("*.json"):
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data.get("tool") == "LeakLens":
+                print(p)
+                break
+        PY
+        )
+        if [ -n "$report" ]; then
+          leaklens pr-comment "$report" --fail-on "$LL_FAIL_ON"
+        fi
 
     - name: Enforce LeakLens policy gate
       shell: bash

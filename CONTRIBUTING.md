@@ -49,5 +49,8 @@ See [docs/RULES.md](docs/RULES.md).
 
 ## Releasing
 
-The team lead tags `vX.Y.Z` on `main` after CI passes. Consumers of the GitHub Action pin
-the tag (`uses: aliazmv/LeakLens@vX.Y.Z`).
+See [docs/RELEASE.md](docs/RELEASE.md) for the full release procedure (tag, TestPyPI via
+trusted publishing, GitHub Release, manual Docker Hub push). In short: bump
+`pyproject.toml`, update `CHANGELOG.md`, tag `vX.Y.Z` on green `main`; `release.yml` builds,
+tests and publishes. Consumers of the GitHub Action pin the tag
+(`uses: aliazmv/LeakLens@vX.Y.Z`).
