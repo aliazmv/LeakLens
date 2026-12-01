@@ -117,11 +117,21 @@ class LeakLensConfig(BaseModel):
     max_line_length: int = 4000
     max_file_bytes: int = 2_000_000
     network_timeout: float = 5.0
+    #: which tips decide "active": head | branches (HEAD + all branches) | all (+ tags)
+    exposure_refs: str = "branches"
 
     @field_validator("fail_on", mode="before")
     @classmethod
     def _parse_fail_on(cls, v: Any) -> Any:
         return Severity.parse(v) if isinstance(v, str) else v
+
+    @field_validator("exposure_refs", mode="before")
+    @classmethod
+    def _parse_exposure_refs(cls, v: Any) -> Any:
+        value = str(v).strip().lower()
+        if value not in ("head", "branches", "all"):
+            raise ValueError("exposure_refs must be one of: head, branches, all")
+        return value
 
     @property
     def all_excludes(self) -> list[str]:

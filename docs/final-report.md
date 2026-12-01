@@ -4,7 +4,7 @@
 
 Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov, Fizuli Gasimov, Ali Azimzada
 
-Repository: https://github.com/lalamaharramli/LeakLens · Release described: v0.7.1 (21 November 2026) · Docker image: `aliazmv/leaklens`
+Repository: https://github.com/aliazmv/LeakLens · Release described: v0.7.1 (21 November 2026) · Docker image: `aliazmv/leaklens`
 
 ---
 

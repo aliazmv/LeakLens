@@ -24,7 +24,7 @@ from leaklens import __version__
 from leaklens.config import LeakLensConfig, load_config
 from leaklens.detectors.pipeline import Candidate, DetectionPipeline
 from leaklens.git import history
-from leaklens.git.exposure import HeadIndex, build_head_index
+from leaklens.git.exposure import HeadIndex, build_exposure_index
 from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
 from leaklens.remediation.guides import remediation_steps
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
@@ -134,9 +134,19 @@ class Scanner:
         try:
             if use_git:
                 occurrences = self._scan_history(path, result)
-                index = build_head_index(
-                    path, self._secrets, self._multiline, max_bytes=config.max_file_bytes
+                index = build_exposure_index(
+                    path,
+                    self._secrets,
+                    self._multiline,
+                    max_bytes=config.max_file_bytes,
+                    mode=config.exposure_refs,
                 )
+                if index.tips_skipped:
+                    result.errors.append(
+                        f"exposure: {index.tips_skipped} branch/tag tip(s) beyond the first "
+                        f"{index.tips_checked - 1} were not checked; secrets that only remain "
+                        "there are reported as archived"
+                    )
             else:
                 occurrences = self._scan_filesystem(path, result)
                 index = HeadIndex()
@@ -165,6 +175,7 @@ class Scanner:
             "check_breach": self.options.check_breach,
             "check_osv": self.options.check_osv,
             "verify": self.options.verify,
+            "exposure_refs": config.exposure_refs if use_git else "worktree",
             "rules": len(self.pipeline.engine.rules),
             "filtered": dict(sorted(self.pipeline.rejected.items())),
         }
@@ -271,12 +282,15 @@ class Scanner:
             rule = o.cand.rule
             active = index.is_active(fp)
             exposure = ExposureStatus.ACTIVE if active else ExposureStatus.ARCHIVED
+            active_refs = index.refs.get(fp, [])
+            ref_locs = index.ref_locations.get(fp, [])
             radius = compute_radius(
                 commits=len(o.commits),
                 authors=len(o.authors),
                 files=len(files_per_fp[fp]),
                 first_seen=o.first_date,
-                in_head=active,
+                in_head=index.in_head(fp),
+                refs=len(active_refs),
             )
             head_locs = index.locations.get(fp, [])
             title, steps = remediation_steps(rule.remediation_key, exposure)
@@ -298,7 +312,10 @@ class Scanner:
                     confidence=o.cand.confidence,
                     severity=compute_severity(rule.base_severity, exposure),
                     exposure_status=exposure,
-                    impact=describe_impact(rule.impact, exposure, radius, o.first_sha, head_locs),
+                    impact=describe_impact(
+                        rule.impact, exposure, radius, o.first_sha, head_locs,
+                        active_refs=active_refs, ref_locations=ref_locs,
+                    ),
                     remediation=steps,
                     remediation_key=rule.remediation_key,
                     remediation_title=title,
@@ -311,6 +328,8 @@ class Scanner:
                     commits=o.commits[:MAX_COMMITS_LISTED],
                     authors=sorted(a for a in o.authors if a),
                     head_locations=head_locs,
+                    active_refs=active_refs,
+                    ref_locations=ref_locs,
                     impact_radius=radius,
                     tags=list(o.cand.tags),
                 )
@@ -393,6 +412,8 @@ class Scanner:
             finding.head_locations,
             finding.breach_status,
             finding.verification,
+            active_refs=finding.active_refs,
+            ref_locations=finding.ref_locations,
         )
 
 

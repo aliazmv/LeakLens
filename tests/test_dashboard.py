@@ -46,7 +46,7 @@ def test_reports_and_overview(client: TestClient) -> None:
     reports = client.get("/api/reports").json()
     assert [r["id"] for r in reports] == ["demo-repo"]  # summary + broken files skipped
     ov = client.get("/api/overview").json()
-    assert ov["total"] == 14 and ov["active"] == 8 and ov["archived"] == 6
+    assert ov["total"] == 14 and ov["active"] == 9 and ov["archived"] == 5
     split = ov["severity_by_exposure"]
     assert sum(v["active"] + v["archived"] for v in split.values()) == 14
     assert client.get("/api/reports/demo-repo").json()["repo"] == "demo-repo"
@@ -60,7 +60,7 @@ def test_findings_filters(client: TestClient) -> None:
     crit = client.get("/api/findings", params={"severity": ["critical"]}).json()
     assert crit["total"] and all(f["severity"] == "critical" for f in crit["findings"])
     arch = client.get("/api/findings", params={"exposure": "archived"}).json()
-    assert arch["total"] == 6
+    assert arch["total"] == 5
     q = client.get("/api/findings", params={"q": "settings.py"}).json()
     assert {f["rule_id"] for f in q["findings"]} == {"aws-access-key-id", "aws-secret-access-key"}
     for s in demo_secrets().values():

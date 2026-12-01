@@ -37,7 +37,9 @@ def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
     for name in ("critical", "high", "medium", "low"):
         head.append(f"{name}: {sev.get(name, 0)}", style=SEV_STYLE[name])
         head.append("   ")
-    head.append(f"\nActive (in HEAD): {s.active}   Archived (history only): {s.archived}")
+    head.append(f"\nActive: {s.active}   Archived (history only): {s.archived}")
+    if s.active_other_refs:
+        head.append(f"   Active only on other branches: {s.active_other_refs}", style="red")
     if s.breached or s.verified_live:
         head.append(f"   Breached: {s.breached}   Verified live: {s.verified_live}", style="red")
     console.print(Panel(head, title="LeakLens scan summary", border_style="blue"))
@@ -58,7 +60,7 @@ def print_summary(result: ScanResult, console: Console, top: int = 25) -> None:
             Text(f.severity.value.upper(), style=SEV_STYLE[f.severity.value]),
             f.rule_id,
             f"{f.file}:{f.line}",
-            Text(f.exposure_status.value, style=exp_style),
+            Text(f.exposure_label, style=exp_style),
             # short fingerprint: look-alike masks (every PEM body starts "MIIE") stay distinct
             Text.assemble(f.secret_masked, (f" #{f.fingerprint[:6]}", "dim")),
             f.commit_sha[:8],

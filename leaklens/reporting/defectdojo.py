@@ -61,9 +61,15 @@ def _description(f: Finding) -> str:
 def _justification(f: Finding) -> str:
     """Why this severity: exposure and spread. Not hashed, so it may change every scan."""
     r = f.impact_radius
-    if f.exposure_status == ExposureStatus.ACTIVE:
+    if f.exposure_status == ExposureStatus.ACTIVE and (r.in_head or not f.active_refs):
         where = ", ".join(f.head_locations[:5]) or f.file
         exposure = f"ACTIVE: still present in HEAD ({where}); severity raised one level."
+    elif f.exposure_status == ExposureStatus.ACTIVE:
+        where = ", ".join((f.ref_locations or f.active_refs)[:5])
+        exposure = (
+            f"ACTIVE on branch(es) {', '.join(f.active_refs[:5])}: removed from HEAD but "
+            f"still at those tips ({where}); severity raised one level."
+        )
     else:
         exposure = "ARCHIVED: removed from HEAD but recoverable from Git history (at least medium)."
     parts = [
