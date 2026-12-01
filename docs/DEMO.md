@@ -19,7 +19,7 @@ Expected:
 
 ```text
 Demo repository created at ./demo-repo
-  planted secrets: 14 (8 active, 6 archived)
+  planted secrets: 14 (9 active, 5 archived)
   placeholders that must NOT be flagged: app/config.py, .env.example, ignored line
 ```
 
@@ -51,10 +51,10 @@ Expected (abridged):
 ```text
 | demo-repo  (git-history, 16 commits, 55 added lines, 0.1s)
 | Findings: 14   critical: 6   high: 6   medium: 2   low: 0
-| Active (in HEAD): 8   Archived (history only): 6
+| Active: 9   Archived (history only): 5   Active only on other branches: 1
  CRITICAL  aws-secret-access-key   app/settings.py:2   active    OAYG****9D
  CRITICAL  stripe-live-secret-key  .env:2              archived  sk_l****gC
- CRITICAL  stripe-live-secret-key  app/payments.py:1   archived  sk_l****af
+ CRITICAL  stripe-live-secret-key  app/payments.py:1   active@feature/payments-v2  sk_l****af
  HIGH      github-pat              .env:1              archived  ghp_****P4
  HIGH      private-key             deploy/id_ed25519:1 archived  a5kz****6J
  MEDIUM    generic-high-entropy    app/signing.py:1    active    uT5D****is

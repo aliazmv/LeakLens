@@ -295,12 +295,18 @@
     if (f.last_seen_commit && f.last_seen_commit !== f.first_seen_commit) {
       life.appendChild(step("done", "Last added " + fmtDate(f.last_seen_date), "in " + short(f.last_seen_commit, 10)));
     }
-    life.appendChild(active
+    var refs = f.active_refs || [], onlyRefs = active && r.in_head === false && refs.length > 0;
+    life.appendChild(onlyRefs
+      ? step("now-active", "Today: removed from HEAD, still on " + refs.length + (refs.length === 1 ? " branch" : " branches"),
+        (f.ref_locations || []).join(", ") || refs.join(", "))
+      : active
       ? step("now-active", "Today: still in the code", (f.head_locations || []).join(", ") || f.file)
       : step("now-archived", "Today: deleted from the code", "still recoverable with git log / any clone or fork"));
     life.appendChild(step("next", "Next: " + (f.remediation_title || "rotate the secret"), "rotate first, then clean up"));
     d.appendChild(life);
-    d.appendChild(el("div", { class: "callout " + f.exposure_status, text: active
+    d.appendChild(el("div", { class: "callout " + f.exposure_status, text: onlyRefs
+      ? "Deleted from HEAD, but " + refs.join(", ") + " still contains it: anyone who checks out, merges or deploys that branch can use it."
+      : active
       ? "Anyone who can read the current code can use this secret right now."
       : "Deleting it was not enough: the value is still in every clone. Rotate it." }));
 

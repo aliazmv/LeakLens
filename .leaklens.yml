@@ -33,5 +33,11 @@ allowlist:
 # Disable individual rules by id (see `leaklens rules list`).
 disabled_rules: []
 
+# Which code counts as "today" for active vs archived:
+#   head     - only HEAD
+#   branches - HEAD and every local / remote-tracking branch tip (default)
+#   all      - branches plus tags (released versions)
+exposure_refs: branches
+
 # Timeout (seconds) for opt-in network features (--check-breach, --check-osv, --verify).
 network_timeout: 5.0

@@ -4,7 +4,7 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 
 The history tells a realistic story: secrets are committed, some are
 "cleaned up" (deleted from HEAD but still in history = archived), some stay
-(active), one lives only on an unmerged feature branch, and template
+(active), one lives only on an unmerged feature branch (active on that branch), and template
 placeholders / suppressed lines must NOT be flagged.
 
 Usage::
@@ -212,7 +212,7 @@ def build_demo_repo(dest: Path, force: bool = False, seed: int = 2026) -> list[P
             f'OPENAI_API_KEY = "{s["openai_ignored"]}"  # leaklens:ignore (revoked test key)\n'
         ),
     })
-    # 13. unmerged feature branch with a Stripe key (-> archived: not in HEAD)
+    # 13. unmerged feature branch with a Stripe key (-> active: not in HEAD, but at a branch tip)
     r.git("checkout", "-q", "-b", "feature/payments-v2")
     r.commit("WIP payments v2", "bob", "2025-01-30T19:00:00+04:00", {
         "app/payments.py": f'stripe.api_key = "{s["stripe_branch"]}"\n',
@@ -242,7 +242,7 @@ def build_demo_repo(dest: Path, force: bool = False, seed: int = 2026) -> list[P
         Planted("jwt", "tests/fixtures/auth.json", "active", "test fixture, lower confidence"),
         Planted("generic-high-entropy", "app/signing.py", "active", "entropy-only detection"),
         Planted("anthropic-api-key", "app/ai.py", "active", "AI provider key"),
-        Planted("stripe-live-secret-key", "app/payments.py", "archived", "unmerged branch only"),
+        Planted("stripe-live-secret-key", "app/payments.py", "active", "unmerged branch only"),
         Planted("sendgrid-api-key", "app/mailer.py", "archived", "rotated to env"),
         Planted("generic-password", "config/database.yml", "active", "YAML password"),
     ]

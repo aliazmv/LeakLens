@@ -32,7 +32,7 @@ Legend: [x] done during hackathon · [ ] planned
 - [x] Streaming parser with bounded memory (hackathon).
 
 ### Day 5 (Fri): Exposure and risk model v2
-- [ ] Exposure across **all branch tips**, not only HEAD ("active on release/1.x"). **Heydar Ibrahimov** [Lala M.]
+- [x] Exposure across **all branch tips**, not only HEAD ("active on release/1.x"). **Heydar Ibrahimov** [Lala M.]
 - [ ] Impact radius: add "reachable from public tags/releases" and "present in forks" (via GitHub API, opt-in). **Heydar Ibrahimov**
 - [ ] Risk score 0-100 combining severity, exposure, age, confidence and breach/live signals; document the formula. **Heydar Ibrahimov**
 - [ ] **Mid-point review and demo to the instructor.** All (presenter: Lala Maharramli)

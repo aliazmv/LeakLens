@@ -6,7 +6,7 @@
 #   - uses: actions/checkout@v4
 #     with:
 #       fetch-depth: 0              # full history is required!
-#   - uses: lalamaharramli/LeakLens@v0.7.1
+#   - uses: aliazmv/LeakLens@v0.7.1
 #     with:
 #       fail-on: high
 #       notify: telegram          # optional alert

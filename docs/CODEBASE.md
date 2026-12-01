@@ -1,6 +1,6 @@
 # LeakLens Codebase: Handover Document
 
-Repository: https://github.com/lalamaharramli/LeakLens · Branch: `main` · Release: v0.7.1 ·
+Repository: https://github.com/aliazmv/LeakLens · Branch: `main` · Release: v0.7.1 ·
 Docker image: `aliazmv/leaklens` (amd64 + arm64)
 
 ---
@@ -156,7 +156,7 @@ c2f5cb6 chore: scaffold LeakLens package, CLI skeleton, models and CI
 ### 6.1 From clone to a working scan
 
 ```bash
-git clone https://github.com/lalamaharramli/LeakLens.git && cd LeakLens
+git clone https://github.com/aliazmv/LeakLens.git && cd LeakLens
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"      # Windows: .venv\Scripts\...
 .venv/bin/pytest                                              # 145 passed
 .venv/bin/ruff check .                                        # All checks passed
