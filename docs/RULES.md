@@ -166,12 +166,17 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   suffix lengths and character constraints were not confirmed in the official pages
   inspected here, so they use an additional conservative 20–128 character suffix range.
   Official source: https://docs.doppler.com/docs/service-tokens
+- **DigitalOcean token:** Format confidence is low for exact prefixes. Official DigitalOcean
+  documentation confirms personal API/OAuth access tokens and links to token management, but
+  the inspected official pages do not publish the `dop_v1_`, `doo_v1_`, or `dor_v1_` prefixes
+  or a 64-character hexadecimal suffix. Official source for token creation and management:
+  https://docs.digitalocean.com/reference/api/create-personal-access-token/
 
-## Current rule set (39)
+## Current rule set (40)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token and Doppler token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token and DigitalOcean token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database

@@ -471,3 +471,16 @@ rules:
     impact: >-
       Authenticates to Doppler and grants access to secrets in the project and config
       associated with the token.
+
+  - id: digitalocean-token
+    name: DigitalOcean Token
+    category: cloud-credential
+    regex: '\b(?P<secret>d(?:op|oo|or)_v1_[0-9A-Fa-f]{64})(?![0-9A-Za-z_-])'
+    keywords: [dop_v1_, doo_v1_, dor_v1_]
+    base_severity: high
+    confidence: 0.85
+    priority: 100
+    remediation_key: digitalocean
+    impact: >-
+      Authenticates to the DigitalOcean API and grants the account resources and scopes
+      selected for the personal or OAuth access token.

@@ -184,6 +184,11 @@ def doppler_token(rng: random.Random) -> str:
     return "dp" + ".st" + ".prd" + "." + _mixed(rng, URLSAFE, 32)
 
 
+def digitalocean_token(rng: random.Random) -> str:
+    """Fake DigitalOcean prefixed API token."""
+    return "dop" + "_v1_" + _rand(rng, HEX, 64)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -208,6 +213,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "database-uri": database_uri,
     "vault-token": vault_token,
     "doppler-token": doppler_token,
+    "digitalocean-token": digitalocean_token,
 }
 
 

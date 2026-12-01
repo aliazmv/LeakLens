@@ -142,3 +142,10 @@ def test_doppler_token_variants() -> None:
     assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.st.prd.short")
     assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.pt.prd.short")
     assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.sa.team.short")
+
+
+def test_digitalocean_token_variants() -> None:
+    token = fakes.make("digitalocean-token")
+    assert "digitalocean-token" in _ids(f'DIGITALOCEAN_ACCESS_TOKEN="{token}"')
+    assert "digitalocean-token" not in _ids("DIGITALOCEAN_ACCESS_TOKEN=dop_v1_xxxxx")
+    assert "digitalocean-token" not in _ids("DIGITALOCEAN_ACCESS_TOKEN=dop_v1_" + "0" * 63)

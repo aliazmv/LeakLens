@@ -183,3 +183,11 @@ guides:
       - "Use a scoped service token for the target config or Doppler OIDC where supported instead of a long-lived personal token."
     references:
       - https://docs.doppler.com/docs/service-tokens
+  digitalocean:
+    title: Revoke the DigitalOcean API token
+    steps:
+      - "In the DigitalOcean Control Panel, open API > Tokens and delete or revoke the leaked personal access token."
+      - "Review account audit logs and API activity for unexpected resource, billing or access-key changes since the first-seen date."
+      - "Create a replacement token with the narrowest custom scopes and a short expiration, and store it in a secrets manager."
+    references:
+      - https://docs.digitalocean.com/reference/api/create-personal-access-token/
