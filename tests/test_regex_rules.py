@@ -197,3 +197,10 @@ def test_cloudflare_api_token_variants() -> None:
     assert "cloudflare-api-token" in _ids(f'CLOUDFLARE_API_TOKEN="{token}"')
     assert "cloudflare-api-token" not in _ids("CLOUDFLARE_API_TOKEN=cfut_" + "A" * 39)
     assert "cloudflare-api-token" not in _ids("CLOUDFLARE_API_TOKEN=cfut_" + "A" * 81)
+
+
+def test_atlassian_api_token_variants() -> None:
+    token = fakes.make("atlassian-api-token")
+    assert "atlassian-api-token" in _ids(f'ATLASSIAN_API_TOKEN="{token}"')
+    assert "atlassian-api-token" not in _ids("ATLASSIAN_API_TOKEN=ATATT3" + "A" * 39)
+    assert "atlassian-api-token" not in _ids("ATLASSIAN_API_TOKEN=ATATT3" + "A" * 251)

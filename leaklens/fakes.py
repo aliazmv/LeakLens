@@ -221,6 +221,12 @@ def cloudflare_api_token(rng: random.Random) -> str:
     return "cf" + "ut_" + _rand(rng, ALNUM, 48)
 
 
+def atlassian_api_token(rng: random.Random) -> str:
+    """Fake Atlassian API token with a split prefix."""
+    suffix = _mixed(rng, ALNUM, 64) + "="
+    return "ATAT" + "T3" + suffix
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -252,6 +258,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "heroku-token": heroku_token,
     "sentry-org-auth-token": sentry_org_auth_token,
     "cloudflare-api-token": cloudflare_api_token,
+    "atlassian-api-token": atlassian_api_token,
 }
 
 

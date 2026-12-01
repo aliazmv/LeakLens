@@ -196,12 +196,16 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   checksum length or checksum character set, so the rule uses a conservative 40–80 character
   suffix range after the prefix. Official source:
   https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/
+- **Atlassian API token:** Format confidence is low. Atlassian's official documentation says
+  API token length varies, but does not publish the `ATATT3` prefix. The prefix is widely observed
+  rather than officially documented. The rule uses a bounded 40–250 character suffix and allows `=`.
+  Official source: https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/
 
-## Current rule set (46)
+## Current rule set (47)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key, Heroku token, Sentry organization auth token and Cloudflare API credential, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key, Heroku token, Sentry organization auth token, Cloudflare API credential and Atlassian API token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database

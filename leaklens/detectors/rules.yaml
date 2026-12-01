@@ -564,3 +564,16 @@ rules:
     impact: >-
       Grants access to Cloudflare account or zone resources according to the credential's
       account ownership or API-token permissions.
+
+  - id: atlassian-api-token
+    name: Atlassian API Token
+    category: api-key
+    regex: '\b(?P<secret>ATATT3[A-Za-z0-9_=-]{40,250})(?![A-Za-z0-9_=.-])'
+    keywords: [atatt3]
+    base_severity: high
+    confidence: 0.7
+    priority: 100
+    remediation_key: atlassian
+    impact: >-
+      Authenticates to Atlassian Cloud APIs and can access Jira or Confluence resources
+      according to the API token's account identity and scopes.
