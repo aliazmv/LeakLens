@@ -17,6 +17,21 @@
 | §0-dakı hackathon infrastrukturu | **tamamlanıb**, CI-də yaşıldır |
 | Bu tapşırığın bəndləri (§1–§6) | **heç biri başlamayıb** |
 
+### Sənədin iddiaları kodla yoxlanıldı (2026-12-01)
+
+| Sənəddəki iddia | Nəticə | Sübut |
+|---|---|---|
+| GitHub-da SARIF yüklənir, job summary yazılır | ✅ düzdür | `action.yml` `upload-sarif`; `markdown.py:49` → `$GITHUB_STEP_SUMMARY` |
+| GitLab template scan edir, nəticə MR-da görünmür | ✅ düzdür | `examples/ci/gitlab-ci.yml`: yalnız `artifacts:paths`, `artifacts:reports:` yoxdur |
+| Jenkins/GitLab/Azure üçün JUnit formatı yoxdur | ✅ düzdür | `reporting/__init__.py`: `FORMATS = ("json","html","sarif","defectdojo")` |
+| PR-a şərh yazılmır | ✅ düzdür | repo-da `pr-comment` / issue-comment kodu yoxdur |
+| `action.yml`-ın “tapıldı → exit 1” yolu CI-da yoxlanmır | ✅ düzdür | self-scan job-u `uses: ./` ilə **öz təmiz tarixçəsini** scan edir |
+| Buraxılış əl ilədir | ✅ düzdür | `release.yml` yoxdur; Docker Hub `aliazmv/leaklens` 2026-11-21-də əl ilə push olunub |
+| Day 6 GitLab CI sizin adınızadır | ✅ düzdür | `docs/ROADMAP.md:46` |
+| Day 13 release sizin adınızdadır | ⚠️ qismən | `docs/ROADMAP.md:77` — **Lala Maharramli + Fizuli** (birgə buraxılış) |
+| PR nömrəsi `notify.py` kimi `GITHUB_EVENT_PATH`-dən oxunur | ❌ **yanlış** | `notify.py:118-120` yalnız `GITHUB_RUN_ID`/`GITHUB_REPOSITORY`/`GITHUB_SERVER_URL` işlədir |
+| TestPyPI-da `leaklens` adı boşdur | ❌ **tutulub** | PyPI v1.3.0 və TestPyPI v0.1.0 — başqa layihələr |
+
 ## 0. Artıq mövcud olan infrastruktur — təkrar yazmayın
 
 Bunlar hackathon dövründə hazırlanıb və işləyir; üzərinə **əlavə** edirsiniz, yenidən yazmırsınız:
@@ -116,7 +131,10 @@ PR-a şərh yazılır: gate nəticəsi, saylar, ən vacib 10 finding (maskalanm�
 `reporting/markdown.py` (`render_markdown`) istifadə olunur.
 
 - Yeni CLI komandası `leaklens pr-comment <report.json>`. Konfiqurasiya yalnız env-dəndir: `GITHUB_TOKEN`,
-  `GITHUB_REPOSITORY`, PR nömrəsi `GITHUB_EVENT_PATH`-dən (`notify.py` kimi). `httpx` ilə, timeout-la.
+  `GITHUB_REPOSITORY`, PR nömrəsi `GITHUB_EVENT_PATH`-dən. `httpx` ilə, timeout-la.
+- **Düzəliş (yoxlanıldı 2026-12-01):** `notify.py` `GITHUB_EVENT_PATH`-i **oxumur** — yalnız `GITHUB_RUN_ID`,
+  `GITHUB_REPOSITORY`, `GITHUB_SERVER_URL` ilə run URL-i qurur (`notify.py:118-120`). Ona görə PR nömrəsi
+  üçün event parsing **sıfırdan** yazılmalıdır; mövcud helper yoxdur.
 - Hər push-da yeni şərh yazılmır. Gizli marker (`<!-- leaklens-report -->`) ilə əvvəlki şərh tapılır və **yenilənir**.
 - Fork-dan gələn PR-da `GITHUB_TOKEN` yalnız oxuya bilir. 403 olanda `::warning::` çap olunur, job şərhə görə sınmır.
 - Lazım olan icazə: `pull-requests: write` (issue comments endpoint-i). `docs/CI.md`-də nümunə workflow olsun.
@@ -146,9 +164,18 @@ Hər iki yeni format da bu job-da yaradılıb yoxlanır.
   6. GitHub Release: release notes `CHANGELOG.md`-dəki həmin versiyanın bölməsindən götürülür, wheel və sdist əlavə olunur.
 - **Docker push bu workflow-a əlavə olunmur.** Docker Hub secret-ləri CI-a qoyulmur (komanda qərarı),
   image-i Ali əl ilə push edir. `docker.yml` indiki kimi yalnız build və smoke test edir.
-- TestPyPI-də əvvəlcə `leaklens` adının boş olduğunu yoxlayın. Tutulubsa, alternativ adı komanda ilə razılaşdırın.
-  Trusted Publisher-i ("pending publisher") repo admin-i (Ali) qurur. Siz ona dəqiq dəyərləri verin: layihə adı,
-  owner/repo `aliazmv/LeakLens`, workflow `release.yml`, environment `testpypi`.
+- **YOXLANILDI (2026-12-01):** `leaklens` adı **həm PyPI, həm TestPyPI-da başqa layihəyə aiddir**
+  (PyPI: “Leakage & drift QA for ML datasets”, v1.3.0; TestPyPI: “Local-first ML dataset leakage audit tool”, v0.1.0).
+  Ona görə Trusted Publishing üçün “pending publisher” bu adla **yaradıla bilməz**.
+  Variantlar (**komanda qərarı tələb olunur**):
+  (a) distribusiya adını dəyişmək (məs. `leaklens-scanner`) — CLI `leaklens` olaraq qalır,
+  `[project.scripts]` və `pip install -e .` təsirlənmir;
+  (b) yalnız GitHub Release + Docker image ilə buraxmaq, PyPI-nı P3-ə saxlamaq.
+  Trusted Publisher-i repo admin-i (Ali) qurur; ona dəqiq dəyərləri verin: ad, owner/repo `aliazmv/LeakLens`,
+  workflow `release.yml`, environment `testpypi`.
+- **Texniki qeyd (yoxlanıldı):** `build` və `twine` `pyproject.toml`-un `[dev]` extras-ında yoxdur; workflow
+  onları ayrıca `python -m pip install build twine` ilə quraşdırmalıdır. `python -m build` addımı da
+  `[build-system]`-ə (`setuptools>=77`) uyğun işləyir.
 - Real yoxlama v1.0.0-dan əvvəl olur: bütün branch-lar merge olunandan sonra `1.0.0rc1` ilə (Day 12),
   Lala Maharramli ilə birlikdə. Bu branch-da yalnız dry-run yaşıl olmalıdır.
 - **Təhlükəsizlik:** publish addımı yalnız `refs/tags/v*` üçün, ayrı `environment: testpypi`, yalnız

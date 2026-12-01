@@ -137,6 +137,19 @@ trusted publishing, docs/CI.md + docs/RELEASE.md, reviewer role for `reporting/`
 
 **NOT CHANGED** — no requirement was removed; every original bullet is still present in the brief.
 
+**CLEANED UP** — the supplied text is preserved; four verified corrections were added (facts only, no scope change):
+
+| Correction | Evidence |
+|---|---|
+| `notify.py` does **not** read `GITHUB_EVENT_PATH`; PR-number parsing must be written from scratch | `notify.py:118-120` uses only `GITHUB_RUN_ID`, `GITHUB_REPOSITORY`, `GITHUB_SERVER_URL` |
+| The `leaklens` name is **taken on both PyPI and TestPyPI**, so a Trusted-Publisher pending publisher cannot be created under that name | `pypi.org/pypi/leaklens` (v1.3.0, unrelated ML tool) and `test.pypi.org/pypi/leaklens` (v0.1.0, unrelated tool), probed 2026-12-01 |
+| `build` and `twine` are not in `[dev]` extras; the release workflow must install them | `pyproject.toml` `[project.optional-dependencies]` |
+| Day 13 (release) is **jointly** Lala Maharramli + Fizuli in the roadmap, not Fizuli alone | `docs/ROADMAP.md:77` |
+
+A claim-by-claim verification table (“Sənədin iddiaları kodla yoxlanıldı”) was added to the brief; eight of the
+nine other claims were confirmed correct, including the central one — `action.yml` has never been exercised on
+the “finding → exit 1” path (`self-scan` runs `uses: ./` against this repository's own clean history).
+
 **REMAINING WORK** — F1–F6.
 
 ---

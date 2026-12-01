@@ -130,7 +130,7 @@ defence needs and it needs no Docker).
 | F5 | CI `action-test` job: hook blocks + baseline green | ⬜ |
 | F6 | `docs/CI.md` | ⬜ |
 | P1 | Sticky PR comment, release dry-run, `fail-on-risk` input | |
-| P2 | Real GitLab MR verification, TestPyPI pending publisher, Jenkins/Azure parity | |
+| P2 | Real GitLab MR verification, TestPyPI pending publisher, Jenkins/Azure parity | | **blocked:** the `leaklens` name is taken on both PyPI and TestPyPI (verified 2026-12-01) |
 | P3 | GitLab Secret Detection format, SBOM/provenance | |
 
 ---
@@ -243,3 +243,4 @@ Do not claim superiority over gitleaks/TruffleHog until Khayyam's numbers exist.
 | 4 | Choose the canonical role table (hackathon vs post-swap) | Team |
 | 5 | Enable branch protection + required checks | **Ali only (admin)** |
 | 6 | Push / open PRs (currently blocked by instruction) | Lala M. |
+| 7 | **Package distribution name**: `leaklens` is taken on PyPI **and** TestPyPI (verified 2026-12-01). Publish as a renamed distribution (e.g. `leaklens-scanner`, CLI stays `leaklens`) or drop PyPI publishing to P3 and release via GitHub Release + Docker only | Team (Fizuli proposes, Ali configures publisher) |
