@@ -199,3 +199,11 @@ guides:
       - "Use a fine-grained token with the least repository and permission scope required."
     references:
       - https://huggingface.co/docs/hub/en/security-tokens
+  mailgun:
+    title: Rotate the Mailgun API key
+    steps:
+      - "In the Mailgun Control Panel, open API Security and revoke or delete the leaked Account or Domain API key."
+      - "Review Mailgun message activity and domain, route and webhook changes since the first-seen date."
+      - "Create a replacement key with the narrowest role or domain scope and store it in a secrets manager."
+    references:
+      - https://help.mailgun.com/hc/en-us/articles/203380100-Where-can-I-find-my-API-keys-and-SMTP-credentials

@@ -156,3 +156,10 @@ def test_huggingface_token_variants() -> None:
     assert "huggingface-token" in _ids(f'HUGGINGFACE_TOKEN="{token}"')
     assert "huggingface-token" not in _ids("HUGGINGFACE_TOKEN=hf_normal_word")
     assert "huggingface-token" not in _ids("HUGGINGFACE_TOKEN=hf_xxxx")
+
+
+def test_mailgun_api_key_variants() -> None:
+    token = fakes.make("mailgun-api-key")
+    assert "mailgun-api-key" in _ids(f'MAILGUN_API_KEY="{token}"')
+    assert "mailgun-api-key" not in _ids("MAILGUN_API_KEY=key-xxxxx")
+    assert "mailgun-api-key" not in _ids("MAILGUN_API_KEY=key-" + "0" * 31)

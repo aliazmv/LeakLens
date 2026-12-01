@@ -497,3 +497,16 @@ rules:
     impact: >-
       Grants access to the Hugging Face account and repositories allowed by the token role,
       including private repository reads or writes depending on the token scope.
+
+  - id: mailgun-api-key
+    name: Mailgun API Key (legacy private key)
+    category: api-key
+    regex: '\b(?P<secret>key-[0-9a-fA-F]{32})(?![0-9A-Za-z_-])'
+    keywords: [key-, mailgun]
+    base_severity: high
+    confidence: 0.8
+    priority: 100
+    remediation_key: mailgun
+    impact: >-
+      Provides access to Mailgun account APIs and can send email or modify account domains,
+      routes, webhooks and mailing configuration according to the key role.

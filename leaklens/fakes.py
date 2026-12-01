@@ -194,6 +194,11 @@ def huggingface_token(rng: random.Random) -> str:
     return "hf" + "_" + _rand(rng, string.ascii_letters, 34)
 
 
+def mailgun_api_key(rng: random.Random) -> str:
+    """Fake legacy Mailgun private API key."""
+    return "key" + "-" + _rand(rng, HEX, 32)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -220,6 +225,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "doppler-token": doppler_token,
     "digitalocean-token": digitalocean_token,
     "huggingface-token": huggingface_token,
+    "mailgun-api-key": mailgun_api_key,
 }
 
 

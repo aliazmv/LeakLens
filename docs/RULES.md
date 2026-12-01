@@ -177,11 +177,11 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   conservative 34–64 alphabetic-character range rather than being presented as official.
   Official source: https://huggingface.co/docs/hub/en/security-tokens
 
-## Current rule set (41)
+## Current rule set (42)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token, Doppler token, DigitalOcean token and Hugging Face token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token and Mailgun API key, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database
@@ -189,3 +189,8 @@ URIs with credentials, credentials in other URLs (`https://user:pass@host`, git 
 store), npm `_auth` / `_authToken` in `.npmrc`, passwords in XML elements (FileZilla,
 IDE configs), generic password/secret assignments, and the generic high-entropy
 detector.
+
+- **Mailgun API key:** Format confidence is low for the exact legacy format. The official
+  page confirms Mailgun Account and Domain API keys and key creation/revocation, but it does
+  not publish the `key-` plus 32-hex-character pattern in the inspected page. Official source:
+  https://help.mailgun.com/hc/en-us/articles/203380100-Where-can-I-find-my-API-keys-and-SMTP-credentials
