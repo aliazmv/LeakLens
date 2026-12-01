@@ -101,13 +101,27 @@ yeni `leaklens/baseline.py`, yeni `leaklens/hooks.py`, `leaklens/git/history.py`
 - Dashboard API: `baselined` filtri işləyir.
 
 ## Yoxlama siyahısı (PR-a köçürün)
-- [ ] `pytest` hamısı keçir, `ruff check .` təmizdir
-- [ ] Test repo-sunda `leaklens install-hook`, sonra fake secret ilə `git commit`: commit bloklanır, mesaj aydındır
+- [x] `pytest` hamısı keçir, `ruff check .` təmizdir
+- [x] Test repo-sunda `leaklens install-hook`, sonra fake secret ilə `git commit`: commit bloklanır, mesaj aydındır
 - [ ] `pre-commit try-repo . leaklens --all-files` işləyir (pre-commit quraşdırılıbsa)
-- [ ] Demo repo-da baseline create, sonra scan: `New: 0`, gate PASSED, exit 0
-- [ ] Demo repo-ya yeni fake secret commit edib scan: `New: 1`, gate FAILED
+- [x] Demo repo-da baseline create, sonra scan: `New: 0`, gate PASSED, exit 0
+- [x] Demo repo-ya yeni fake secret commit edib scan: `New: 1`, gate FAILED
 - [ ] Dashboard-da "New only" filtri və **branch exposure detail-i brauzerdə** yoxlanıb (screenshot PR-a əlavə olunub)
-- [ ] README, DEMO.md, CHANGELOG yenilənib, self-scan PASSED
+- [x] README, DEMO.md, CHANGELOG yenilənib; branch-isolated self-scan PASSED
+
+### Verification record (2026-12-01)
+
+- Full suite: **243 passed in 57.57s**.
+- Focused pre-commit/baseline/reporting/dashboard suite: **90 passed**.
+- Ruff: **All checks passed**.
+- Synthetic acceptance: blocked commit exit 1 and HEAD unchanged; baseline `New: 0` exit 0;
+  second finding `New: 1` exit 1.
+- Single-branch clone self-scan: PASSED at `--fail-on high`.
+- All-ref local self-scan: blocked by `feature/severity-scoring` commit `58f54408`, which contains a
+  high-severity password-like test value. This is Heydar's branch and is not allowlisted or modified here.
+- `pre-commit try-repo` reached the hook but Windows Application Control blocked its generated launcher
+  (`WinError 4551`). Direct installed-hook execution through `python -m leaklens` passed.
+- Browser screenshots remain manual; exact capture steps are in `docs/DEMO.md` §6A.
 
 ## Necə yoxlamaq olar (manual)
 ```powershell

@@ -192,17 +192,17 @@ Progress uses **39 functional acceptance groups**, not commits or lines of code:
 - “Implemented candidate” means code exists remotely but CI/review is incomplete.
 - “Integrated” requires merge into `main`.
 
-Current snapshot before final PR #4 verification:
+Current snapshot after local PR #4 verification:
 
 | Metric | Result | Calculation / evidence |
 |---|---:|---|
 | Hackathon MVP | **100%** | v0.7.1 released with its documented MVP suite |
-| Capstone P0 verified | **23%** | 9/39 groups: Lala’s engineering items; current branch tests were previously green |
-| Capstone candidate implementation | **44%** | 17/39: verified groups plus risk and benchmark candidates; not acceptance credit |
+| Capstone P0 verified | **26%** | 10/39 groups: Lala’s five engineering milestones plus Milestone 5 documentation; 243 tests pass |
+| Capstone candidate implementation | **46%** | 18/39: verified groups plus risk and benchmark candidates; not acceptance credit |
 | Capstone integrated | **0%** | 0/39 current assignment groups merged; branch-exposure prerequisite is merged separately |
-| Team-plan documentation | **in progress** | central plan and briefs updated; product Milestone 5 docs still pending |
-| CI readiness | **blocked** | PR #4 had no checks; PR #3 checks fail; benchmark has no PR |
-| Demo readiness | **partial** | MVP demo exists; new baseline/hook runbook and screenshots pending |
+| Team-plan documentation | **ready** | central plan, reconciliation and six team briefs aligned; scope proposals remain explicit |
+| CI readiness | **blocked** | PR #4 GitHub checks pending; PR #3 checks fail; benchmark has no PR |
+| Demo readiness | **local pass** | synthetic hook/baseline runbook passed; browser screenshots remain manual |
 | Release readiness | **not ready** | features unmerged, release workflow absent, distribution-name decision open |
 
 Update these figures only when acceptance groups meet their evidence rule.
@@ -211,7 +211,7 @@ Update these figures only when acceptance groups meet their evidence rule.
 
 | Member | Completed | Remaining | Current blocker | Immediate next task |
 |---|---|---|---|---|
-| Lala Maharramli | Five engineering milestones | Milestone 5 docs, verification, screenshots, review/CI | PR #4 not yet accepted | Finish docs, run acceptance suite, push and obtain checks |
+| Lala Maharramli | Five engineering milestones, Milestone 5 docs and local acceptance | Screenshots, review and GitHub CI | PR #4 not yet accepted; all-ref scan sees PR #3 test value | Push verified docs and obtain checks/reviews |
 | Ali Azimzada | Hackathon/core integration history; current brief prepared | Full Breach Intelligence v2 | No verified feature commit; shared model dependency | Synchronize branch and implement rule flag/count + tests first |
 | Lala Aliyeva | Original rule engine ownership; current brief prepared | Rules v2 + checksum + tests/docs | No verified feature commit | Implement one provider end-to-end, then repeat |
 | Khayyam Sharbatli | Metrics, synthetic corpus and runner candidates | PR/CI, review, evaluation doc, final rerun | Must measure final integrated product | Open focused PR, verify unit tests, document current gaps |

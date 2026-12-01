@@ -94,6 +94,19 @@ Every upload uses `reimport-scan` on the same test, so DefectDojo tracks each le
 
 This was verified end to end against DefectDojo 3.5 (see the commit introducing this file).
 
+### Baseline / accepted-risk behavior
+
+When a scan uses a LeakLens baseline, a matched finding is still a real secret and is still exported.
+The Generic Findings payload sets `risk_accepted: true`, adds the `baselined` tag and explains the
+acceptance in `severity_justification`. It deliberately does **not** set `false_p`: accepting a risk
+does not make the detection false. A new finding exports `risk_accepted: false`.
+
+The deduplication fields stay unchanged when a finding becomes baselined, so acceptance does not create
+a second finding identity. DefectDojo's Generic Findings reimport may preserve the status already stored
+on a matched finding rather than updating it from a later import; verify the accepted-risk state in the UI
+when demonstrating an existing test. LeakLens' JSON/HTML/dashboard remain the authoritative view of which
+findings matched the current baseline.
+
 Why the exposure is part of the title: DefectDojo deduplicates this scan type on
 `title + cwe + line + file_path + description` and does not update the severity of a
 matched finding on re-import. Keeping the exposure in the identity is what lets DefectDojo

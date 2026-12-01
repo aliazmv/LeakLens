@@ -121,6 +121,63 @@ leaklens scan ./demo-repo --check-breach --out reports/ -q
 **Say:** *"Passwords are checked against Have I Been Pwned with k-anonymity: only five hex
 characters of a SHA-1 hash leave the machine."*
 
+## 6A. Pre-commit + baseline milestone (30-second talk track)
+
+Use only a disposable repository and `leaklens.fakes`; never type or paste a real credential.
+Prepare the repository before presenting, then show the three results: **commit blocked**,
+**New: 0**, **New: 1**.
+
+### Prepare once (PowerShell)
+
+Run from the LeakLens repository root:
+
+```powershell
+$leaklens = (Resolve-Path .\.venv\Scripts\leaklens.exe).Path
+$python = (Resolve-Path .\.venv\Scripts\python.exe).Path
+$demo = Join-Path ([System.IO.Path]::GetTempPath()) ("leaklens-baseline-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $demo | Out-Null
+Set-Location $demo
+git init -q -b main
+git config user.name "LeakLens Demo"
+git config user.email "demo@example.invalid"
+Set-Content -Encoding utf8 README.md "synthetic demo"
+git add README.md
+git commit -q -m "base"
+
+& $leaklens install-hook .
+& $python -c "from leaklens import fakes; from pathlib import Path; Path('first.py').write_text('TOKEN = ' + repr(fakes.make('github-pat', seed=901)) + '\n', encoding='utf-8')"
+git add first.py
+git commit -m "unsafe change"                 # expected: blocked, HEAD does not move
+
+& $leaklens uninstall-hook .
+git commit -q -m "add synthetic reviewed finding"
+& $leaklens baseline create . --reason "synthetic demo"
+& $leaklens scan .                            # expected: New: 0, gate PASSED
+
+& $python -c "from leaklens import fakes; from pathlib import Path; Path('second.py').write_text('TOKEN = ' + repr(fakes.make('github-pat', seed=902)) + '\n', encoding='utf-8')"
+git add second.py
+git commit -q -m "add second synthetic finding"
+& $leaklens scan .                            # expected: New: 1, gate FAILED
+```
+
+The final command returns exit code 1 by design. Do not delete or modify a real repository while
+practising this sequence.
+
+### What to say
+
+*"The hook scans only staged additions and stops a synthetic credential before it enters history.
+The baseline records the reviewed first finding without storing its value, so it reports New: 0.
+When a second credential appears, it is not hidden by the baseline: New becomes 1 and the gate fails."*
+
+### Dashboard screenshots for PR #4
+
+1. Scan the prepared repository with `--format json,html --out <folder>` and start
+   `leaklens dashboard --reports <folder>`.
+2. Capture the overview with **New** and **Baselined** counters.
+3. Capture **New only** and **Baselined only** filters separately.
+4. In the main demo report, open `app/payments.py` and capture “removed from HEAD, still on 1 branch”.
+5. Capture the terminal immediately after the blocked commit. Ensure no full secret is visible.
+
 ## 7. Close (15 s)
 
 *"LeakLens finds every secret ever committed, tells you which ones are exploitable right

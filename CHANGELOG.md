@@ -4,9 +4,18 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
-Exposure across every branch, not only HEAD.
+Pre-commit prevention, reviewed-finding baselines and exposure across every branch.
 
 ### Added
+- `leaklens scan --staged` scans only staged additions with the shared Git diff parser and
+  keeps normal masking, allowlists, policy thresholds and exit codes.
+- `install-hook` / `uninstall-hook`, safe foreign-hook backups, the pre-commit framework
+  manifest and a Docker hook example. `python -m leaklens` is supported for installed hooks.
+- Baseline schema `leaklens-baseline/1`; `baseline create`, `update` and `show`; `scan
+  --baseline` / `--show-baselined`; config and automatic `.leaklens-baseline.json` discovery.
+  Matching uses fingerprint + file and never accepts an archived finding that becomes active.
+- Baseline-aware terminal/HTML/dashboard counters and filters, SARIF `baselineState`, and
+  DefectDojo `risk_accepted` metadata. Accepted findings remain reportable but do not fail the gate.
 - A secret removed from `HEAD` but still at the tip of another branch (an unmerged
   `feature/*`, a `release/1.x`) is now **active**, not archived: anyone who checks out,
   merges or deploys that branch can use it. Findings carry `active_refs` (the branches)
@@ -19,6 +28,8 @@ Exposure across every branch, not only HEAD.
   skipped with a warning in the scan's `errors`.
 
 ### Changed
+- Policy evaluation ignores only explicitly baselined findings; JSON additions are backward
+  compatible and old reports default to `baselined: false`.
 - Demo repository: the Stripe key on the unmerged `feature/payments-v2` branch is now
   active (9 active, 5 archived instead of 8 and 6). Severity counts are unchanged.
 
