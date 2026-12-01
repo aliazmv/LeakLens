@@ -1,5 +1,14 @@
 # LeakLens Roadmap: 2-Week Final Capstone Plan
 
+> **HISTORICAL PLAN — preserved unchanged (agreed 2026-11-21).**
+> Current six-member plan and progress: [`CAPSTONE_FINAL_PLAN.md`](CAPSTONE_FINAL_PLAN.md).
+> Documentation change log: [`TASK_RECONCILIATION.md`](TASK_RECONCILIATION.md).
+> Two items were later assigned elsewhere in the current capstone plan (Day 6 **Baseline mode** and
+> **Pre-commit hook**: Fizuli Gasimov → Lala Maharramli). The team lead confirmed the current six-member
+> ownership on 2026-12-01. The owner names below remain unchanged because this file is historical evidence.
+> Day 1 “branch protection” cannot be performed by a write-level collaborator; only the repository admin
+> (`aliazmv`) can enable it.
+
 *Owner: Lala Maharramli (Team Lead). Plan agreed after the 24-hour hackathon. Each task has exactly one owner; reviewers are listed in brackets.*
 
 **Starting point (end of hackathon):** the MVP is complete. First working versions of
