@@ -1,6 +1,6 @@
 # Capstone tapşırıqları: ümumi təlimat (hamı oxusun)
 
-Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər 5 tapşırığa bölünüb. Hər nəfərin
+Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər 6 tapşırığa bölünüb. Hər nəfərin
 öz branch-ı və öz təlimat faylı var. **Əvvəl bu faylı, sonra öz faylınızı oxuyun.**
 
 | Üzv | Branch | Tapşırıq | Fayl |
@@ -10,11 +10,12 @@ Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər 5 tapşırığa b
 | Lala Aliyeva | `feat/rules-v2` | Yeni provayder qaydaları + token checksum yoxlaması | [lala-aliyeva.md](lala-aliyeva.md) |
 | Khayyam Sharbatli | `feat/benchmark` | gitleaks və TruffleHog ilə müqayisə (precision/recall) | [khayyam-sharbatli.md](khayyam-sharbatli.md) |
 | Lala Maharramli | `feat/precommit-baseline` | Pre-commit hook + baseline rejimi | [lala-maharramli.md](lala-maharramli.md) |
+| Fizuli Gasimov | `feat/ci-integrations` | GitLab Code Quality/JUnit, PR şərhi, buraxılış pipeline-ı | [fizuli-gasimov.md](fizuli-gasimov.md) |
 
 Bütün branch-lar `feat/branch-exposure`-dan yaradılıb. Bu, hackathon-dan sonrakı ilk yenilikdir:
 secret HEAD-dən silinsə də başqa branch-da qalıbsa "active" sayılır. Yəni hər kəs ən son kodla
-başlayır. `feat/branch-exposure` `main`-ə merge olunandan sonra öz branch-ınızı `main` üzərinə
-rebase edin (aşağıda, "Merge qaydası").
+başlayır. `feat/branch-exposure` 1 dekabrda `main`-ə merge olunub (PR #1), ona görə öz branch-ınızı
+`main` üzərinə rebase edin (aşağıda, "Merge qaydası"). `feat/ci-integrations` isə PR #1 merge olunandan sonrakı `main` üzərində yaradılıb.
 
 ---
 
@@ -94,8 +95,11 @@ kopyalayın. Claude Code istifadə edirsinizsə, repo qovluğunda `claude` işə
 3. Konflikt ehtimalı olan yerlər: `models.py` (`Finding`-ə yeni sahələr), `cli.py` (yeni bayraqlar),
    `CHANGELOG.md`, `README.md`. Konflikt olanda **hər iki tərəfin** dəyişikliyini saxlayın.
    Başqasının sahəsini silməyin.
-4. Tövsiyə olunan merge sırası: rules-v2, risk-score, breach-intel, precommit-baseline, benchmark.
-   Benchmark ən sonda merge olunur ki, son vəziyyəti ölçsün.
+4. Tövsiyə olunan merge sırası: rules-v2, risk-score, breach-intel, precommit-baseline,
+   ci-integrations, benchmark. Benchmark ən sonda merge olunur ki, son vəziyyəti ölçsün.
+   ci-integrations ondan əvvəl gəlir ki, yeni formatlar risk və baseline sahələrini də göstərsin.
+5. `leaklens/reporting/`-ə toxunan PR-lara (risk-score, precommit-baseline, breach-intel) reviewer
+   olaraq Ali ilə yanaşı Fizuli-ni də əlavə edin: bu modul onundur.
 
 ## 6. Hamı üçün ümumi yoxlama (öz yoxlama siyahınızdan əlavə)
 
