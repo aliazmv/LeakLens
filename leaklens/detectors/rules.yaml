@@ -445,3 +445,16 @@ rules:
     priority: 0
     remediation_key: generic-api-key
     impact: A random-looking value assigned near a secret-like name; likely an API key, token or signing secret for an unrecognized provider.
+
+  - id: vault-token
+    name: HashiCorp Vault Token
+    category: cloud-credential
+    regex: '\b(?P<secret>hv[bsr]\.[A-Za-z0-9_-]{24,})(?![A-Za-z0-9_-])'
+    keywords: [hvs., hvb., hvr.]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: vault
+    impact: >-
+      Authenticates to HashiCorp Vault and uses the policies attached to the token,
+      potentially exposing secrets, dynamic credentials and privileged operations.

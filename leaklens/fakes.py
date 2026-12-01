@@ -174,6 +174,11 @@ def openai_context_key(rng: random.Random) -> str:
     return "s" + "k-" + _mixed(rng, ALNUM, 48)
 
 
+def vault_token(rng: random.Random) -> str:
+    """Fake HashiCorp Vault service token."""
+    return "hv" + "s." + _mixed(rng, URLSAFE, 24)
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -196,6 +201,7 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "npm-token": npm_token,
     "jwt": jwt,
     "database-uri": database_uri,
+    "vault-token": vault_token,
 }
 
 

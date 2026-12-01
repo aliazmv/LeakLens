@@ -156,7 +156,13 @@ four-project false-positive benchmark stays at 70 findings. Still out of scope b
 password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
 (`.pgpass`, positional `login(user, pass)` calls, bare `master.key` files).
 
-## Current rule set (37)
+## Official provider format sources
+
+- **HashiCorp Vault token:** service, batch and recovery tokens use `hvs.`, `hvb.` and
+  `hvr.` prefixes followed by at least 24 randomly generated characters.
+  Official source: https://developer.hashicorp.com/vault/docs/concepts/tokens
+
+## Current rule set (38)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI

@@ -124,3 +124,10 @@ def test_provider_rules_and_context() -> None:
     pw = fakes.password(random.Random(5))
     assert "generic-password" in _ids(f'APP_KEY="{pw}"')
     assert "generic-password" in _ids(f'access_key: "{pw}"')
+
+
+def test_vault_token_variants() -> None:
+    token = fakes.make("vault-token")
+    assert "vault-token" in _ids(f'VAULT_TOKEN="{token}"')
+    assert "vault-token" not in _ids("VAULT_TOKEN=hvs.xxxxx")
+    assert "vault-token" not in _ids("VAULT_TOKEN=hvs.short")

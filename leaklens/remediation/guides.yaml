@@ -167,3 +167,11 @@ guides:
     steps:
       - "Revoke or rotate the secret at its issuer and review access logs."
     references: []
+  vault:
+    title: Revoke the HashiCorp Vault token
+    steps:
+      - "Use `vault token revoke` or Vault UI/API to revoke the leaked token and any child tokens it created."
+      - "Review Vault audit-device logs for authentication and secret access since the first-seen date."
+      - "Rotate dynamic or static secrets accessed by the token and replace CI credentials with short-lived, least-privilege tokens or AppRole/JWT/OIDC authentication."
+    references:
+      - https://developer.hashicorp.com/vault/docs/concepts/tokens
