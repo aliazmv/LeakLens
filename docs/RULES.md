@@ -190,12 +190,18 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   and that payload length varies, so the payload is bounded to 20–220 characters to avoid
   over-matching while covering the documented full-token range. Official source:
   https://docs.sentry.io/security-legal-pii/security/token-formats/
+- **Cloudflare API credential:** Format confidence is medium-high for the official prefixes,
+  and medium for the total suffix length. The official page confirms `cfk_`, `cfut_`, and
+  `cfat_`, plus a structure of 40 characters followed by a checksum. It does not publish the
+  checksum length or checksum character set, so the rule uses a conservative 40–80 character
+  suffix range after the prefix. Official source:
+  https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/
 
-## Current rule set (45)
+## Current rule set (46)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key, Heroku token and Sentry organization auth token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key, Heroku token, Sentry organization auth token and Cloudflare API credential, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database

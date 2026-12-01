@@ -551,3 +551,16 @@ rules:
     impact: >-
       Authenticates to Sentry for organization-scoped API operations and CI workflows
       according to the organization token's limited permissions.
+
+  - id: cloudflare-api-token
+    name: Cloudflare API Credential
+    category: cloud-credential
+    regex: '\b(?P<secret>cf(?:k|ut|at)_[A-Za-z0-9]{40,80})(?![A-Za-z0-9])'
+    keywords: [cfk_, cfut_, cfat_]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: cloudflare
+    impact: >-
+      Grants access to Cloudflare account or zone resources according to the credential's
+      account ownership or API-token permissions.

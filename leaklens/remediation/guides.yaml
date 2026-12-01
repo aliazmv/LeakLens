@@ -231,3 +231,11 @@ guides:
       - "Use a separate, least-privilege organization token for each CI workflow and store it in a secrets manager."
     references:
       - https://docs.sentry.io/security-legal-pii/security/token-formats/
+  cloudflare:
+    title: Roll the Cloudflare API credential
+    steps:
+      - "Open Cloudflare My Profile -> API Tokens or Manage Account -> API Tokens and revoke or roll the leaked credential."
+      - "Review Cloudflare Audit Logs for account, zone, DNS or firewall changes since the first-seen date."
+      - "Create a replacement with the least account or zone permissions, IP restrictions and an expiration where possible."
+    references:
+      - https://developers.cloudflare.com/fundamentals/api/get-started/create-token/

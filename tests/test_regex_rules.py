@@ -190,3 +190,10 @@ def test_sentry_org_auth_token_variants() -> None:
     assert "sentry-org-auth-token" not in _ids(
         "SENTRY_AUTH_TOKEN=sntrys_" + "A" * 221 + "_" + "B" * 43
     )
+
+
+def test_cloudflare_api_token_variants() -> None:
+    token = fakes.make("cloudflare-api-token")
+    assert "cloudflare-api-token" in _ids(f'CLOUDFLARE_API_TOKEN="{token}"')
+    assert "cloudflare-api-token" not in _ids("CLOUDFLARE_API_TOKEN=cfut_" + "A" * 39)
+    assert "cloudflare-api-token" not in _ids("CLOUDFLARE_API_TOKEN=cfut_" + "A" * 81)
