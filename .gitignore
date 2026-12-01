@@ -17,6 +17,7 @@ reports/
 demo-repo/
 demo-repos/
 *.sarif
+benchmark/out/
 
 # Editors / OS
 .vscode/
