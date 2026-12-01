@@ -1,28 +1,7 @@
 # Tapşırıq: 0-100 risk skoru və risk-əsaslı gate
 
-**Sahibi:** Heydar Ibrahimov (Risk & Threat Intelligence) · **Aktiv branch:** `feature/severity-scoring` · **Müddət:** ~2 həftə
+**Sahibi:** Heydar Ibrahimov (Risk & Threat Intelligence) · **Branch:** `feat/risk-score` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
-
-> **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
-> Orijinal `feat/risk-score` branch-ı boş qalıb; aktiv implementasiya `feature/severity-scoring`
-> branch-ında və PR #3-dədir. PR 29 fayl / 12 commit dəyişir, lakin Python 3.11–3.13 lint/test və
-> image job-ları qırmızıdır; buna görə completion **NOT VERIFIED**-dir. Reporter scope-un P1-ə
-> keçirilməsi təklifi təsdiqlənməyib və original scope qüvvədədir.
-> Prioritetlər: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
-> Dəyişiklik jurnalı: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
-> Reviewerlər: **Fizuli Gasimov** (`reporting/`, `policy.py`) və **Lala Maharramli** (dashboard).
-> Asılılıq: `models.py` və `cli.py` üzrə merge nöqtəsi (Lala Maharramli → Ali Azimzada).
-
-## Cari delivery contract — CLEANUP ONLY, NO SCOPE CHANGE
-
-- **P0:** risk formula + factors, model/scanner/rescore/sort/summary, `--fail-on-risk`, bütün original
-  terminal/HTML/dashboard/SARIF/DefectDojo/notify inteqrasiyaları, `docs/RISK.md`, README/CHANGELOG və testlər.
-- **P1:** yalnız original brief-də açıq optional kimi göstərilən əlavə izah/visualization-lar.
-- **P2/later:** compound/fork risk və yeni factor-lar yalnız əsas formula ölçüldükdən sonra.
-- **Reviewer:** Fizuli Gasimov (`reporting/`, policy), Lala Maharramli (dashboard), Ali (shared CLI/model).
-- **Fərdi demo:** üç fərqli finding üçün score breakdown, monotonluq və risk gate 90/101 ssenarisi.
-- **Definition of Done:** PR #3 scope təmizdir, bütün CI check-lər yaşıl, DefectDojo identity sabitdir,
-  docs + self-scan + reviewer təsdiqi tamamdır.
 
 ## Niyə?
 

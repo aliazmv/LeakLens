@@ -1,29 +1,7 @@
 # Tapşırıq: Pre-commit hook və baseline rejimi
 
-**Sahibi:** Lala Maharramli (Team Lead / Pre-commit & Baseline) · **Branch:** `feat/precommit-baseline` · **Müddət:** ~2 həftə
+**Sahibi:** Lala Maharramli (Team Lead / UX, Dashboard & Documentation) · **Branch:** `feat/precommit-baseline` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
-
-> **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
-> Branch `feat/precommit-baseline`: altı feature commit-i hazırdır (`316964f`, `c639a92`, `f511f5a`,
-> `b7a575e`, `4c839f6`, `3962ebd`), branch push olunub və draft PR #4 açılıb. `origin/main` merge
-> olunub; iki sənəd konflikti hər iki tərəfin etibarlı məlumatını saxlayan `94162bf` commit-i ilə
-> həll edilib. Qalan iş: Milestone 5 sənədləri, tam verification, screenshot və review.
-> Prioritetlər: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md). Dəyişiklik jurnalı:
-> [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
-> Reviewerlər: **Ali Azimzada** (`cli.py`, `git/history.py`) və **Fizuli Gasimov** (`reporting/`).
-> Asılılıq: PR #1 merge olunub. PR #4 CI + review-dan sonra merge edilə bilər.
-
-## Cari delivery contract — CLEANUP ONLY, NO SCOPE CHANGE
-
-- **P0:** bu brief-dəki staged scan, hook, baseline, bütün report/dashboard inteqrasiyaları,
-  təhlükəsizlik testləri, README/DEMO/CHANGELOG, PR və demo sübutu.
-- **P1:** yalnız mərkəzi planda açıq şəkildə gələcəyə saxlanılan yeni ideyalar; P0-dan heç nə çıxarılmır.
-- **P2/later:** rename-safe identity və multi-repo baseline export/import yalnız P0 inteqrasiyasından sonra.
-- **Reviewer:** Ali Azimzada (`cli.py`, `git/history.py`) və Fizuli Gasimov (`reporting/`).
-- **Fərdi demo:** fake secret commit-i hook tərəfindən bloklanır; baseline-dan sonra `New: 0`;
-  ikinci fake secret əlavə ediləndə `New: 1`; dashboard-da New/Baselined filtri göstərilir.
-- **Definition of Done:** checklist tamdır, full pytest + Ruff + self-scan keçir, GitHub CI yaşıldır,
-  PR review olunub və heç bir raw secret/mask baseline faylına yazılmır.
 
 ## Niyə?
 
@@ -101,27 +79,13 @@ yeni `leaklens/baseline.py`, yeni `leaklens/hooks.py`, `leaklens/git/history.py`
 - Dashboard API: `baselined` filtri işləyir.
 
 ## Yoxlama siyahısı (PR-a köçürün)
-- [x] `pytest` hamısı keçir, `ruff check .` təmizdir
-- [x] Test repo-sunda `leaklens install-hook`, sonra fake secret ilə `git commit`: commit bloklanır, mesaj aydındır
+- [ ] `pytest` hamısı keçir, `ruff check .` təmizdir
+- [ ] Test repo-sunda `leaklens install-hook`, sonra fake secret ilə `git commit`: commit bloklanır, mesaj aydındır
 - [ ] `pre-commit try-repo . leaklens --all-files` işləyir (pre-commit quraşdırılıbsa)
-- [x] Demo repo-da baseline create, sonra scan: `New: 0`, gate PASSED, exit 0
-- [x] Demo repo-ya yeni fake secret commit edib scan: `New: 1`, gate FAILED
+- [ ] Demo repo-da baseline create, sonra scan: `New: 0`, gate PASSED, exit 0
+- [ ] Demo repo-ya yeni fake secret commit edib scan: `New: 1`, gate FAILED
 - [ ] Dashboard-da "New only" filtri və **branch exposure detail-i brauzerdə** yoxlanıb (screenshot PR-a əlavə olunub)
-- [x] README, DEMO.md, CHANGELOG yenilənib; branch-isolated self-scan PASSED
-
-### Verification record (2026-12-01)
-
-- Full suite: **243 passed in 57.57s**.
-- Focused pre-commit/baseline/reporting/dashboard suite: **90 passed**.
-- Ruff: **All checks passed**.
-- Synthetic acceptance: blocked commit exit 1 and HEAD unchanged; baseline `New: 0` exit 0;
-  second finding `New: 1` exit 1.
-- Single-branch clone self-scan: PASSED at `--fail-on high`.
-- All-ref local self-scan: blocked by `feature/severity-scoring` commit `58f54408`, which contains a
-  high-severity password-like test value. This is Heydar's branch and is not allowlisted or modified here.
-- `pre-commit try-repo` reached the hook but Windows Application Control blocked its generated launcher
-  (`WinError 4551`). Direct installed-hook execution through `python -m leaklens` passed.
-- Browser screenshots remain manual; exact capture steps are in `docs/DEMO.md` §6A.
+- [ ] README, DEMO.md, CHANGELOG yenilənib, self-scan PASSED
 
 ## Necə yoxlamaq olar (manual)
 ```powershell
