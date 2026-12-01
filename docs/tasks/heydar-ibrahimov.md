@@ -3,6 +3,13 @@
 **Sahibi:** Heydar Ibrahimov (Risk & Threat Intelligence) · **Branch:** `feat/risk-score` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
+> **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
+> Remote branch `feat/risk-score`: `cb4ec19`-dan sonra commit **yoxdur** (yoxlanılıb); lokal iş varsa **NOT VERIFIED**.
+> Prioritetlər və təklif olunan P0 kəsimi: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
+> Dəyişiklik jurnalı: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
+> Reviewerlər: **Fizuli Gasimov** (`reporting/`, `policy.py`) və **Lala Maharramli** (dashboard).
+> Asılılıq: `models.py` və `cli.py` üzrə merge nöqtəsi (Lala Maharramli → Ali Azimzada).
+
 ## Niyə?
 
 İndi finding-lər yalnız 4 severity səviyyəsi ilə sıralanır. Demo-da 6 finding `critical`-dır və

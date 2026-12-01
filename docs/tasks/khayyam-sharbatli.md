@@ -3,6 +3,13 @@
 **Sahibi:** Khayyam Sharbatli (Entropy & Quality Engineer) · **Branch:** `feat/benchmark` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
+> **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
+> Remote branch `feat/benchmark`: `cb4ec19`-dan sonra commit **yoxdur** (yoxlanılıb); lokal iş varsa **NOT VERIFIED**.
+> Prioritetlər və təklif olunan P0 kəsimi: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
+> Dəyişiklik jurnalı: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
+> Reviewer: **Lala Aliyeva** (yeni qaydalar). Asılılıq: yoxdur — dərhal başlaya bilərsiniz.
+> Qeyd: branch **ən son** merge olunur, çünki birləşmiş məhsulu ölçür.
+
 ## Niyə?
 
 Capstone müdafiəsində ilk sual bu olacaq: *"Mövcud alətlərdən nə ilə yaxşısınız?"* İndi buna

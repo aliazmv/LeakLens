@@ -3,6 +3,16 @@
 **Sahibi:** Lala Maharramli (Team Lead / UX, Dashboard & Documentation) · **Branch:** `feat/precommit-baseline` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
+> **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
+> Branch `feat/precommit-baseline`: **6 commit yerli olaraq hazırdır** (`316964f`, `c639a92`, `f511f5a`,
+> `b7a575e`, `4c839f6`, `3962ebd`), **243 test keçir**, `ruff` təmizdir. Branch hələ **push olunmayıb**
+> və `main`-ə merge olunmayıb. Qalan iş: Milestone 5 sənədləri (README, `docs/DEMO.md`, CHANGELOG),
+> PR açılışı və screenshot-lar.
+> Prioritetlər: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md). Dəyişiklik jurnalı:
+> [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
+> Reviewerlər: **Ali Azimzada** (`cli.py`, `git/history.py`) və **Fizuli Gasimov** (`reporting/`).
+> Asılılıq: PR #1 (`feat/branch-exposure` → `main`) əvvəlcə merge olunmalıdır.
+
 ## Niyə?
 
 LeakLens indi secret-i **commit olunandan sonra** tapır. Ən yaxşı halda isə secret heç vaxt

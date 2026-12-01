@@ -3,6 +3,12 @@
 **Sahibi:** Lala Aliyeva (Detection Rules Engineer) · **Branch:** `feat/rules-v2` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md), sonra mütləq [../RULES.md](../RULES.md)
 
+> **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
+> Remote branch `feat/rules-v2`: `cb4ec19`-dan sonra commit **yoxdur** (yoxlanılıb); lokal iş varsa **NOT VERIFIED**.
+> Prioritetlər və təklif olunan P0 kəsimi: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
+> Dəyişiklik jurnalı: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
+> Reviewer: **Khayyam Sharbatli** (benchmark qaydaları istehlak edir). Asılılıq: yoxdur — dərhal başlaya bilərsiniz.
+
 ## Niyə?
 
 LeakLens-də 37 qayda var. Roadmap-də (Day 2-3) "top missed providers" üçün qaydalar və GitHub/npm

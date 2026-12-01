@@ -3,6 +3,12 @@
 **Sahibi:** Ali Azimzada (Core Architect) · **Branch:** `feat/breach-intel` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
+> **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
+> Remote branch `feat/breach-intel`: `cb4ec19`-dan sonra commit **yoxdur** (yoxlanılıb); lokal iş varsa **NOT VERIFIED**.
+> Prioritetlər və təklif olunan P0 kəsimi: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
+> Dəyişiklik jurnalı: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
+> Reviewer: **Heydar Ibrahimov** (`intel/` modulunun sahibi). Asılılıq: Lala Maharramli-nin `models.py` PR-ı merge olunmalıdır.
+
 ## Niyə?
 
 Hackathon versiyası yalnız bir şeyi yoxlayır: `password` və `database` kateqoriyalı secret-ləri

@@ -768,7 +768,10 @@ CHANGELOG.md              release notes
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the 2-week, day-by-day plan with owners.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the original 2-week, day-by-day plan with owners
+(kept as a historical record). The current six-member capstone plan, priorities and progress dashboard are
+in [docs/CAPSTONE_FINAL_PLAN.md](docs/CAPSTONE_FINAL_PLAN.md); documentation changes are recorded in
+[docs/TASK_RECONCILIATION.md](docs/TASK_RECONCILIATION.md).
 Other documents: [Architecture](docs/ARCHITECTURE.md) · [Adding rules](docs/RULES.md) ·
 [Demo script](docs/DEMO.md) · [DefectDojo](docs/DEFECTDOJO.md) ·
 [Phase 1 presentation](docs/phase1-presentation.md) · [Final report](docs/final-report.md) ·

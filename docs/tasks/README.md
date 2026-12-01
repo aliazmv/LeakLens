@@ -1,15 +1,23 @@
 # Capstone tapşırıqları: ümumi təlimat (hamı oxusun)
 
-Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər 5 tapşırığa bölünüb. Hər nəfərin
+Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər **6 tapşırığa** bölünüb (altıncısı —
+Fizuli Gasimov — **təklifdir**, komanda təsdiqi gözləyir). Hər nəfərin
 öz branch-ı və öz təlimat faylı var. **Əvvəl bu faylı, sonra öz faylınızı oxuyun.**
 
-| Üzv | Branch | Tapşırıq | Fayl |
-|---|---|---|---|
-| Ali Azimzada | `feat/breach-intel` | Sızmış secret-lərin data breach-lərdə yoxlanması (genişləndirilmiş) | [ali-azimzada.md](ali-azimzada.md) |
-| Heydar Ibrahimov | `feat/risk-score` | 0-100 risk skoru və risk-əsaslı gate | [heydar-ibrahimov.md](heydar-ibrahimov.md) |
-| Lala Aliyeva | `feat/rules-v2` | Yeni provayder qaydaları + token checksum yoxlaması | [lala-aliyeva.md](lala-aliyeva.md) |
-| Khayyam Sharbatli | `feat/benchmark` | gitleaks və TruffleHog ilə müqayisə (precision/recall) | [khayyam-sharbatli.md](khayyam-sharbatli.md) |
-| Lala Maharramli | `feat/precommit-baseline` | Pre-commit hook + baseline rejimi | [lala-maharramli.md](lala-maharramli.md) |
+Ümumi prioritetlər, asılılıqlar və progress: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
+Sənəd dəyişiklikləri: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
+
+| Üzv | Branch | Tapşırıq | Fayl | Vəziyyət (2026-12-01) |
+|---|---|---|---|---|
+| Ali Azimzada | `feat/breach-intel` | Sızmış secret-lərin data breach-lərdə yoxlanması (genişləndirilmiş) | [ali-azimzada.md](ali-azimzada.md) | başlamayıb |
+| Heydar Ibrahimov | `feat/risk-score` | 0-100 risk skoru və risk-əsaslı gate | [heydar-ibrahimov.md](heydar-ibrahimov.md) | başlamayıb |
+| Lala Aliyeva | `feat/rules-v2` | Yeni provayder qaydaları + token checksum yoxlaması | [lala-aliyeva.md](lala-aliyeva.md) | başlamayıb |
+| Khayyam Sharbatli | `feat/benchmark` | gitleaks və TruffleHog ilə müqayisə (precision/recall) | [khayyam-sharbatli.md](khayyam-sharbatli.md) | başlamayıb |
+| Lala Maharramli | `feat/precommit-baseline` | Pre-commit hook + baseline rejimi | [lala-maharramli.md](lala-maharramli.md) | **6 commit hazır**, push olunmayıb |
+| Fizuli Gasimov (**təklif**) | `feat/ci-integrations` | CI/CD inteqrasiyası v2 (Code Quality, JUnit, GitLab, PR şərhi, release) | [fizuli-gasimov.md](fizuli-gasimov.md) | başlamayıb |
+
+> **Vəziyyət qaydası:** "başlamayıb" = remote branch-da `cb4ec19`-dan sonra commit yoxdur (yoxlanılıb).
+> Kompüterdə saxlanılan lokal iş **NOT VERIFIED** sayılır və tamamlanmış kimi göstərilmir.
 
 Bütün branch-lar `feat/branch-exposure`-dan yaradılıb. Bu, hackathon-dan sonrakı ilk yenilikdir:
 secret HEAD-dən silinsə də başqa branch-da qalıbsa "active" sayılır. Yəni hər kəs ən son kodla
