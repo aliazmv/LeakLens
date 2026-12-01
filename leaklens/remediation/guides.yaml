@@ -223,3 +223,11 @@ guides:
       - "Use short-lived credentials or least-privilege authorizations where possible and store replacements in a secrets manager."
     references:
       - https://devcenter.heroku.com/articles/platform-api-quickstart
+  sentry:
+    title: Revoke the Sentry auth token
+    steps:
+      - "Open Sentry Developer Settings -> Auth Tokens, revoke the leaked organization or personal token and create a replacement."
+      - "Review Sentry organization audit logs and API activity for unexpected project, release or source-map operations."
+      - "Use a separate, least-privilege organization token for each CI workflow and store it in a secrets manager."
+    references:
+      - https://docs.sentry.io/security-legal-pii/security/token-formats/

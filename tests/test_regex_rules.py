@@ -181,3 +181,12 @@ def test_heroku_token_variants() -> None:
     assert "heroku-token" in _ids(f'HEROKU_API_KEY="{token}"')
     assert "heroku-token" not in _ids("HEROKU_API_KEY=HRKU-" + "A" * 39)
     assert "heroku-token" not in _ids("HEROKU_API_KEY=HRKU-" + "A" * 81)
+
+
+def test_sentry_org_auth_token_variants() -> None:
+    token = fakes.make("sentry-org-auth-token")
+    assert "sentry-org-auth-token" in _ids(f'SENTRY_AUTH_TOKEN="{token}"')
+    assert "sentry-org-auth-token" not in _ids("SENTRY_AUTH_TOKEN=sntrys_payload_short")
+    assert "sentry-org-auth-token" not in _ids(
+        "SENTRY_AUTH_TOKEN=sntrys_" + "A" * 221 + "_" + "B" * 43
+    )

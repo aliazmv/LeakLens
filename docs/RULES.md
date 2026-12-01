@@ -184,12 +184,18 @@ password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
   prefix and provides an example token, but does not publish an exact suffix length or a
   formal allowed-character set. The rule uses a conservative 40–80 character suffix range.
   Official source: https://devcenter.heroku.com/articles/platform-api-quickstart
+- **Sentry organization auth token:** Format confidence is high for the documented prefix and
+  structure. The official format is `sntrys_` plus a base64 payload, an underscore, and a
+  43-character base64 secret. It also states that organization tokens run about 180–250 characters
+  and that payload length varies, so the payload is bounded to 20–220 characters to avoid
+  over-matching while covering the documented full-token range. Official source:
+  https://docs.sentry.io/security-legal-pii/security/token-formats/
 
-## Current rule set (44)
+## Current rule set (45)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key and Heroku token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key, Heroku token and Sentry organization auth token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database

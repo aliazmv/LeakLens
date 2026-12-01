@@ -537,3 +537,17 @@ rules:
     impact: >-
       Authenticates to the Heroku Platform API and can manage applications, config variables,
       add-ons and account resources allowed by the authorization scope.
+
+  - id: sentry-org-auth-token
+    name: Sentry Organization Auth Token
+    category: api-key
+    regex: >-
+      \b(?P<secret>sntrys_[A-Za-z0-9+/=]{20,220}_[A-Za-z0-9+/]{43})(?![A-Za-z0-9+/])
+    keywords: [sntrys_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: sentry
+    impact: >-
+      Authenticates to Sentry for organization-scoped API operations and CI workflows
+      according to the organization token's limited permissions.
