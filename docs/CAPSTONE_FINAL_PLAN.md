@@ -31,7 +31,7 @@ Verified on 2026-12-01 after `git fetch origin`:
 | Area | Evidence-backed status |
 |---|---|
 | `main` | `ff8f2fc`; PR #1 branch exposure and PR #2 Fizuli task brief are merged |
-| Lala M. | Six feature commits pushed; draft PR #4 open; `origin/main` merged by `94162bf`; Milestone 5/CI pending |
+| Lala M. | Five engineering milestones and Milestone 5 documentation pushed; draft PR #4 is mergeable; Python 3.11–3.13 CI passes, but shared self-scan/Docker checks are blocked by another branch's fixture |
 | Ali | `feat/breach-intel` has no implementation commit beyond its base; local work may exist but is NOT VERIFIED |
 | Lala A. | `feat/rules-v2` has no implementation commit beyond its base; local work may exist but is NOT VERIFIED |
 | Heydar | PR #3 is open from `feature/severity-scoring`; substantial risk code exists, but all Python jobs and image job fail |
@@ -201,7 +201,7 @@ Current snapshot after local PR #4 verification:
 | Capstone candidate implementation | **46%** | 18/39: verified groups plus risk and benchmark candidates; not acceptance credit |
 | Capstone integrated | **0%** | 0/39 current assignment groups merged; branch-exposure prerequisite is merged separately |
 | Team-plan documentation | **ready** | central plan, reconciliation and six team briefs aligned; scope proposals remain explicit |
-| CI readiness | **blocked** | PR #4 GitHub checks pending; PR #3 checks fail; benchmark has no PR |
+| CI readiness | **blocked** | PR #4 Python 3.11–3.13 jobs pass; Docker and self-scan detect `feature/severity-scoring` commit `58f54408` because the workflows fetch all refs; SARIF upload also lacks integration permission; PR #3 is red and benchmark has no PR |
 | Demo readiness | **local pass** | synthetic hook/baseline runbook passed; browser screenshots remain manual |
 | Release readiness | **not ready** | features unmerged, release workflow absent, distribution-name decision open |
 
@@ -211,12 +211,12 @@ Update these figures only when acceptance groups meet their evidence rule.
 
 | Member | Completed | Remaining | Current blocker | Immediate next task |
 |---|---|---|---|---|
-| Lala Maharramli | Five engineering milestones, Milestone 5 docs and local acceptance | Screenshots, review and GitHub CI | PR #4 not yet accepted; all-ref scan sees PR #3 test value | Push verified docs and obtain checks/reviews |
+| Lala Maharramli | Five engineering milestones, Milestone 5 docs, local acceptance and green Python CI | Screenshots, reviews and shared CI blocker resolution | All-ref scan sees `58f54408`; SARIF upload permission fails | Capture screenshots and obtain Ali/Fizuli reviews; coordinate CI correction without weakening scanning |
 | Ali Azimzada | Hackathon/core integration history; current brief prepared | Full Breach Intelligence v2 | No verified feature commit; shared model dependency | Synchronize branch and implement rule flag/count + tests first |
 | Lala Aliyeva | Original rule engine ownership; current brief prepared | Rules v2 + checksum + tests/docs | No verified feature commit | Implement one provider end-to-end, then repeat |
 | Khayyam Sharbatli | Metrics, synthetic corpus and runner candidates | PR/CI, review, evaluation doc, final rerun | Must measure final integrated product | Open focused PR, verify unit tests, document current gaps |
-| Heydar Ibrahimov | Risk implementation candidate in PR #3 | Repair CI/scope, sync shared files, review/docs | PR #3 CI red | Fix Ruff failures without weakening tests; re-run all checks |
-| Fizuli Gasimov | Hackathon reporting/CI foundation; v2 brief | Full v2 implementation | Depends on final feature interfaces; package name later | Start Code Quality/JUnit reporters and security tests |
+| Heydar Ibrahimov | Risk implementation candidate in PR #3 | Repair CI/scope, replace or safely construct the flagged synthetic fixture, sync shared files, review/docs | PR #3 CI red; commit `58f54408` breaks all-ref scans across unrelated PRs | Fix the fixture and Ruff failures without weakening detection; re-run all checks |
+| Fizuli Gasimov | Hackathon reporting/CI foundation; v2 brief | Full v2 implementation and shared workflow repair | All-ref checkout contaminates PR scans; SARIF upload lacks permission; package name later | Fix CI ref scope/permissions, then start Code Quality/JUnit reporters and security tests |
 
 ## 8. Final quality gates and future backlog
 
@@ -228,6 +228,8 @@ Before final submission audit:
 - DefectDojo dedup identities remain stable;
 - branch tips, baseline and risk semantics compose correctly;
 - Python 3.11–3.13, Ruff, self-scan, Docker smoke and demo pass;
+- self-scan and Docker validate the intended PR/main ref without silently importing unrelated open-branch history;
+- SARIF upload permissions are correct for trusted events and fail safely on forks;
 - installation commands point to this repository, not the unrelated PyPI package;
 - release workflow cannot publish from `workflow_dispatch` or untrusted pull requests;
 - final report, presentation and evaluation use measured claims only.
