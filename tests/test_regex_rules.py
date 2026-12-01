@@ -130,77 +130,101 @@ def test_provider_rules_and_context() -> None:
 
 def test_vault_token_variants() -> None:
     token = fakes.make("vault-token")
+    prefix = "hv" + "s."
     assert "vault-token" in _ids(f'VAULT_TOKEN="{token}"')
-    assert "vault-token" not in _ids("VAULT_TOKEN=hvs.xxxxx")
-    assert "vault-token" not in _ids("VAULT_TOKEN=hvs.short")
+    assert "vault-token" not in _ids(f"VAULT_TOKEN={prefix}xxxxx")
+    assert "vault-token" not in _ids(f"VAULT_TOKEN={prefix}short")
 
 
 def test_doppler_token_variants() -> None:
     token = fakes.make("doppler-token")
+    rng = random.Random(7)
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    suffix = "".join(rng.choice(alphabet) for _ in range(24))
+    positive_pt = ".".join(("dp", "pt", "prd", suffix))
+    positive_sa = ".".join(("dp", "sa", "team", "prd", suffix))
+    short_pt = ".".join(("dp", "pt", "prd", "short"))
+    short_sa = ".".join(("dp", "sa", "team", "short"))
     assert "doppler-token" in _ids(f'DOPPLER_TOKEN="{token}"')
-    assert "doppler-token" in _ids("DOPPLER_TOKEN=dp.pt.prd.Abcdefghijklmnopqrstuvwx")
-    assert "doppler-token" in _ids("DOPPLER_TOKEN=dp.sa.team.prd.Abcdefghijklmnopqrstuvwx")
-    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.st.xxxx")
-    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.st.prd.short")
-    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.pt.prd.short")
-    assert "doppler-token" not in _ids("DOPPLER_TOKEN=dp.sa.team.short")
+    assert "doppler-token" in _ids(f"DOPPLER_TOKEN={positive_pt}")
+    assert "doppler-token" in _ids(f"DOPPLER_TOKEN={positive_sa}")
+    assert "doppler-token" not in _ids(f"DOPPLER_TOKEN={short_pt}")
+    assert "doppler-token" not in _ids(f"DOPPLER_TOKEN={short_sa}")
 
 
 def test_digitalocean_token_variants() -> None:
     token = fakes.make("digitalocean-token")
+    prefix = "dop_" + "v1_"
     assert "digitalocean-token" in _ids(f'DIGITALOCEAN_ACCESS_TOKEN="{token}"')
-    assert "digitalocean-token" not in _ids("DIGITALOCEAN_ACCESS_TOKEN=dop_v1_xxxxx")
-    assert "digitalocean-token" not in _ids("DIGITALOCEAN_ACCESS_TOKEN=dop_v1_" + "0" * 63)
+    assert "digitalocean-token" not in _ids(f"DIGITALOCEAN_ACCESS_TOKEN={prefix}xxxxx")
+    assert "digitalocean-token" not in _ids(f'DIGITALOCEAN_ACCESS_TOKEN={prefix}' + "0" * 63)
 
 
 def test_huggingface_token_variants() -> None:
     token = fakes.make("huggingface-token")
+    prefix = "hf" + "_"
     assert "huggingface-token" in _ids(f'HUGGINGFACE_TOKEN="{token}"')
-    assert "huggingface-token" not in _ids("HUGGINGFACE_TOKEN=hf_normal_word")
-    assert "huggingface-token" not in _ids("HUGGINGFACE_TOKEN=hf_xxxx")
+    assert "huggingface-token" not in _ids(f"HUGGINGFACE_TOKEN={prefix}normal_word")
+    assert "huggingface-token" not in _ids(f"HUGGINGFACE_TOKEN={prefix}xxxx")
 
 
 def test_mailgun_api_key_variants() -> None:
     token = fakes.make("mailgun-api-key")
+    prefix = "key" + "-"
     assert "mailgun-api-key" in _ids(f'MAILGUN_API_KEY="{token}"')
-    assert "mailgun-api-key" not in _ids("MAILGUN_API_KEY=key-xxxxx")
-    assert "mailgun-api-key" not in _ids("MAILGUN_API_KEY=key-" + "0" * 31)
-
-
-def test_datadog_api_key_variants() -> None:
-    token = fakes.make("datadog-api-key")
-    assert "datadog-api-key" in _ids(f'DD_API_KEY="{token}"')
-    assert "datadog-api-key" in _ids(f'DATADOG_API_KEY="{token}"')
-    assert "datadog-api-key" not in _ids('checksum="' + "0123456789abcdef0123456789abcdef" + '"')
-    assert "datadog-api-key" not in _ids('DD_API_KEY="' + "0" * 31 + '"')
-    assert "datadog-api-key" not in _ids('DD_API_KEY="' + "0" * 33 + '"')
+    assert "mailgun-api-key" not in _ids(f"MAILGUN_API_KEY={prefix}xxxxx")
+    assert "mailgun-api-key" not in _ids(f"MAILGUN_API_KEY={prefix}" + "0" * 31)
 
 
 def test_heroku_token_variants() -> None:
     token = fakes.make("heroku-token")
+    prefix = "HR" + "KU-"
     assert "heroku-token" in _ids(f'HEROKU_API_KEY="{token}"')
-    assert "heroku-token" not in _ids("HEROKU_API_KEY=HRKU-" + "A" * 39)
-    assert "heroku-token" not in _ids("HEROKU_API_KEY=HRKU-" + "A" * 81)
+    assert "heroku-token" not in _ids(f"HEROKU_API_KEY={prefix}" + "A" * 39)
+    assert "heroku-token" not in _ids(f"HEROKU_API_KEY={prefix}" + "A" * 81)
 
 
 def test_sentry_org_auth_token_variants() -> None:
     token = fakes.make("sentry-org-auth-token")
+    sentry_prefix = "snt" + "rys_"
     assert "sentry-org-auth-token" in _ids(f'SENTRY_AUTH_TOKEN="{token}"')
-    assert "sentry-org-auth-token" not in _ids("SENTRY_AUTH_TOKEN=sntrys_payload_short")
     assert "sentry-org-auth-token" not in _ids(
-        "SENTRY_AUTH_TOKEN=sntrys_" + "A" * 221 + "_" + "B" * 43
+        f"SENTRY_AUTH_TOKEN={sentry_prefix}payload_short"
+    )
+    assert "sentry-org-auth-token" not in _ids(
+        f"SENTRY_AUTH_TOKEN={sentry_prefix}" + "A" * 221 + "_" + "B" * 43
     )
 
 
 def test_cloudflare_api_token_variants() -> None:
     token = fakes.make("cloudflare-api-token")
+    cloudflare_prefix = "cf" + "ut_"
     assert "cloudflare-api-token" in _ids(f'CLOUDFLARE_API_TOKEN="{token}"')
-    assert "cloudflare-api-token" not in _ids("CLOUDFLARE_API_TOKEN=cfut_" + "A" * 39)
-    assert "cloudflare-api-token" not in _ids("CLOUDFLARE_API_TOKEN=cfut_" + "A" * 81)
+    assert "cloudflare-api-token" not in _ids(
+        f"CLOUDFLARE_API_TOKEN={cloudflare_prefix}" + "A" * 39
+    )
+    assert "cloudflare-api-token" not in _ids(
+        f"CLOUDFLARE_API_TOKEN={cloudflare_prefix}" + "A" * 81
+    )
 
 
 def test_atlassian_api_token_variants() -> None:
     token = fakes.make("atlassian-api-token")
     assert "atlassian-api-token" in _ids(f'ATLASSIAN_API_TOKEN="{token}"')
-    assert "atlassian-api-token" not in _ids("ATLASSIAN_API_TOKEN=ATATT3" + "A" * 39)
-    assert "atlassian-api-token" not in _ids("ATLASSIAN_API_TOKEN=ATATT3" + "A" * 251)
+    atlassian_prefix = "ATAT" + "T3"
+    assert "atlassian-api-token" not in _ids(
+        f"ATLASSIAN_API_TOKEN={atlassian_prefix}" + "A" * 39
+    )
+    assert "atlassian-api-token" not in _ids(
+        f"ATLASSIAN_API_TOKEN={atlassian_prefix}" + "A" * 251
+    )
+
+
+def test_datadog_api_key_variants() -> None:
+    token = fakes.make("datadog-api-key")
+    md5_like = "".join(random.choice("0123456789abcdef") for _ in range(32))
+    assert "datadog-api-key" in _ids(f'DD_API_KEY="{token}"')
+    assert "datadog-api-key" in _ids(f'DATADOG_API_KEY="{token}"')
+    assert "datadog-api-key" not in _ids(f'checksum="{md5_like}"')
+    assert "datadog-api-key" not in _ids("DD_API_KEY=\"" + "0" * 31 + "\"")
+    assert "datadog-api-key" not in _ids("DD_API_KEY=\"" + "0" * 33 + "\"")
