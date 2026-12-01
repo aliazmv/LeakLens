@@ -1,17 +1,29 @@
 # Tapşırıq: Pre-commit hook və baseline rejimi
 
-**Sahibi:** Lala Maharramli (Team Lead / UX, Dashboard & Documentation) · **Branch:** `feat/precommit-baseline` · **Müddət:** ~2 həftə
+**Sahibi:** Lala Maharramli (Team Lead / Pre-commit & Baseline) · **Branch:** `feat/precommit-baseline` · **Müddət:** ~2 həftə
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
 > **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
-> Branch `feat/precommit-baseline`: **6 commit yerli olaraq hazırdır** (`316964f`, `c639a92`, `f511f5a`,
-> `b7a575e`, `4c839f6`, `3962ebd`), **243 test keçir**, `ruff` təmizdir. Branch hələ **push olunmayıb**
-> və `main`-ə merge olunmayıb. Qalan iş: Milestone 5 sənədləri (README, `docs/DEMO.md`, CHANGELOG),
-> PR açılışı və screenshot-lar.
+> Branch `feat/precommit-baseline`: altı feature commit-i hazırdır (`316964f`, `c639a92`, `f511f5a`,
+> `b7a575e`, `4c839f6`, `3962ebd`), branch push olunub və draft PR #4 açılıb. `origin/main` merge
+> olunub; iki sənəd konflikti hər iki tərəfin etibarlı məlumatını saxlayan `94162bf` commit-i ilə
+> həll edilib. Qalan iş: Milestone 5 sənədləri, tam verification, screenshot və review.
 > Prioritetlər: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md). Dəyişiklik jurnalı:
 > [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 > Reviewerlər: **Ali Azimzada** (`cli.py`, `git/history.py`) və **Fizuli Gasimov** (`reporting/`).
-> Asılılıq: PR #1 (`feat/branch-exposure` → `main`) əvvəlcə merge olunmalıdır.
+> Asılılıq: PR #1 merge olunub. PR #4 CI + review-dan sonra merge edilə bilər.
+
+## Cari delivery contract — CLEANUP ONLY, NO SCOPE CHANGE
+
+- **P0:** bu brief-dəki staged scan, hook, baseline, bütün report/dashboard inteqrasiyaları,
+  təhlükəsizlik testləri, README/DEMO/CHANGELOG, PR və demo sübutu.
+- **P1:** yalnız mərkəzi planda açıq şəkildə gələcəyə saxlanılan yeni ideyalar; P0-dan heç nə çıxarılmır.
+- **P2/later:** rename-safe identity və multi-repo baseline export/import yalnız P0 inteqrasiyasından sonra.
+- **Reviewer:** Ali Azimzada (`cli.py`, `git/history.py`) və Fizuli Gasimov (`reporting/`).
+- **Fərdi demo:** fake secret commit-i hook tərəfindən bloklanır; baseline-dan sonra `New: 0`;
+  ikinci fake secret əlavə ediləndə `New: 1`; dashboard-da New/Baselined filtri göstərilir.
+- **Definition of Done:** checklist tamdır, full pytest + Ruff + self-scan keçir, GitHub CI yaşıldır,
+  PR review olunub və heç bir raw secret/mask baseline faylına yazılmır.
 
 ## Niyə?
 

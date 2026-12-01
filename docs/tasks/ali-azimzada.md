@@ -4,10 +4,23 @@
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
 > **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
-> Remote branch `feat/breach-intel`: `cb4ec19`-dan sonra commit **yoxdur** (yoxlanılıb); lokal iş varsa **NOT VERIFIED**.
-> Prioritetlər və təklif olunan P0 kəsimi: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
+> Remote branch `feat/breach-intel`: `cb4ec19`-dan sonra implementasiya commit-i **yoxdur**;
+> lokal iş varsa **NOT VERIFIED**. Əvvəlki P0 kəsimi təsdiqlənməyib, ona görə orijinal scope qüvvədədir.
+> Prioritetlər: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
 > Dəyişiklik jurnalı: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
-> Reviewer: **Heydar Ibrahimov** (`intel/` modulunun sahibi). Asılılıq: Lala Maharramli-nin `models.py` PR-ı merge olunmalıdır.
+> Reviewer: **Heydar Ibrahimov** (`intel/` və risk inteqrasiyası). Asılılıq: Lala Maharramli-nin
+> `models.py` dəyişiklikləri PR #4-dədir; əvvəl branch `origin/main` ilə sinxronlaşdırılmalıdır.
+
+## Cari delivery contract — CLEANUP ONLY, NO SCOPE CHANGE
+
+- **P0:** per-rule `breach_check`, npmrc decode, `breach_count`, təhlükəsiz HIBP cache, offline
+  `--breach-db`, opt-in account breach, maskalanmış reporter inteqrasiyası, `docs/BREACH.md` və testlər.
+- **P1:** yalnız original brief-də açıq şəkildə optional kimi göstərilən genişləndirmələr.
+- **P2/later:** original scope-dan kənar yeni breach provider-ləri yalnız P0-dan sonra.
+- **Reviewer:** Heydar Ibrahimov; shared `models.py`/`scanner.py` dəyişikliklərini Lala M. də yoxlayır.
+- **Fərdi demo:** online HIBP k-anonymity + ikinci scan cache hit; offline DB scan; account yoxlamasının
+  yalnız opt-in olduqda email göndərdiyini göstərmək.
+- **Definition of Done:** bütün checklist, mock-network testləri, maskalama, docs, self-scan, CI və PR review.
 
 ## Niyə?
 

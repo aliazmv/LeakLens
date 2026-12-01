@@ -4,11 +4,25 @@
 **Əvvəlcə oxuyun:** [README.md](README.md) (ümumi qaydalar)
 
 > **VƏZİYYƏT (2026-12-01, team-lead review) — CLEANUP ONLY, SCOPE DƏYİŞMİR**
-> Remote branch `feat/benchmark`: `cb4ec19`-dan sonra commit **yoxdur** (yoxlanılıb); lokal iş varsa **NOT VERIFIED**.
-> Prioritetlər və təklif olunan P0 kəsimi: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
+> Remote branch `feat/benchmark`: `cd8b2ea`, `e1b5893`, `85085f8` commit-lərində metrics,
+> synthetic corpus/ground truth və LeakLens/gitleaks/TruffleHog normalizer-lı runner var. PR və CI
+> yoxdur; buna görə nəticələr implementasiya olunub, amma acceptance **NOT VERIFIED** sayılır.
+> Üç-alət müqayisəsinin P1-ə keçirilməsi təklifi təsdiqlənməyib; original scope qüvvədədir.
+> Prioritetlər: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
 > Dəyişiklik jurnalı: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 > Reviewer: **Lala Aliyeva** (yeni qaydalar). Asılılıq: yoxdur — dərhal başlaya bilərsiniz.
 > Qeyd: branch **ən son** merge olunur, çünki birləşmiş məhsulu ölçür.
+
+## Cari delivery contract — CLEANUP ONLY, NO SCOPE CHANGE
+
+- **P0:** deterministic corpus + ground truth, unified runner, LeakLens/gitleaks/TruffleHog nəticə
+  normalizasiyası, precision/recall/F1 və exposure metrics, regression tests, `docs/EVALUATION.md`.
+- **P1:** yalnız original brief-də əlavə/optional public-repo genişləndirmələri.
+- **P2/later:** böyük public corpus və uzunmüddətli trend analizi P0 final ölçməsindən sonra.
+- **Reviewer:** Lala Aliyeva; yeni rule-lar və ground truth id-ləri uyğunlaşdırılmalıdır.
+- **Fərdi demo:** eyni corpusda üç alətin nəticələri, TP/FP/FN və P/R/F1 cədvəli; raw secret göstərilmir.
+- **Definition of Done:** unit testlər şəbəkə/Docker tələb etmir, pinned tool versiyaları sənədlənib,
+  final merged məhsul yenidən ölçülüb, evaluation docs + CI + PR review hazırdır.
 
 ## Niyə?
 

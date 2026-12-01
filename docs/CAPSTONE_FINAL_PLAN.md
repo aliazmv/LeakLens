@@ -1,246 +1,237 @@
-# LeakLens — Six-Member Capstone Final Plan and Progress Dashboard
+# LeakLens — Current Six-Member Capstone Plan
 
-**Status:** PROPOSED plan. Individual task briefs in `docs/tasks/` remain authoritative; this document
-adds priorities, dependencies and verified status. Scope reductions marked **PROPOSED** below are **not**
-applied to the briefs and need team-lead approval (see `docs/TASK_RECONCILIATION.md`).
-**Date:** 2026-12-01 · **Owner:** Lala Maharramli (Team Lead)
-**Sources:** repository code (verified), `docs/ROADMAP.md` (historical), `docs/tasks/*` (assignments),
-GitHub API via `gh` (PR #1, CI runs, branches, releases, collaborators).
+**Status:** CURRENT PLAN — single source of truth for the capstone phase
+**Approved ownership:** Lala Maharramli, Team Lead, 2026-12-01
+**Historical plan:** [`ROADMAP.md`](ROADMAP.md), preserved unchanged below its historical notice
+**Change record:** [`TASK_RECONCILIATION.md`](TASK_RECONCILIATION.md)
 
-Evidence labels: **VERIFIED** (code/git/CI) · **DOCUMENTED** (a document states it) · **NOT VERIFIED**
-(may exist on a teammate's machine) · **PROPOSED** (needs approval) · **HUMAN DECISION** (team/admin).
+This plan separates hackathon ownership from current capstone delivery. Hackathon commits used a shared
+account, so commit identity alone is not evidence of personal authorship. Current status counts only code
+visible on GitHub plus reproducible tests or CI. Local, unpushed teammate work is **NOT VERIFIED**, not absent.
 
----
+## 1. Final responsibility matrix
 
-## 1. Historical vs current responsibility
+| Member | Historical hackathon responsibility | Current capstone responsibility | Active branch | Reviewer(s) |
+|---|---|---|---|---|
+| Lala Maharramli | Core architecture originally; README later recorded Team Lead / UX / Dashboard / Documentation | Staged scanning, pre-commit hook, baseline engine, baseline-aware reporting/dashboard | `feat/precommit-baseline` | Ali (CLI/history), Fizuli (reporting) |
+| Ali Azimzada | UX/dashboard/docs originally; README later recorded Core Architect | Breach Intelligence v2, architecture and integration | `feat/breach-intel` | Heydar; Lala M. for shared model/scanner changes |
+| Lala Aliyeva | Detection Rules | Detection Rules v2 and token validation | `feat/rules-v2` | Khayyam |
+| Khayyam Sharbatli | Entropy, quality, tests and demo | Benchmarking and detection evaluation | `feat/benchmark` | Lala Aliyeva |
+| Heydar Ibrahimov | Risk and threat intelligence | Risk scoring and risk-based policy | `feature/severity-scoring` | Fizuli, Lala M., Ali for shared files |
+| Fizuli Gasimov | Reporting and CI/CD | CI/CD Integrations v2, Code Quality/JUnit, GitLab, GitHub Action, PR reporting and release engineering | `feat/ci-integrations` | Ali and Lala M. |
 
-| Member | Hackathon role (pre-swap, per `final-report.md` App. A + module headers) | Current capstone assignment (`docs/tasks/`) | Branch |
-|---|---|---|---|
-| Lala Maharramli | Team Lead / Core Architect — `cli.py`, `config.py`, `models.py`, `scanner.py`, `git/history.py` | Staged scan, pre-commit hook, baseline engine, baseline reporting/dashboard | `feat/precommit-baseline` |
-| Ali Azimzada | UX, Dashboard & Documentation — `dashboard/`, `remediation/`, HTML UX | Breach Intelligence v2 + architecture review + integration | `feat/breach-intel` |
-| Heydar Ibrahimov | Risk & Threat Intelligence — `scoring/`, `git/exposure.py`, `intel/` | Risk score 0–100, explainable factors, risk gate | `feat/risk-score` |
-| Lala Aliyeva | Detection Rules — `detectors/rules.yaml`, `regex.py` | Detection Rules v2 (10+ providers, checksums) | `feat/rules-v2` |
-| Khayyam Sharbatli | Entropy & Quality — `entropy.py`, `filters.py`, tests, demo | Benchmark, corpus, P/R/F1, tool comparison | `feat/benchmark` |
-| Fizuli Gasimov | Reporting & CI/CD — `reporting/`, `notify.py`, `action.yml`, Docker, workflows | **CI/CD Integrations v2** (PROPOSED) | `feat/ci-integrations` |
+The README role swap in `2c5d10e` changed the public role table but did not rewrite earlier module headers,
+the final report or historical contributions. Both versions remain historical evidence. Current capstone
+ownership is the table above; it does not claim authorship of hackathon commits.
 
-> The role swap of 2026-11-21 (`2c5d10e`) changed `README.md` only. Module headers and the final report
-> still show the pre-swap split. **HUMAN DECISION:** which table is canonical before any header is edited.
+## 2. Verified repository state
 
----
+Verified on 2026-12-01 after `git fetch origin`:
 
-## 2. Verified project status (2026-12-01)
+| Area | Evidence-backed status |
+|---|---|
+| `main` | `ff8f2fc`; PR #1 branch exposure and PR #2 Fizuli task brief are merged |
+| Lala M. | Six feature commits pushed; draft PR #4 open; `origin/main` merged by `94162bf`; Milestone 5/CI pending |
+| Ali | `feat/breach-intel` has no implementation commit beyond its base; local work may exist but is NOT VERIFIED |
+| Lala A. | `feat/rules-v2` has no implementation commit beyond its base; local work may exist but is NOT VERIFIED |
+| Heydar | PR #3 is open from `feature/severity-scoring`; substantial risk code exists, but all Python jobs and image job fail |
+| Khayyam | `feat/benchmark` contains metrics, synthetic corpus/ground truth and a three-tool runner; no PR/CI acceptance yet |
+| Fizuli | `feat/ci-integrations` contains the merged task-brief commit only; no verified v2 implementation |
+| Releases | Hackathon releases `v0.2.0` through `v0.7.1` exist; no capstone release is authorized |
 
-| Item | Value | Source |
+## 3. Member delivery plans
+
+The individual briefs preserve the original detailed requirements, tests and manual commands. The lists below
+are routing summaries, not replacements for those briefs.
+
+### 3.1 Lala Maharramli — pre-commit and baseline
+
+**P0 scope**
+
+1. Staged additions only: shared diff parser, `scan --staged`, safe exit codes and masked terminal output.
+2. Hook lifecycle: install/uninstall, foreign-hook protection/backups, pre-commit framework and Docker example.
+3. Baseline create/update/show, strict schema, discovery/config, fingerprint+file identity and archived→active rule.
+4. Gate and terminal behavior: accepted findings remain visible in reports but do not block the gate.
+5. SARIF, DefectDojo, HTML and dashboard baseline state.
+6. README, demo, changelog, DefectDojo note, acceptance runbook, screenshots, CI and PR review.
+
+**Implemented:** engineering items 1–5. **Remaining:** item 6, CI/review and merge.
+**Files:** `leaklens/{baseline,hooks,scanner,models,config,cli}.py`, `leaklens/git/history.py`,
+`leaklens/reporting/`, `leaklens/dashboard/`, hook examples and baseline/pre-commit tests.
+**Demo:** blocked fake-secret commit → baseline `New: 0` → second fake secret `New: 1` → dashboard filters.
+**Definition of Done:** the task checklist, tests, Ruff, self-scan and GitHub CI pass; screenshots/manual evidence
+exist; Ali and Fizuli review; PR is ready for an explicit merge decision.
+
+### 3.2 Ali Azimzada — Breach Intelligence v2
+
+**P0 scope (original brief preserved)**
+
+1. Rule-level `breach_check`, npmrc decoding and `breach_count`.
+2. Privacy-safe HIBP range cache with TTL.
+3. Offline `--breach-db` binary search without loading the corpus into memory.
+4. Explicit opt-in account breach checks, masked email output, rate-limit/timeout handling.
+5. Severity/model/reporter/dashboard/notification integration and `docs/BREACH.md`.
+6. Mock-network, cache, offline, privacy, reporter and end-to-end tests.
+
+**Implemented:** no verified v2 code.
+**Files:** `leaklens/intel/`, detector rule metadata, models/scanner/masking/severity, reporters and tests.
+**Dependencies:** consume the merged baseline-aware model; coordinate risk fields with Heydar.
+**Demo:** HIBP k-anonymity, cache hit, offline lookup and opt-in account check without exposing email/secret.
+**Definition of Done:** full original checklist, docs, self-scan, green CI and Heydar review.
+
+### 3.3 Lala Aliyeva — Detection Rules v2
+
+**P0 scope (original brief preserved)**
+
+1. At least ten documented provider rules with efficient keywords.
+2. Runtime fake generators and remediation guides for every new provider.
+3. Positive and negative regression tests per rule.
+4. GitHub/npm checksum or token validation described in the original brief.
+5. RULES/README/CHANGELOG updates and false-positive review.
+
+**Implemented:** no verified v2 code.
+**Files:** `rules.yaml`, `regex.py`, optional `checksums.py`, `fakes.py`, guides and rule tests.
+**Dependencies:** none to start; coordinate final rule ids with Khayyam before benchmark acceptance.
+**Demo:** valid runtime fakes match; invalid/checksum-broken values do not.
+**Definition of Done:** official format sources, all rule tests, Ruff/self-scan, benchmark compatibility and PR review.
+
+### 3.4 Khayyam Sharbatli — benchmark and evaluation
+
+**P0 scope (original brief preserved)**
+
+1. Deterministic synthetic repositories and ground truth.
+2. Unified runner/normalizers for LeakLens, gitleaks and TruffleHog with pinned versions.
+3. Precision, recall, F1, TP/FP/FN, exposure recall and performance metrics.
+4. Regression tests that do not require Docker/network.
+5. Final merged-product run and `docs/EVALUATION.md`, including limitations and reproducibility.
+
+**Implemented candidate:** items 1–3 exist on the branch; acceptance is pending PR/CI and source inspection.
+**Files:** top-level `benchmark/`, benchmark tests and `docs/EVALUATION.md`.
+**Dependencies:** run last after rules/risk/breach/CI integration; never persist raw competitor output.
+**Demo:** one corpus, three tools, normalized results and P/R/F1 without displaying secrets.
+**Definition of Done:** reproducible pinned run, reviewed ground truth, tests/CI green, evaluation doc and final rerun.
+
+### 3.5 Heydar Ibrahimov — risk scoring
+
+**P0 scope (original brief preserved)**
+
+1. Explainable 0–100 formula and monotonic/property tests.
+2. Model/scanner/rescore/sorting and repository risk summary.
+3. `--fail-on-risk` plus config and combined policy semantics.
+4. Terminal, HTML, dashboard, SARIF, DefectDojo and notification integration.
+5. Stable DefectDojo identity, README/CHANGELOG and `docs/RISK.md` with examples.
+
+**Implemented candidate:** substantial work exists in PR #3. **Not accepted:** CI is red and the PR contains
+scope/history anomalies that require review.
+**Files:** `leaklens/scoring/risk.py`, shared models/scanner/config/CLI/policy/reporters/dashboard and tests.
+**Dependencies:** update onto the baseline-aware model and resolve shared-file conflicts without dropping fields.
+**Demo:** score breakdown for contrasting findings and risk thresholds 90/101.
+**Definition of Done:** focused PR, full green CI, stable identities, docs/self-scan and all three reviewers.
+
+### 3.6 Fizuli Gasimov — CI/CD Integrations v2
+
+**P0 scope (original brief preserved)**
+
+1. GitLab Code Quality and JUnit reporters with strict no-secret/no-secret-hash output.
+2. Reusable GitLab template with `spec:inputs` and report artifacts.
+3. Sticky GitHub PR comment with safe fork behavior and no `pull_request_target` execution.
+4. Action integration test that exercises the finding/exit-1 path.
+5. Tag-gated release workflow plus `workflow_dispatch` dry-run, wheel smoke test and release documentation.
+6. `docs/CI.md`, `docs/RELEASE.md`, README/CHANGELOG and real/manual evidence where accounts are required.
+
+**P1 explicitly optional in the original brief:** GitLab Secret Detection format.
+**Implemented:** original hackathon reporting/Action infrastructure exists; no verified v2 implementation.
+**Files:** new reporters/tests, `action.yml`, workflows, GitLab/Jenkins examples and CI/release docs.
+**Dependencies:** integrate after baseline and risk; the `leaklens` distribution name is unavailable on PyPI/TestPyPI.
+**Demo:** Code Quality/JUnit artifacts, action failure-path test, sticky comment and release dry-run.
+**Definition of Done:** original checklist, security tests, CI/self-scan, docs, Ali/Lala review; no publication required.
+
+## 4. Decisions still requiring approval
+
+These are not applied as scope changes:
+
+| Decision | Exact proposed change | Reason |
 |---|---|---|
-| Local branch | `feat/precommit-baseline` @ `3962ebd`, clean, **ahead 6** | VERIFIED |
-| Tests | **243 passing**, 18 test files, ruff clean | VERIFIED |
-| Detection rules | 37 | VERIFIED |
-| Package size | 6,112 Python LOC | VERIFIED |
-| Remote branches | `main` `2c5d10e`; six `feat/*` at `cb4ec19` | VERIFIED |
-| PRs | **#1 open**, MERGEABLE, **5/5 checks green**, no reviews | VERIFIED (`gh`) |
-| `main` protection | **not protected** | VERIFIED |
-| Releases | 7 (`v0.2.0`…`v0.7.1`) | VERIFIED |
-| Issues | 0 | VERIFIED |
-| My permissions | `pull`, `push`, `triage` (write); **no admin** | VERIFIED |
-| Teammate commits on their branches | none (`cb4ec19`) — local work **NOT VERIFIED** | VERIFIED |
+| Deadline cuts | Move Ali offline/account checks, Lala A. checksum, Khayyam three-tool comparison, Heydar extra reporters and Fizuli PR/release work out of P0 | Reduce deadline risk; would materially reduce original briefs |
+| Action baseline input | Fizuli adds `baseline` to `action.yml`; no `staged` input | Makes Lala’s baseline usable in CI; staged indexes do not exist in normal CI checkout |
+| Action risk input | Heydar owns `--fail-on-risk`; Fizuli only wires the Action input | Avoids two owners editing `action.yml` behavior independently |
+| Public role table | Keep the post-swap README roles or restore the pre-swap module-oriented roles | Historical sources disagree; current capstone ownership is already settled separately |
+| Distribution name | Rename package distribution or skip PyPI/TestPyPI | `leaklens` is occupied on both registries; CLI name can remain `leaklens` |
 
----
+## 5. Dependencies, conflicts and safe merge order
 
-## 3. P0 / P1 / P2 / P3 per member
+Shared-file conflict map:
 
-Task counts are the denominator of the progress dashboard (§5).
-
-### Lala Maharramli — 12 P0
-| ID | P0 task | Status |
+| Shared area | Owners touching it | Integration rule |
 |---|---|---|
-| L1 | `scan --staged` (shared diff parser) | ✅ done |
-| L2 | `install-hook` / `uninstall-hook` / `.pre-commit-hooks.yaml` / `examples/hooks` | ✅ done |
-| L3 | `baseline create/update/show` | ✅ done |
-| L4 | Baseline matching, archived→active rule, validation | ✅ done |
-| L5 | Policy-gate integration (`evaluate_gate`) | ✅ done |
-| L6 | SARIF `baselineState` | ✅ done |
-| L7 | DefectDojo `risk_accepted` | ✅ done |
-| L8 | HTML New/Baselined | ✅ done |
-| L9 | Dashboard filter / counters / detail | ✅ done |
-| L10 | README + `docs/DEMO.md` + CHANGELOG | ⬜ |
-| L11 | Push branch, open PR, CI green on 3 versions | ⬜ |
-| L12 | Browser/demo screenshots for the PR | ⬜ |
-| P1 | `docs/CI.md` cross-links, Docker hook example validation | |
-| P2 | Rename-safe baseline identity discussion | |
-| P3 | Baseline export/import for multi-repo | |
+| `models.py`, `scanner.py`, `config.py`, `cli.py` | Lala M., Heydar, Ali | Preserve baseline, risk and breach fields; combine config validators and flags |
+| `reporting/`, policy, HTML | Lala M., Heydar, Ali, Fizuli | Fizuli reviews; identities must not change when state/score changes |
+| `dashboard/` | Lala M., Heydar, Ali | Lala reviews UI/API composition and backward compatibility |
+| `rules.yaml`, `fakes.py`, guides | Lala A., Ali, Khayyam | Lala A. owns rule format; benchmark consumes stable ids |
+| `action.yml`, workflows | Fizuli, with feature inputs from Lala/Heydar | Fizuli owns wiring; feature owners own CLI semantics |
+| README/CHANGELOG | Everyone | Append scoped sections; never replace another member’s entry |
 
-### Ali Azimzada — 4 P0
-| ID | P0 task | Status |
-|---|---|---|
-| A1 | Merge PR #1 (`feat/branch-exposure` → `main`) | 🟡 ready, not merged |
-| A2 | Review `feat/precommit-baseline` (shared `cli.py`, `history.py`) | ⬜ |
-| A3 | Breach-lite: `breach_count`, per-rule `breach_check`, npmrc base64 | ⬜ |
-| A4 | HIBP on-disk cache with TTL | ⬜ |
-| P1 | Account breach (XposedOrNot/HIBP) opt-in | |
-| P2 | Offline `--breach-db` | |
-| P3 | `docs/BREACH.md` full version | |
+Recommended non-destructive order:
 
-**PROPOSED scope cut:** P0 = A1–A4; account breach and offline DB deferred (they are ~60 % of the brief).
+1. PR #4 `feat/precommit-baseline` — complete docs/CI/review, then explicit merge approval.
+2. `feat/rules-v2` — detector-focused and needed by final evaluation.
+3. PR #3 / clean risk branch — synchronize after baseline and make CI green.
+4. `feat/breach-intel` — integrate model/risk/reporting after risk interfaces settle.
+5. `feat/ci-integrations` — consume baseline/risk/breach fields and test the final CLI surface.
+6. `feat/benchmark` — rerun and document the fully integrated product last.
 
-### Heydar Ibrahimov — 5 P0
-| ID | P0 task | Status |
-|---|---|---|
-| H1 | `scoring/risk.py` + formula + property tests | ⬜ |
-| H2 | `Finding.risk_score` / `risk_factors`, scanner, sorting, summary | ⬜ |
-| H3 | `--fail-on-risk` + `fail_on_risk` config + gate message | ⬜ |
-| H4 | Terminal `Risk` column | ⬜ |
-| H5 | `docs/RISK.md` | ⬜ |
-| P1 | HTML/SARIF/DefectDojo/notify risk, dashboard breakdown | |
-| P2 | `action.yml` risk input (wiring owned by Fizuli) | |
+Each merge requires: full pytest, Ruff, self-scan, demo scan, relevant manual evidence and reviewer approval.
+No PR is merged by automation or by this plan; the team lead gives explicit approval.
 
-**PROPOSED scope cut:** P0 = H1–H5; reporter/dashboard risk UI deferred to P1.
+## 6. Progress model
 
-### Lala Aliyeva — 4 P0
-| ID | P0 task | Status |
-|---|---|---|
-| LA1 | 10 new provider rules in `rules.yaml` | ⬜ |
-| LA2 | Fake generators in `fakes.py` | ⬜ |
-| LA3 | Remediation guides | ⬜ |
-| LA4 | 1 positive + 2 negative tests per rule | ⬜ |
-| P1 | CRC32/base62 checksum validation (`checksums.py`) | |
-| P2 | Demo repo growth + doc updates | |
+Progress uses **39 functional acceptance groups**, not commits or lines of code:
 
-**PROPOSED scope cut:** checksums move to P1 (they break existing fakes and demo counts).
+- Lala M. 12 groups; Ali 6; Lala A. 5; Khayyam 5; Heydar 5; Fizuli 6.
+- “Verified complete” requires visible code plus passing relevant tests.
+- “Implemented candidate” means code exists remotely but CI/review is incomplete.
+- “Integrated” requires merge into `main`.
 
-### Khayyam Sharbatli — 4 P0
-| ID | P0 task | Status |
-|---|---|---|
-| K1 | Synthetic corpus + ground truth JSON | ⬜ |
-| K2 | Runner (LeakLens only) | ⬜ |
-| K3 | Metrics P/R/F1 | ⬜ |
-| K4 | `docs/EVALUATION.md` | ⬜ |
-| P1 | gitleaks + TruffleHog comparison (Docker) | |
-| P2 | Venn/triage for public repos | |
+Current snapshot before final PR #4 verification:
 
-**PROPOSED scope cut:** three-tool comparison deferred to P1; own-corpus P/R/F1 stays P0 (it is what the
-defence needs and it needs no Docker).
+| Metric | Result | Calculation / evidence |
+|---|---:|---|
+| Hackathon MVP | **100%** | v0.7.1 released with its documented MVP suite |
+| Capstone P0 verified | **23%** | 9/39 groups: Lala’s engineering items; current branch tests were previously green |
+| Capstone candidate implementation | **44%** | 17/39: verified groups plus risk and benchmark candidates; not acceptance credit |
+| Capstone integrated | **0%** | 0/39 current assignment groups merged; branch-exposure prerequisite is merged separately |
+| Team-plan documentation | **in progress** | central plan and briefs updated; product Milestone 5 docs still pending |
+| CI readiness | **blocked** | PR #4 had no checks; PR #3 checks fail; benchmark has no PR |
+| Demo readiness | **partial** | MVP demo exists; new baseline/hook runbook and screenshots pending |
+| Release readiness | **not ready** | features unmerged, release workflow absent, distribution-name decision open |
 
-### Fizuli Gasimov — 6 P0 (PROPOSED assignment)
-| ID | P0 task | Status |
-|---|---|---|
-| F1 | `--format codequality` (GitLab Code Quality) | ⬜ |
-| F2 | `--format junit` (gate semantics) | ⬜ |
-| F3 | Reusable `ci/gitlab/leaklens.yml` with `spec:inputs` | ⬜ |
-| F4 | `action.yml` `baseline` input (wires Lala's CLI) | ⬜ |
-| F5 | CI `action-test` job: hook blocks + baseline green | ⬜ |
-| F6 | `docs/CI.md` | ⬜ |
-| P1 | Sticky PR comment, release dry-run, `fail-on-risk` input | |
-| P2 | Real GitLab MR verification, TestPyPI pending publisher, Jenkins/Azure parity | | **blocked:** the `leaklens` name is taken on both PyPI and TestPyPI (verified 2026-12-01) |
-| P3 | GitLab Secret Detection format, SBOM/provenance | |
+Update these figures only when acceptance groups meet their evidence rule.
 
----
+## 7. Team handover dashboard
 
-## 4. Integration and merge order
+| Member | Completed | Remaining | Current blocker | Immediate next task |
+|---|---|---|---|---|
+| Lala Maharramli | Five engineering milestones | Milestone 5 docs, verification, screenshots, review/CI | PR #4 not yet accepted | Finish docs, run acceptance suite, push and obtain checks |
+| Ali Azimzada | Hackathon/core integration history; current brief prepared | Full Breach Intelligence v2 | No verified feature commit; shared model dependency | Synchronize branch and implement rule flag/count + tests first |
+| Lala Aliyeva | Original rule engine ownership; current brief prepared | Rules v2 + checksum + tests/docs | No verified feature commit | Implement one provider end-to-end, then repeat |
+| Khayyam Sharbatli | Metrics, synthetic corpus and runner candidates | PR/CI, review, evaluation doc, final rerun | Must measure final integrated product | Open focused PR, verify unit tests, document current gaps |
+| Heydar Ibrahimov | Risk implementation candidate in PR #3 | Repair CI/scope, sync shared files, review/docs | PR #3 CI red | Fix Ruff failures without weakening tests; re-run all checks |
+| Fizuli Gasimov | Hackathon reporting/CI foundation; v2 brief | Full v2 implementation | Depends on final feature interfaces; package name later | Start Code Quality/JUnit reporters and security tests |
 
-```text
-1. PR #1  feat/branch-exposure → main            (Ali)      prerequisite, CI green
-2.        feat/precommit-baseline → main          (Lala M.) shared: cli, history, reporting, models
-3.        feat/rules-v2        → main             (Lala A.) detectors only
-4.        feat/risk-score      → main             (Heydar)  models, cli, scanner, policy, terminal
-5.        feat/breach-intel    → main             (Ali)     models, intel, reporter hints
-6.        feat/ci-integrations → main             (Fizuli)  action, workflows, reporting, cli
-7.        feat/benchmark       → main             (Khayyam) measures the merged product
-```
+## 8. Final quality gates and future backlog
 
-Reviewer matrix: Lala M.↔Ali (cli/history), Heydar↔Fizuli (policy/reporting) + Lala M. (dashboard),
-Ali↔Heydar (intel), Lala A.↔Khayyam (rules/fakes), Fizuli's PR reviewed by Ali + Lala M.
+Before final submission audit:
 
-After each merge: `pytest`, `ruff check .`, `leaklens scan . --fail-on high` (self-scan), demo scan
-expects 14 findings (or the updated count if rules were added).
+- no raw secret, masked secret or forbidden secret hash in new public CI formats;
+- no duplicated model/config fields or gate logic;
+- JSON report remains backward compatible;
+- DefectDojo dedup identities remain stable;
+- branch tips, baseline and risk semantics compose correctly;
+- Python 3.11–3.13, Ruff, self-scan, Docker smoke and demo pass;
+- installation commands point to this repository, not the unrelated PyPI package;
+- release workflow cannot publish from `workflow_dispatch` or untrusted pull requests;
+- final report, presentation and evaluation use measured claims only.
 
----
-
-## 5. Progress dashboard (method first)
-
-**Denominator** = the P0 task list in §3 for all six members = **35 tasks / 128 estimated engineering hours**
-(estimate includes implementation + tests + docs; it excludes P1–P3).
-**Numerator (verified)** counts only work that exists in git **and** passes tests. Work that may exist only
-on a teammate's machine is **NOT VERIFIED** and is not counted.
-
-| Member | Total (h) | Verified done (h) | Remaining (h) | Completion | Blocker |
-|---|---:|---:|---:|---:|---|
-| Lala Maharramli | 34 | 26 | 8 | **76 %** | docs + PR (needs PR #1 first) |
-| Ali Azimzada | 20 | 8 | 12 | **40 %** | PR #1 not merged (his own action) |
-| Heydar Ibrahimov | 18 | 0 | 18 | **0 %** | waits for merged `models.py`/`cli.py` |
-| Lala Aliyeva | 14 | 0 | 14 | **0 %** | none — can start immediately |
-| Khayyam Sharbatli | 16 | 0 | 16 | **0 %** | none — can start immediately |
-| Fizuli Gasimov | 26 | 0 | 26 | **0 %** | waits for Lala's CLI/baseline on `main` |
-| **Total** | **128** | **34** | **94** | **27 %** | — |
-
-Task-count view: **9 completed / 1 partial / 25 untouched** of 35 → 26 % complete (29 % incl. partial).
-
-### Six required metrics
-
-| # | Metric | Result | How it is calculated |
-|---|---|---|---|
-| 1 | Hackathon MVP functionality | **100 %** | `v0.7.1` tagged, 7 releases, CI green at the tag, 145 tests then |
-| 2 | Final capstone implementation | **27 %** | 34 verified hours ÷ 128 planned P0 hours |
-| 3 | Completed & tested P0 tasks | **26 %** | 9 ÷ 35 (staged scan … dashboard verified by 243 tests) |
-| 4 | Integrated/merged functionality | **0 %** of capstone | 0 of 6 capstone branches merged; PR #1 (pre-capstone) is merge-ready |
-| 5 | Documentation & demo readiness | **40 %** | task docs 6/6; README/DEMO/CHANGELOG for new features 0/3; demo runbook 0/1 |
-| 6 | Release readiness | **35 %** | tagging + CHANGELOG + Docker build exist; no `v1.0.0`, no automation, no publish |
-
-### Realistic scope by remaining time
-
-| Time | Must ship | Deliberately dropped |
-|---|---|---|
-| **1–2 days** | PR #1 merge; Lala push + PR + docs; Fizuli `action-test` + `baseline` input | rules, risk score, benchmark, codequality/junit |
-| **3–5 days** | + Heydar risk core + gate; Lala Aliyeva 10 rules; Fizuli codequality + junit | PR comments, release workflow, GitLab template |
-| **~1 week** | + Khayyam P/R/F1; GitLab template; release dry-run; sticky PR comment | offline breach DB, account breach, checksums, GitLab MR verification |
-
-**Critical path:** `PR #1 → Lala's PR → Fizuli's Action input → docs/PR`. Everything else can run in parallel
-but cannot be *integrated* until the first two links are done.
-
----
-
-## 6. Second technical audit (after integration)
-
-Checklist to run when the six branches are merged:
-
-1. **Correctness:** demo repo 14 findings (9 active / 5 archived), gate exit 1; staged scan blocks; baseline `New: 0`.
-2. **Integration:** one run combining `--baseline`, `--fail-on-risk`, `--check-breach`, `--format json,html,sarif,codequality,junit`.
-3. **Tests:** total count, no skips, no network (`pytest -q`), ruff clean.
-4. **Credential safety:** `assert_no_leak` everywhere; no secret/mask/hash in Code Quality, JUnit, SARIF, baseline, PR comment.
-5. **Security:** CSP + loopback guard + `--no-ext-diff`; Action inputs via `env:`; no `pull_request_target`; fork PR degradation.
-6. **Detection quality:** P/R/F1 from `docs/EVALUATION.md`; FP/FN list.
-7. **Performance:** demo scan, staged scan, large-history run; peak memory.
-8. **CI:** 3 Python versions, self-scan, Docker, action-test, release dry-run.
-9. **Dashboard:** filters, empty states, keyboard, one screenshot per state.
-10. **Reporting:** all formats open; SARIF `baselineState`; DefectDojo `risk_accepted`; codequality/junit schema.
-11. **Docs:** README/DEMO/CHANGELOG numbers match measurements.
-12. **Release:** `v1.0.0` tag, notes, wheel install in a clean venv.
-13. **Maintainability:** ruff, docstrings, no dead code.
-14. **Adoption:** clone → first scan < 5 minutes.
-
----
-
-## 7. Innovation backlog (after P0)
-
-| Priority | Idea | Value | Effort |
-|---|---|---|---|
-| P1 | Dashboard trend across scans (new / fixed / still open) | Strong visual story | 1–2 d |
-| P1 | `leaklens remediate` → `git filter-repo --replace-text` file | Unique, actionable | 1 d |
-| P2 | Risk breakdown in dashboard detail | Explainability | 1 d |
-| P2 | Sticky PR comment (Fizuli P1) | Team workflow | 1 d |
-| P3 | Offline breach DB, fork reachability, compound risk | Differentiation | 3+ d |
-
-Do not claim superiority over gitleaks/TruffleHog until Khayyam's numbers exist.
-
----
-
-## 8. Open human decisions
-
-| # | Decision | Owner |
-|---|---|---|
-| 1 | Approve Fizuli's new brief and branch `feat/ci-integrations` | Team |
-| 2 | Approve the P0 scope cuts in §3 (marked PROPOSED) | Lala M. (team lead) |
-| 3 | Confirm the Fizuli→Lala reassignment of baseline/pre-commit was agreed | Team |
-| 4 | Choose the canonical role table (hackathon vs post-swap) | Team |
-| 5 | Enable branch protection + required checks | **Ali only (admin)** |
-| 6 | Push / open PRs (currently blocked by instruction) | Lala M. |
-| 7 | **Package distribution name**: `leaklens` is taken on PyPI **and** TestPyPI (verified 2026-12-01). Publish as a renamed distribution (e.g. `leaklens-scanner`, CLI stays `leaklens`) or drop PyPI publishing to P3 and release via GitHub Release + Docker only | Team (Fizuli proposes, Ali configures publisher) |
+After P0 integration, run the second audit recorded in the handover. Only then consider trend dashboards,
+automated history remediation, offline breach datasets, fork reachability, compound risk, SBOM/provenance or
+other innovation work.

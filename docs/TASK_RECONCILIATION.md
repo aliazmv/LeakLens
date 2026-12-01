@@ -1,8 +1,9 @@
 # Task Document Reconciliation — 2026-12-01
 
-**Author:** Lala Maharramli (Team Lead) · **Scope:** documentation only. No source code, branch, PR or
-repository setting was changed. All substantive changes below are **PROPOSED — awaiting Lala's approval**
-and were **not applied**.
+**Author:** Lala Maharramli (Team Lead) · **Scope:** documentation and ownership reconciliation.
+The original 2026-12-01 audit below is preserved as a decision record. A later team-lead instruction on the
+same date confirmed the six-member ownership table; it did **not** approve the proposed scope cuts or new
+Action inputs. Current status and delivery rules are in `docs/CAPSTONE_FINAL_PLAN.md`.
 
 **Why this file exists:** the six task briefs were written at different times and some have drifted from the
 code. This file records, per member, exactly what was **kept**, what was **cleaned up**, and what is
@@ -158,7 +159,7 @@ the “finding → exit 1” path (`self-scan` runs `uses: ./` against this repo
 
 | # | Item | Effect if approved | Effect if rejected |
 |---|---|---|---|
-| P1 | Fizuli's new sixth assignment + `feat/ci-integrations` | Team has a six-member plan | Fizuli stays unassigned; only five briefs remain |
+| P1 | Fizuli's new sixth assignment + `feat/ci-integrations` | **APPROVED 2026-12-01**: team has a six-member plan | — |
 | P2 | P0 scope cuts for Ali, Heydar, Lala Aliyeva, Khayyam | Everyone has a shippable slice | Briefs stay as written; completion risk rises |
 | P3 | `baseline` input in the Action | CI can use the baseline | Fizuli's Action work has no new capability |
 | P4 | No `staged` Action input | One less API surface | — |
@@ -166,3 +167,25 @@ the “finding → exit 1” path (`self-scan` runs `uses: ./` against this repo
 
 **Ownership and history are untouched:** no `Author/Owner:` header, no contributor attribution, no roadmap
 owner line and no historical section was rewritten.
+
+---
+
+## 9. Final alignment update — 2026-12-01
+
+**APPROVED:** current ownership is Lala M. (pre-commit/baseline), Ali (breach v2 + integration),
+Lala A. (rules v2), Khayyam (benchmark/evaluation), Heydar (risk scoring/policy), Fizuli (CI/CD v2).
+
+**CLEANUP ONLY — NO SCOPE CHANGE:** branch/status blocks, reviewers, dependencies, Definition of Done,
+individual demos and the active Heydar branch name were refreshed from GitHub. The original detailed
+requirements remain in every brief.
+
+**STILL PROPOSED, NOT APPLIED:** deadline scope cuts, Fizuli's additional `baseline` Action input,
+the Heydar/Fizuli `fail-on-risk` Action split, and any distribution/package rename.
+
+**HISTORICAL DIFFERENCE RETAINED:** `v0.7.1` README/module history records Lala M. as Core Architect and
+Ali as UX/dashboard/docs; commit `2c5d10e` swaps those public README roles. Current capstone ownership is
+separate and does not rewrite historical authorship.
+
+**PR #4 CONFLICT RESOLUTION:** `docs/tasks/README.md` and `docs/tasks/fizuli-gasimov.md` were resolved by
+keeping `main`'s six-person assignment and the feature branch's verified clarifications. Unapproved additions
+are labeled as proposals. No other member's implementation was changed.

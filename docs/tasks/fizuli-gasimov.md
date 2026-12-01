@@ -9,6 +9,15 @@
 > Prioritetlər, asılılıqlar və inteqrasiya qaydası: [`docs/CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
 > Dəyişiklik jurnalı: [`docs/TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 
+> **CLEANUP ONLY — NO SCOPE CHANGE:** `main`-də merge olunan original brief-in Code Quality, JUnit,
+> GitLab, PR comment, Action test, release və documentation tələbləri saxlanılıb. Status, verified
+> corrections, reviewer/dependency/demo/DoD məlumatı əlavə olunub. Əlavə Action input-ları ayrıca
+> **TƏKLİF** kimi işarələnib və təsdiq olmadan scope-a daxil deyil.
+
+- **P0:** original brief-in §1–§6 tələbləri və acceptance checklist-i.
+- **P1:** original brief-də opsional `gitlab-secrets` formatı.
+- **P2/later:** SBOM/provenance və əlavə enterprise CI platformaları yalnız P0-dan sonra.
+
 ## Vəziyyət (2026-12-01, yoxlanılıb)
 
 | Bənd | Vəziyyət |
@@ -93,7 +102,7 @@ Başqa yerlərdə developer yalnız exit kodu və artifact görür:
 - `baselined=True` olan finding həmişə `<skipped>` olur (gate onu saymır).
 - Finding yoxdursa, bir keçən testcase (`LeakLens policy gate`) yazılır ki, CI "boş report" xətası verməsin.
 - XML `xml.etree.ElementTree` ilə qurulur, string birləşdirmə ilə yox. Fayl adında `<`, `&`, `"` ola bilər.
-- `riskscore` varsa `failure` mesajına `risk 87/100` əlavə olunur.
+- `risk_score` varsa `failure` mesajına `risk 87/100` əlavə olunur.
 
 Hər iki format üçün: `FORMATS` və `parse_formats` (`reporting/__init__.py`), CLI-da `--format` help-i
 (`scan`, `scan-multi`, `report`), `action.yml`-da `format` input-unun təsviri.

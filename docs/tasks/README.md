@@ -34,7 +34,7 @@ cd LeakLens
 git checkout feat/<sizin-branch>          # məs. feat/risk-score
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe -m pytest       # gözlənilən: 153 passed
+.\.venv\Scripts\python.exe -m pytest       # branch-dakı bütün testlər keçməlidir
 .\.venv\Scripts\ruff.exe check .           # gözlənilən: All checks passed!
 ```
 
@@ -92,23 +92,26 @@ kopyalayın. Claude Code istifadə edirsinizsə, repo qovluğunda `claude` işə
 
 ## 5. Merge qaydası
 
-1. Əvvəlcə `feat/branch-exposure` `main`-ə merge olunur.
-2. Sonra hər kəs öz branch-ını yeniləyir:
+1. `feat/branch-exposure` artıq PR #1 ilə `main`-ə merge olunub.
+2. Sonra hər kəs öz branch-ını yeniləyir. Paylaşılmış/push olunmuş branch üçün non-destructive merge
+   üstün tutulur; rebase və force-push yalnız team-lead təsdiqi ilə edilir:
    ```powershell
    git fetch origin
-   git rebase origin/main
-   git push --force-with-lease
+   git merge origin/main
+   git push
    ```
 3. Konflikt ehtimalı olan yerlər: `models.py` (`Finding`-ə yeni sahələr), `cli.py` (yeni bayraqlar),
    `CHANGELOG.md`, `README.md`. Konflikt olanda **hər iki tərəfin** dəyişikliyini saxlayın.
    Başqasının sahəsini silməyin.
-4. Tövsiyə olunan merge sırası: rules-v2, risk-score, breach-intel, precommit-baseline, benchmark.
-   Benchmark ən sonda merge olunur ki, son vəziyyəti ölçsün.
+4. Cari merge sırası: precommit-baseline, rules-v2, risk-score, breach-intel,
+   ci-integrations, benchmark. Benchmark ən sonda merge olunur ki, son vəziyyəti ölçsün;
+   ci-integrations risk/baseline/breach interfeyslərini istehlak etdiyinə görə onlardan sonra gəlir.
+5. `leaklens/reporting/`-ə toxunan PR-lara Ali ilə yanaşı Fizuli reviewer əlavə olunur.
 
 ## 6. Hamı üçün ümumi yoxlama (öz yoxlama siyahınızdan əlavə)
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest                       # hamısı keçməlidir (153 + sizin yeni testlər)
+.\.venv\Scripts\python.exe -m pytest                       # branch-dakı bütün testlər keçməlidir
 .\.venv\Scripts\ruff.exe check .                           # təmiz
 .\.venv\Scripts\python.exe -m leaklens.demo demo-repo --force
 .\.venv\Scripts\leaklens.exe scan demo-repo --out reports\check
