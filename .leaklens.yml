@@ -24,7 +24,10 @@ extra_exclude_paths:
 
 # Findings matching any of these are never reported.
 allowlist:
-  fingerprints: []   # sha256 fingerprints from a report, for accepted/revoked test values
+  fingerprints:      # sha256 fingerprints from a report, for accepted/revoked test values
+    # fake Doppler values (...Abcdefghijklmnopqrstuvwx) in tests/test_regex_rules.py, commit 16f0bf8
+    - 34e0408a07459246eb94453b1641c0a0d5dc34c3a3c4ece63c69ac3824d9fc32
+    - 7270066b8ae9fcd7098dadc7a22a91f2f32e3f7918f5f75397ed62161a6cf3a6
   paths: []          # e.g. "docs/examples/**"
   rules: []          # e.g. "generic-high-entropy"
   regexes: []        # matched against the secret value locally, e.g. "^sk_test_"
