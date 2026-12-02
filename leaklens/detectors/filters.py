@@ -307,6 +307,15 @@ def non_secret_value(
     is a name only when it contains a credential noun (``reposure-registry-secrets``).
     """
     v = value
+    # secret_masked="masked", token_type="type": the value repeats a word of its own key,
+    # so it labels the field instead of filling it. Not under password keys, where
+    # root_password="root" is a real (weak) credential.
+    if (
+        re.fullmatch(r"[a-z]{3,}", v.lower())
+        and v.lower() in re.split(r"[_.\-]+", key_name)
+        and not _PASSWORD_KEY.search(key_name)
+    ):
+        return "key-echo-value"
     if any(m in v for m in _TEMPLATE_MARKERS) or _PAIRED_TEMPLATE.search(v):
         return "template-expression"
     if _ENV_REFERENCE.match(v):
