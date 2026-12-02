@@ -21,6 +21,7 @@ entropy:
 extra_exclude_paths:
   - "demo-repo/**"
   - "reports/**"
+  - ".claude/skills/**"   # third-party skill docs with sample credentials
 
 # Findings matching any of these are never reported.
 allowlist:
