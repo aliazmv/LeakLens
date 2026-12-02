@@ -423,20 +423,30 @@ def _read_json(path: Path) -> Any:
 
 
 def validate_run_provenance(output_dir: Path) -> tuple[str, str]:
-    """Reject result directories containing records from multiple benchmark runs."""
+    """Validate every summary against a run recorded in the output manifest."""
     root = Path(output_dir)
     manifest_path = root / "run.json"
     manifest = _read_json(manifest_path)
-    if (
-        not isinstance(manifest, Mapping)
-        or not isinstance(manifest.get("run_id"), str)
-        or not manifest["run_id"]
-        or not isinstance(manifest.get("timestamp"), str)
-        or not manifest["timestamp"]
-    ):
-        raise ValueError(f"{manifest_path} must contain a run_id and timestamp")
-    run_id = manifest["run_id"]
-    timestamp = manifest["timestamp"]
+    if not isinstance(manifest, Mapping) or not isinstance(manifest.get("runs"), list):
+        raise ValueError(f"{manifest_path} must contain a runs list")
+    runs_by_id: dict[str, Mapping[str, Any]] = {}
+    for record in manifest["runs"]:
+        if (
+            not isinstance(record, Mapping)
+            or not isinstance(record.get("run_id"), str)
+            or not record["run_id"]
+            or not isinstance(record.get("timestamp"), str)
+            or not record["timestamp"]
+        ):
+            raise ValueError(f"{manifest_path} contains an invalid run record")
+        if record["run_id"] in runs_by_id:
+            raise ValueError(f"{manifest_path} contains duplicate run IDs")
+        runs_by_id[record["run_id"]] = record
+    if not runs_by_id:
+        raise ValueError(f"{manifest_path} must contain at least one run")
+    latest_run = manifest["runs"][-1]
+    latest_run_id = latest_run["run_id"]
+    latest_timestamp = latest_run["timestamp"]
 
     summary_paths = sorted(
         path
@@ -450,10 +460,12 @@ def validate_run_provenance(output_dir: Path) -> tuple[str, str]:
         summary = _read_json(path)
         if not isinstance(summary, Mapping):
             raise ValueError(f"{path} must contain a run summary object")
-        if summary.get("run_id") != run_id or summary.get("timestamp") != timestamp:
+        summary_run_id = summary.get("run_id")
+        run_record = runs_by_id.get(summary_run_id) if isinstance(summary_run_id, str) else None
+        if run_record is None or summary.get("timestamp") != run_record["timestamp"]:
             raise ValueError(
                 f"{path} belongs to a different or unidentified run; "
-                "rerun benchmarks into a clean output directory"
+                "its run_id and timestamp must match run.json"
             )
 
     for repo_dir in root.iterdir():
@@ -468,7 +480,7 @@ def validate_run_provenance(output_dir: Path) -> tuple[str, str]:
                 raise ValueError(
                     f"{findings_path} has no matching run summary"
                 )
-    return run_id, timestamp
+    return latest_run_id, latest_timestamp
 
 
 def _load_normalized_findings(path: Path, repo: str, tool: str) -> list[NormalizedFinding]:

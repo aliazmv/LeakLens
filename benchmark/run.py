@@ -46,6 +46,7 @@ from benchmark.synthetic import (  # noqa: E402
     generate_noisy,
     generate_providers,
 )
+from leaklens import __version__ as LEAKLENS_VERSION  # noqa: E402
 from leaklens.masking import fingerprint  # noqa: E402
 
 CORPUS: Corpus = load_corpus()
@@ -1144,21 +1145,61 @@ def _write_run_manifest(
     tools: Sequence[str],
     repos: Sequence[str],
 ) -> Path:
-    """Write the identity shared by every result generated in one invocation."""
+    """Append this invocation's identity to the output directory's run history."""
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "run.json"
-    path.write_text(
-        json.dumps(
-            {
-                "run_id": run_id,
-                "timestamp": timestamp,
-                "mode": mode,
-                "tools": list(tools),
-                "repos": list(repos),
-            },
-            indent=2,
+    runs: list[dict[str, Any]] = []
+    if path.exists():
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(existing, Mapping) and isinstance(existing.get("runs"), list):
+            for record in existing["runs"]:
+                if (
+                    not isinstance(record, Mapping)
+                    or not isinstance(record.get("run_id"), str)
+                    or not record["run_id"]
+                    or not isinstance(record.get("timestamp"), str)
+                    or not record["timestamp"]
+                ):
+                    raise ValueError(f"{path} contains an invalid run record")
+                runs.append(dict(record))
+        elif (
+            isinstance(existing, Mapping)
+            and isinstance(existing.get("run_id"), str)
+            and isinstance(existing.get("timestamp"), str)
+        ):
+            runs.append(
+                {
+                    "run_id": existing["run_id"],
+                    "mode": existing.get("mode"),
+                    "timestamp": existing["timestamp"],
+                    "tool_versions": existing.get("tool_versions", {}),
+                    "tools": existing.get("tools", []),
+                    "repos": existing.get("repos", []),
+                }
+            )
+        else:
+            raise ValueError(f"{path} does not contain a valid run manifest")
+
+    tool_versions = {
+        tool: (
+            LEAKLENS_VERSION
+            if tool == "leaklens"
+            else CORPUS.tools[tool].version
         )
-        + "\n",
+        for tool in tools
+    }
+    runs.append(
+        {
+            "run_id": run_id,
+            "mode": mode,
+            "timestamp": timestamp,
+            "tool_versions": tool_versions,
+            "tools": list(tools),
+            "repos": list(repos),
+        }
+    )
+    path.write_text(
+        json.dumps({"runs": runs}, indent=2) + "\n",
         encoding="utf-8",
     )
     return path

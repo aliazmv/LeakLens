@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from benchmark import metrics
+from benchmark import metrics, run
 
 
 def _finding(
@@ -368,7 +368,18 @@ def test_metrics_cli_triage_summary_option_uses_saved_files(
     repo_dir.mkdir(parents=True)
     timestamp = "2026-12-02T11:00:00+00:00"
     (output_dir / "run.json").write_text(
-        json.dumps({"run_id": "run-one", "timestamp": timestamp}),
+        json.dumps(
+            {
+                "runs": [
+                    {
+                        "run_id": "run-one",
+                        "mode": "synthetic",
+                        "timestamp": timestamp,
+                        "tool_versions": {"leaklens": "0.7.1"},
+                    }
+                ]
+            }
+        ),
         encoding="utf-8",
     )
     for tool, findings in _reports()["tiny"].items():
@@ -417,7 +428,18 @@ def test_metrics_cli_triage_summary_option_uses_saved_files(
 def test_run_provenance_rejects_mixed_and_legacy_summaries(tmp_path: Path) -> None:
     timestamp = "2026-12-02T11:00:00+00:00"
     (tmp_path / "run.json").write_text(
-        json.dumps({"run_id": "run-one", "timestamp": timestamp}),
+        json.dumps(
+            {
+                "runs": [
+                    {
+                        "run_id": "run-one",
+                        "mode": "synthetic",
+                        "timestamp": timestamp,
+                        "tool_versions": {"leaklens": "0.7.1"},
+                    }
+                ]
+            }
+        ),
         encoding="utf-8",
     )
     (tmp_path / "tiny").mkdir()
@@ -428,6 +450,77 @@ def test_run_provenance_rejects_mixed_and_legacy_summaries(tmp_path: Path) -> No
     (tmp_path / "other").mkdir()
     (tmp_path / "other" / "gitleaks-summary.json").write_text(
         json.dumps({"run_id": "run-old", "timestamp": timestamp}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="different or unidentified run"):
+        metrics.validate_run_provenance(tmp_path)
+
+
+def test_synthetic_and_public_runs_share_manifest_provenance(tmp_path: Path) -> None:
+    synthetic_timestamp = "2026-12-02T11:00:00+00:00"
+    public_timestamp = "2026-12-02T12:00:00+00:00"
+    run._write_run_manifest(
+        tmp_path,
+        "synthetic-run",
+        synthetic_timestamp,
+        "synthetic",
+        ["leaklens"],
+        ["demo"],
+    )
+    run._write_run_manifest(
+        tmp_path,
+        "public-run",
+        public_timestamp,
+        "public",
+        ["gitleaks"],
+        ["leaky-repo"],
+    )
+
+    for repo, tool, run_id, timestamp in (
+        ("demo", "leaklens", "synthetic-run", synthetic_timestamp),
+        ("leaky-repo", "gitleaks", "public-run", public_timestamp),
+    ):
+        repo_dir = tmp_path / repo
+        repo_dir.mkdir()
+        (repo_dir / f"{tool}-summary.json").write_text(
+            json.dumps({"run_id": run_id, "timestamp": timestamp}),
+            encoding="utf-8",
+        )
+
+    assert metrics.validate_run_provenance(tmp_path) == (
+        "public-run",
+        public_timestamp,
+    )
+    manifest = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
+    assert [record["mode"] for record in manifest["runs"]] == ["synthetic", "public"]
+    assert manifest["runs"][0]["tool_versions"] == {"leaklens": "0.7.1"}
+    assert manifest["runs"][1]["tool_versions"] == {
+        "gitleaks": run.CORPUS.tools["gitleaks"].version
+    }
+
+
+def test_run_provenance_rejects_unknown_run_id(tmp_path: Path) -> None:
+    timestamp = "2026-12-02T11:00:00+00:00"
+    (tmp_path / "run.json").write_text(
+        json.dumps(
+            {
+                "runs": [
+                    {
+                        "run_id": "known-run",
+                        "mode": "synthetic",
+                        "timestamp": timestamp,
+                        "tool_versions": {"leaklens": "0.7.1"},
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    repo_dir = tmp_path / "demo"
+    repo_dir.mkdir()
+    (repo_dir / "leaklens-summary.json").write_text(
+        json.dumps({"run_id": "unknown-run", "timestamp": timestamp}),
         encoding="utf-8",
     )
 
