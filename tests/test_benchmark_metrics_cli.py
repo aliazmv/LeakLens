@@ -109,6 +109,17 @@ def test_public_analysis_counts_all_venn_groups_and_exclusive_rules(
 
     assert analysis.venn_by_repo["tiny"] == expected_venn
     assert analysis.venn_total == expected_venn
+    expected_location_venn = {
+        frozenset({"leaklens"}): 0,
+        frozenset({"gitleaks"}): 1,
+        frozenset({"trufflehog"}): 1,
+        frozenset({"leaklens", "gitleaks"}): 1,
+        frozenset({"leaklens", "trufflehog"}): 1,
+        frozenset({"gitleaks", "trufflehog"}): 2,
+        frozenset({"leaklens", "gitleaks", "trufflehog"}): 1,
+    }
+    assert analysis.location_venn_by_repo["tiny"] == expected_location_venn
+    assert analysis.location_venn_total == expected_location_venn
     assert analysis.leaklens_only_by_rule["tiny"] == {"ll-only-rule": 1}
     assert analysis.finding_counts["tiny"] == {
         "leaklens": (4, 4),
@@ -166,11 +177,57 @@ def test_aggregate_console_output_does_not_show_finding_locations(
     _, reports = _saved_reports(tmp_path)
     analysis = metrics.analyze_public_findings(reports)
 
-    metrics._print_analysis(analysis, [])
+    metrics._print_analysis(analysis, [], [], [])
 
     output = capsys.readouterr().out
     assert "one.py" not in output
     assert "shared.py" not in output
+
+
+def test_synthetic_output_has_performance_and_redacted_false_negatives(
+    capsys: Any,
+) -> None:
+    analysis = metrics.analyze_public_findings({})
+    summary = {
+        "repo": "tiny-synthetic",
+        "tool": "leaklens",
+        "status": "completed",
+        "finding_count": 2,
+        "seconds": 1.25,
+        "seconds_excluding_startup": None,
+        "peak_memory_bytes": 1_048_576,
+        "peak_memory_reason": None,
+        "tp": 1,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5,
+        "false_negatives": [{"rule": "missing-rule", "file": "src/missed.py"}],
+    }
+    no_memory = {
+        **summary,
+        "repo": "tiny-no-memory",
+        "tool": "trufflehog",
+        "peak_memory_bytes": None,
+        "peak_memory_reason": "test measurement reason",
+    }
+
+    metrics._print_analysis(
+        analysis,
+        [summary],
+        [summary, no_memory],
+        ["unsupported-rule"],
+    )
+
+    output = capsys.readouterr().out
+    assert "tiny-synthetic | LeakLens | 1.250 | null | 1.05 | 2" in output
+    assert (
+        "tiny-no-memory | TruffleHog | 1.250 | null | "
+        "null (test measurement reason) | 2"
+    ) in output
+    assert "tiny-synthetic | LeakLens | missing-rule | src/missed.py" in output
+    assert "unsupported-rule" in output
 
 
 def test_synthetic_ground_truth_summaries_are_loaded_from_output_root(

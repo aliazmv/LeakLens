@@ -8,11 +8,16 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 TOOLS = ("leaklens", "gitleaks", "trufflehog")
 TOOL_LABELS = {
@@ -98,6 +103,8 @@ class PublicAnalysis:
     finding_counts: dict[str, dict[str, tuple[int, int]]]
     venn_by_repo: dict[str, dict[frozenset[str], int]]
     venn_total: dict[frozenset[str], int]
+    location_venn_by_repo: dict[str, dict[frozenset[str], int]]
+    location_venn_total: dict[frozenset[str], int]
     leaklens_only_by_rule: dict[str, Counter[str]]
     nearby_counts: dict[str, dict[str, tuple[int, int]]]
     candidates: list[TriageCandidate]
@@ -237,6 +244,46 @@ def venn_counts(
     return dict(counts)
 
 
+def location_venn_counts(
+    findings_by_tool: Mapping[str, Sequence[NormalizedFinding]],
+) -> dict[frozenset[str], int]:
+    """Cluster cross-tool findings at the same repo/file within one line."""
+    records = [
+        (tool, finding)
+        for tool, findings in findings_by_tool.items()
+        for finding in findings
+    ]
+    parents = list(range(len(records)))
+
+    def find(index: int) -> int:
+        while parents[index] != index:
+            parents[index] = parents[parents[index]]
+            index = parents[index]
+        return index
+
+    def union(first: int, second: int) -> None:
+        first_root = find(first)
+        second_root = find(second)
+        if first_root != second_root:
+            parents[second_root] = first_root
+
+    by_location: dict[tuple[str, str, int], list[int]] = defaultdict(list)
+    for index, (tool, finding) in enumerate(records):
+        if finding.line is None:
+            continue
+        for line in (finding.line - 1, finding.line, finding.line + 1):
+            for other_index in by_location[(finding.repo, finding.file, line)]:
+                if records[other_index][0] != tool:
+                    union(index, other_index)
+        by_location[(finding.repo, finding.file, finding.line)].append(index)
+
+    tools_by_cluster: dict[int, set[str]] = defaultdict(set)
+    for index, (tool, _finding) in enumerate(records):
+        tools_by_cluster[find(index)].add(tool)
+    counts = Counter(frozenset(tools) for tools in tools_by_cluster.values())
+    return dict(counts)
+
+
 def performance_metrics(
     secret_count: int, commit_count: int, seconds: float
 ) -> dict[str, float]:
@@ -336,6 +383,7 @@ def analyze_public_findings(
     """Calculate aggregate-only public metrics and tool-exclusive triage candidates."""
     finding_counts: dict[str, dict[str, tuple[int, int]]] = {}
     venn_by_repo: dict[str, dict[frozenset[str], int]] = {}
+    location_venn_by_repo: dict[str, dict[frozenset[str], int]] = {}
     leaklens_only_by_rule: dict[str, Counter[str]] = {}
     nearby_counts: dict[str, dict[str, tuple[int, int]]] = {}
     candidates: list[TriageCandidate] = []
@@ -363,6 +411,10 @@ def analyze_public_findings(
         observed_venn = venn_counts(findings_by_tool)
         venn_by_repo[repo] = {
             group: observed_venn.get(group, 0) for group in VENN_GROUPS
+        }
+        observed_location_venn = location_venn_counts(findings_by_tool)
+        location_venn_by_repo[repo] = {
+            group: observed_location_venn.get(group, 0) for group in VENN_GROUPS
         }
 
         tools_by_finding: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -424,10 +476,16 @@ def analyze_public_findings(
     venn_total = {
         group: total_venn_observed.get(group, 0) for group in VENN_GROUPS
     }
+    total_location_venn_observed = location_venn_counts(all_findings_by_tool)
+    location_venn_total = {
+        group: total_location_venn_observed.get(group, 0) for group in VENN_GROUPS
+    }
     return PublicAnalysis(
         finding_counts=finding_counts,
         venn_by_repo=venn_by_repo,
         venn_total=venn_total,
+        location_venn_by_repo=location_venn_by_repo,
+        location_venn_total=location_venn_total,
         leaklens_only_by_rule=leaklens_only_by_rule,
         nearby_counts=nearby_counts,
         candidates=sorted(
@@ -454,16 +512,43 @@ def _load_synthetic_summaries(output_dir: Path) -> list[dict[str, Any]]:
     summary_paths.sort(key=lambda path: (len(path.relative_to(root).parts), str(path)))
     for path in summary_paths:
         summary = _read_json(path)
-        if not isinstance(summary, Mapping) or not all(
-            isinstance(summary.get(key), (int, float))
-            for key in ("tp", "fp", "fn", "precision", "recall", "f1")
+        if (
+            not isinstance(summary, Mapping)
+            or summary.get("tool") not in TOOLS
+            or not isinstance(summary.get("repo"), str)
         ):
-            continue
-        if summary.get("tool") not in TOOLS or not isinstance(summary.get("repo"), str):
-            raise ValueError(f"{path} is missing synthetic metric identifiers")
+            raise ValueError(f"{path} is missing synthetic summary identifiers")
         key = (summary["repo"], summary["tool"])
         summaries_by_key.setdefault(key, dict(summary))
     return [summaries_by_key[key] for key in sorted(summaries_by_key)]
+
+
+def _load_performance_summaries(output_dir: Path) -> list[dict[str, Any]]:
+    root = Path(output_dir)
+    summaries = {
+        (summary["repo"], summary["tool"]): summary
+        for summary in _load_synthetic_summaries(root)
+    }
+    for repo_dir in sorted(root.iterdir()):
+        if (
+            not repo_dir.is_dir()
+            or repo_dir.name == "repos"
+            or repo_dir.name.startswith("synthetic-smoke")
+        ):
+            continue
+        for tool in TOOLS:
+            path = repo_dir / f"{tool}-summary.json"
+            if not path.is_file():
+                continue
+            summary = _read_json(path)
+            if (
+                not isinstance(summary, Mapping)
+                or summary.get("repo") != repo_dir.name
+                or summary.get("tool") != tool
+            ):
+                raise ValueError(f"{path} is missing performance summary identifiers")
+            summaries[(repo_dir.name, tool)] = dict(summary)
+    return [summaries[key] for key in sorted(summaries)]
 
 
 def write_triage_candidates(path: Path, candidates: Sequence[TriageCandidate]) -> None:
@@ -545,14 +630,19 @@ def write_triage_skeleton(path: Path, candidates: Sequence[TriageCandidate]) -> 
             )
 
 
-def _print_analysis(analysis: PublicAnalysis, synthetic: Sequence[Mapping[str, Any]]) -> None:
+def _print_analysis(
+    analysis: PublicAnalysis,
+    synthetic: Sequence[Mapping[str, Any]],
+    performance: Sequence[Mapping[str, Any]],
+    skipped_provider_rules: Sequence[str],
+) -> None:
     print("PUBLIC FINDINGS (findings / unique)")
     for repo, tool_counts in analysis.finding_counts.items():
         for tool in TOOLS:
             findings, unique = tool_counts[tool]
             print(f"{repo} | {TOOL_LABELS[tool]} | {findings} / {unique}")
 
-    print("\nPUBLIC VENN")
+    print("\nSTRICT FINGERPRINT VENN")
     for repo, counts in analysis.venn_by_repo.items():
         print(repo)
         for group in VENN_GROUPS:
@@ -560,6 +650,15 @@ def _print_analysis(analysis: PublicAnalysis, synthetic: Sequence[Mapping[str, A
     print("Total")
     for group in VENN_GROUPS:
         print(f"  {_venn_group_name(group)}: {analysis.venn_total[group]}")
+
+    print("\nLOCATION-LEVEL VENN (same repo/file, cross-tool lines within +/-1)")
+    for repo, counts in analysis.location_venn_by_repo.items():
+        print(repo)
+        for group in VENN_GROUPS:
+            print(f"  {_venn_group_name(group)}: {counts[group]}")
+    print("Total")
+    for group in VENN_GROUPS:
+        print(f"  {_venn_group_name(group)}: {analysis.location_venn_total[group]}")
 
     print("\nLEAKLENS-ONLY FINDINGS BY RULE")
     for repo, counts in analysis.leaklens_only_by_rule.items():
@@ -590,16 +689,81 @@ def _print_analysis(analysis: PublicAnalysis, synthetic: Sequence[Mapping[str, A
             f"no nearby match {totals[tool][1]}"
         )
 
+    print("\nPERFORMANCE")
+    print(
+        "repo | tool | seconds | seconds_excluding_startup | "
+        "peak memory MB | findings"
+    )
+    for summary in performance:
+        peak_memory = summary.get("peak_memory_bytes")
+        if isinstance(peak_memory, (int, float)):
+            peak_text = f"{peak_memory / 1_000_000:.2f}"
+        else:
+            reason = (
+                summary.get("peak_memory_reason")
+                or summary.get("skipped_reason")
+                or "not recorded"
+            )
+            peak_text = f"null ({reason})"
+        seconds = summary.get("seconds")
+        excluding_startup = summary.get("seconds_excluding_startup")
+        seconds_text = f"{seconds:.3f}" if isinstance(seconds, (int, float)) else "null"
+        excluding_text = (
+            f"{excluding_startup:.3f}"
+            if isinstance(excluding_startup, (int, float))
+            else "null"
+        )
+        print(
+            f"{summary['repo']} | {TOOL_LABELS[summary['tool']]} | "
+            f"{seconds_text} | {excluding_text} | {peak_text} | "
+            f"{summary.get('finding_count', 'null')}"
+        )
+
     if synthetic:
         print("\nSYNTHETIC GROUND-TRUTH METRICS")
-        print("repo | tool | TP | FP | FN | precision | recall | F1")
+        print("repo | tool | status | TP | FP | FN | precision | recall | F1")
         for summary in synthetic:
+            if not all(
+                isinstance(summary.get(key), (int, float))
+                for key in ("tp", "fp", "fn", "precision", "recall", "f1")
+            ):
+                print(
+                    f"{summary['repo']} | {TOOL_LABELS[summary['tool']]} | "
+                    f"{summary.get('status', 'unknown')} | — | — | — | — | — | —"
+                )
+                continue
             print(
                 f"{summary['repo']} | {TOOL_LABELS[summary['tool']]} | "
+                f"{summary.get('status', 'unknown')} | "
                 f"{int(summary['tp'])} | {int(summary['fp'])} | {int(summary['fn'])} | "
                 f"{summary['precision']:.3f} | {summary['recall']:.3f} | "
                 f"{summary['f1']:.3f}"
             )
+
+    print("\nSYNTHETIC FALSE NEGATIVES (rule id | file path)")
+    for summary in synthetic:
+        repo = summary["repo"]
+        tool = TOOL_LABELS[summary["tool"]]
+        if summary.get("status") == "skipped":
+            print(f"{repo} | {tool} | not run (skipped)")
+            continue
+        false_negatives = summary.get("false_negatives")
+        if not isinstance(false_negatives, list):
+            print(f"{repo} | {tool} | details not saved")
+        elif not false_negatives:
+            print(f"{repo} | {tool} | none")
+        else:
+            for item in false_negatives:
+                if (
+                    not isinstance(item, Mapping)
+                    or not isinstance(item.get("rule"), str)
+                    or not isinstance(item.get("file"), str)
+                ):
+                    raise ValueError("synthetic false-negative metadata is invalid")
+                print(f"{repo} | {tool} | {item['rule']} | {item['file']}")
+
+    print("\nPROVIDER RULES SKIPPED (no fake generator)")
+    print(", ".join(skipped_provider_rules) if skipped_provider_rules else "none")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -612,7 +776,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     reports = load_public_findings(args.output_dir)
     analysis = analyze_public_findings(reports)
     synthetic = _load_synthetic_summaries(args.output_dir)
-    _print_analysis(analysis, synthetic)
+    performance = _load_performance_summaries(args.output_dir)
+    from benchmark.synthetic import provider_rules_without_fake_generators
+
+    _print_analysis(
+        analysis,
+        synthetic,
+        performance,
+        provider_rules_without_fake_generators(),
+    )
     write_triage_candidates(args.output_dir / "triage_candidates.csv", analysis.candidates)
     write_triage_skeleton(Path(__file__).with_name("triage.csv"), analysis.candidates)
     return 0

@@ -96,6 +96,31 @@ def test_leaklens_runner_uses_cli_subprocess_and_peak_wset(
     assert result.peak_memory_reason is None
 
 
+def test_synthetic_summary_persists_only_false_negative_rule_and_file(
+    tmp_path: Path,
+) -> None:
+    truth = [
+        run.GroundTruthItem(
+            repo="tiny",
+            file="src/missed.py",
+            line=14,
+            rule="missing-rule",
+            fingerprint="a" * 64,
+            exposure="active",
+        )
+    ]
+    tool_run = run.ToolRun(tool="leaklens", findings=[])
+
+    _, summary_path, match = run._write_run(tmp_path, "tiny", tool_run, truth)
+
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert match is not None
+    assert summary["false_negatives"] == [
+        {"rule": "missing-rule", "file": "src/missed.py"}
+    ]
+    assert "fingerprint" not in summary["false_negatives"][0]
+
+
 @pytest.mark.parametrize(
     ("tool", "image", "version_args"),
     [

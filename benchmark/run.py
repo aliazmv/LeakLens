@@ -39,6 +39,7 @@ from benchmark.metrics import (  # noqa: E402
     recall_by_exposure,
 )
 from benchmark.synthetic import (  # noqa: E402
+    demo_ground_truth,
     generate_history,
     generate_noisy,
     generate_providers,
@@ -50,10 +51,18 @@ GITLEAKS_IMAGE: str | None = CORPUS.tools["gitleaks"].image
 TRUFFLEHOG_IMAGE: str | None = CORPUS.tools["trufflehog"].image
 _DOCKER_TOOLS = {"gitleaks", "trufflehog"}
 _PUBLIC_REPOS_DIR = ROOT / "benchmark" / "out" / "repos"
+
+
+def _generate_demo(destination: Path, seed: int) -> list[GroundTruthItem]:
+    del seed
+    return demo_ground_truth(destination)
+
+
 _SYNTHETIC_GENERATORS = (
     ("noisy", generate_noisy),
     ("history", generate_history),
     ("providers", generate_providers),
+    ("demo", _generate_demo),
 )
 _SYNTHETIC_SEEDS = {entry.name: entry.seed for entry in CORPUS.synthetic}
 
@@ -939,6 +948,10 @@ def _write_run(
                     exposure: {"found": counts[0], "total": counts[1]}
                     for exposure, counts in recall_by_exposure(truth, match).items()
                 },
+                "false_negatives": [
+                    {"rule": item.rule, "file": item.file}
+                    for item in match.unmatched_truth
+                ],
                 "performance": performance_metrics(
                     len({finding.fingerprint for finding in run.findings}),
                     run.commit_count,
@@ -1030,7 +1043,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     modes.add_argument(
         "--synthetic-only",
         action="store_true",
-        help="run the noisy, history, and provider synthetic repositories",
+        help="run all four synthetic repositories, including demo",
     )
     modes.add_argument(
         "--public-only",
