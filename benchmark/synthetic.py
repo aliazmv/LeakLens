@@ -151,7 +151,12 @@ def _rule_by_id(rule_id: str) -> Rule:
 
 def _fake(kind: str, seed: int) -> str:
     """Generate a deterministic fake secret through the project's fake registry."""
-    return fakes.make(kind, seed)
+    if kind in fakes.FACTORIES:
+        return fakes.make(kind, seed)
+    factory = _RULE_GENERATOR_ALIASES.get(kind)
+    if factory is None:
+        raise ValueError(f"no fake generator is registered for {kind}")
+    return factory(random.Random(f"{kind}:{seed}"))
 
 
 def generate_noisy(dest: Path, seed: int = 0) -> list[GroundTruthItem]:
@@ -219,10 +224,27 @@ def generate_history(dest: Path, seed: int = 0) -> list[GroundTruthItem]:
     repo = _GitRepo(dest)
     repo.commit("Initialize synthetic history", {"README.md": "Synthetic history fixture.\n"})
 
-    archived = _fake("github-pat", seed)
-    archived_content = f"GITHUB_TOKEN={archived}\n"
-    repo.commit("Add then remove an environment token", {".env": archived_content})
-    repo.commit("Remove the environment file", {".env": None})
+    archived_specs = [
+        ("github-pat", ".env", "GITHUB_TOKEN", seed),
+        ("stripe-live-secret-key", "archive/stripe.env", "STRIPE_SECRET_KEY", seed + 101),
+        ("slack-webhook", "archive/slack.env", "SLACK_WEBHOOK_URL", seed + 102),
+        ("sendgrid-api-key", "archive/sendgrid.env", "SENDGRID_API_KEY", seed + 103),
+        (
+            "aws-secret-access-key",
+            "archive/aws.env",
+            "AWS_SECRET_ACCESS_KEY",
+            seed + 104,
+        ),
+    ]
+    archived_contents = {
+        path: f"{key}={_fake(kind, fake_seed)}\n"
+        for kind, path, key, fake_seed in archived_specs
+    }
+    repo.commit("Add archived credentials", archived_contents)
+    repo.commit(
+        "Remove archived credentials",
+        {path: None for path in archived_contents},
+    )
 
     renamed = _fake("stripe-live-secret-key", seed)
     renamed_content = f'STRIPE_SECRET_KEY = "{renamed}"\n'
@@ -230,10 +252,24 @@ def generate_history(dest: Path, seed: int = 0) -> list[GroundTruthItem]:
     repo.git("mv", "app/legacy.py", "app/current.py")
     repo.commit("Rename payment configuration", {})
 
-    branch_only = _fake("google-api-key", seed)
+    branch_specs = [
+        ("google-api-key", "branches/only.js", "GOOGLE_MAPS_KEY", seed),
+        ("github-pat", "branches/only-github.env", "GITHUB_TOKEN", seed + 201),
+        (
+            "stripe-live-secret-key",
+            "branches/only-stripe.env",
+            "STRIPE_SECRET_KEY",
+            seed + 202,
+        ),
+        ("slack-webhook", "branches/only-slack.env", "SLACK_WEBHOOK_URL", seed + 203),
+        ("database-uri", "branches/only-db.env", "DATABASE_URL", seed + 204),
+    ]
+    branch_contents = {
+        path: f"{key}={_fake(kind, fake_seed)}\n"
+        for kind, path, key, fake_seed in branch_specs
+    }
     repo.git("checkout", "-q", "-b", "feature/only")
-    branch_content = f'GOOGLE_MAPS_KEY = "{branch_only}"\n'
-    repo.commit("Add branch-only maps key", {"branches/only.js": branch_content})
+    repo.commit("Add branch-only credentials", branch_contents)
     repo.git("checkout", "-q", "main")
 
     merged = _fake("aws-access-key-id", seed)
@@ -246,28 +282,77 @@ def generate_history(dest: Path, seed: int = 0) -> list[GroundTruthItem]:
     active = _fake("sendgrid-api-key", seed)
     active_content = f'SENDGRID_API_KEY = "{active}"\n'
     repo.commit("Add active email provider key", {"app/email.py": active_content})
-
-    return [
-        _truth_item(
-            repo.name, ".env", _rule_by_id("github-pat"), archived_content, "archived"
-        ),
-        _truth_item(
-            repo.name, "app/legacy.py", _rule_by_id("stripe-live-secret-key"),
-            renamed_content, "active",
-        ),
-        _truth_item(
-            repo.name, "branches/only.js", _rule_by_id("google-api-key"),
-            branch_content, "branch_only",
-        ),
-        _truth_item(
-            repo.name, "app/merged.py", _rule_by_id("aws-access-key-id"),
-            merged_content, "active",
-        ),
-        _truth_item(
-            repo.name, "app/email.py", _rule_by_id("sendgrid-api-key"),
-            active_content, "active",
+    active_specs = [
+        ("slack-webhook", "app/notifications.env", "SLACK_WEBHOOK_URL", seed + 301),
+        (
+            "aws-secret-access-key",
+            "app/cloud.env",
+            "AWS_SECRET_ACCESS_KEY",
+            seed + 302,
         ),
     ]
+    active_contents = {
+        path: f"{key}={_fake(kind, fake_seed)}\n"
+        for kind, path, key, fake_seed in active_specs
+    }
+    repo.commit("Add active notification and cloud credentials", active_contents)
+
+    truth = [
+        _truth_item(
+            repo.name,
+            path,
+            _rule_by_id(kind),
+            archived_contents[path],
+            "archived",
+        )
+        for kind, path, _key, _fake_seed in archived_specs
+    ]
+    truth.extend(
+        [
+            _truth_item(
+                repo.name,
+                "app/legacy.py",
+                _rule_by_id("stripe-live-secret-key"),
+                renamed_content,
+                "active",
+            ),
+            _truth_item(
+                repo.name,
+                "app/merged.py",
+                _rule_by_id("aws-access-key-id"),
+                merged_content,
+                "active",
+            ),
+            _truth_item(
+                repo.name,
+                "app/email.py",
+                _rule_by_id("sendgrid-api-key"),
+                active_content,
+                "active",
+            ),
+        ]
+    )
+    truth.extend(
+        _truth_item(
+            repo.name,
+            path,
+            _rule_by_id(kind),
+            branch_contents[path],
+            "branch_only",
+        )
+        for kind, path, _key, _fake_seed in branch_specs
+    )
+    truth.extend(
+        _truth_item(
+            repo.name,
+            path,
+            _rule_by_id(kind),
+            active_contents[path],
+            "active",
+        )
+        for kind, path, _key, _fake_seed in active_specs
+    )
+    return truth
 
 
 def _provider_generator(rule: Rule) -> Callable[[random.Random], str] | None:
@@ -276,6 +361,15 @@ def _provider_generator(rule: Rule) -> Callable[[random.Random], str] | None:
     if factory is not None:
         return factory
     return _RULE_GENERATOR_ALIASES.get(rule.id)
+
+
+def provider_rules_without_fake_generators() -> list[str]:
+    """Return detector rule IDs lacking both a fake factory and a local alias."""
+    return [
+        rule.id
+        for rule in default_rules()
+        if _provider_generator(rule) is None
+    ]
 
 
 def _provider_content(rule: Rule, extension: str, value: str) -> str:
@@ -328,7 +422,7 @@ def generate_providers(dest: Path, seed: int = 0) -> list[GroundTruthItem]:
     rules = list(default_rules())
     supported = [(rule, _provider_generator(rule)) for rule in rules]
     SKIPPED_PROVIDER_RULES.clear()
-    SKIPPED_PROVIDER_RULES.extend(rule.id for rule, factory in supported if factory is None)
+    SKIPPED_PROVIDER_RULES.extend(provider_rules_without_fake_generators())
     if SKIPPED_PROVIDER_RULES:
         LOGGER.info("Skipping rules without registered fake generators: %s", SKIPPED_PROVIDER_RULES)
 

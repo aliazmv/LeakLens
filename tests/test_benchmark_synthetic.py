@@ -6,6 +6,7 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -55,8 +56,15 @@ def _findings(repo: Path) -> list[NormalizedFinding]:
 @pytest.mark.parametrize(("name", "generator"), GENERATORS)
 def test_generator_truth_count(name: str, generator: Generator, tmp_path: Path) -> None:
     items = generator(tmp_path / name, seed=41)
-    if name in {"noisy", "history"}:
+    if name == "noisy":
         assert len(items) == 5
+    elif name == "history":
+        assert len(items) == 15
+        assert Counter(item.exposure for item in items) == {
+            "active": 5,
+            "archived": 5,
+            "branch_only": 5,
+        }
     else:
         assert len(items) + len(synthetic.SKIPPED_PROVIDER_RULES) == len(default_rules())
         assert len({item.rule for item in items}) == len(items)
@@ -126,7 +134,11 @@ def test_ground_truth_json_round_trip_contains_no_fake_secret(tmp_path: Path) ->
 
 def test_history_ground_truth_covers_exposure_types(tmp_path: Path) -> None:
     items = synthetic.generate_history(tmp_path / "history", seed=8)
-    assert {item.exposure for item in items} >= {"active", "archived", "branch_only"}
+    assert Counter(item.exposure for item in items) == {
+        "active": 5,
+        "archived": 5,
+        "branch_only": 5,
+    }
 
 
 @pytest.mark.parametrize(("name", "generator"), GENERATORS)
@@ -152,6 +164,10 @@ def test_demo_ground_truth_has_fourteen_planted_items(tmp_path: Path) -> None:
 def test_provider_generation_reports_unsupported_rules(tmp_path: Path) -> None:
     items = synthetic.generate_providers(tmp_path / "providers", seed=5)
     assert synthetic.SKIPPED_PROVIDER_RULES
+    assert (
+        synthetic.provider_rules_without_fake_generators()
+        == synthetic.SKIPPED_PROVIDER_RULES
+    )
     assert set(synthetic.SKIPPED_PROVIDER_RULES).isdisjoint(item.rule for item in items)
     assert set(synthetic.SKIPPED_PROVIDER_RULES) | {item.rule for item in items} == {
         rule.id for rule in default_rules()
