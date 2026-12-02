@@ -9,7 +9,10 @@ import argparse
 import json
 import math
 import os
+import re
 import shutil
+import stat
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -19,6 +22,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -40,7 +44,6 @@ from benchmark.synthetic import (  # noqa: E402
     generate_providers,
 )
 from leaklens.masking import fingerprint  # noqa: E402
-from leaklens.scanner import ScanOptions, scan_target  # noqa: E402
 
 CORPUS: Corpus = load_corpus()
 GITLEAKS_IMAGE: str | None = CORPUS.tools["gitleaks"].image
@@ -65,11 +68,34 @@ class ToolRun:
     peak_memory_bytes: int | None = None
     commit_count: int = 0
     skipped_reason: str | None = None
+    peak_memory_reason: str | None = None
+    seconds_excluding_startup: float | None = None
+    container_startup_baseline_seconds: float | None = None
+    container_startup_baseline_samples: tuple[float, ...] = ()
+    container_startup_baseline_reason: str | None = None
 
     @property
     def skipped(self) -> bool:
         """Whether the tool was not run."""
         return self.skipped_reason is not None
+
+
+@dataclass(frozen=True)
+class StartupBaseline:
+    """Container startup timings and any reason a median could not be measured."""
+
+    samples_seconds: tuple[float, ...]
+    median_seconds: float | None
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class _DockerExecution:
+    returncode: int
+    seconds: float
+    peak_memory_bytes: int | None
+    peak_memory_reason: str | None
+    stderr: str
 
 
 def _decode_json(json_data: str | dict[str, Any] | list[Any]) -> Any:
@@ -203,42 +229,224 @@ def normalize_trufflehog(ndjson_text: str, repo: str) -> list[NormalizedFinding]
     return findings
 
 
-class _PeakMemory:
-    """Optionally sample this process's peak RSS using psutil."""
+class _PeakWorkingSet:
+    """Sample a LeakLens child process's Windows peak working set via psutil."""
 
-    def __init__(self) -> None:
+    def __init__(self, process_id: int) -> None:
         self.peak_bytes: int | None = None
+        self.reason: str | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._psutil: Any | None = None
+        self._process: Any | None = None
         try:
             import psutil
         except ImportError:
-            self._process = None
+            self.reason = "psutil is unavailable; install the benchmark optional extra"
         else:
-            self._process = psutil.Process(os.getpid())
+            self._psutil = psutil
+            try:
+                self._process = psutil.Process(process_id)
+            except psutil.Error as exc:
+                self.reason = f"psutil could not open the LeakLens process ({type(exc).__name__})"
 
     def _sample(self) -> None:
-        if self._process is not None:
-            resident_bytes = self._process.memory_info().rss
-            self.peak_bytes = max(self.peak_bytes or 0, resident_bytes)
+        if self._process is None or self._psutil is None or self.reason is not None:
+            return
+        try:
+            info = self._process.memory_info()
+        except self._psutil.NoSuchProcess:
+            if self.peak_bytes is None:
+                self.reason = "LeakLens exited before psutil captured peak_wset"
+            return
+        except self._psutil.Error as exc:
+            self.reason = f"psutil could not read peak_wset ({type(exc).__name__})"
+            return
 
-    def __enter__(self) -> _PeakMemory:
-        if self._process is not None:
-            self._sample()
+        peak_wset = getattr(info, "peak_wset", None)
+        if not isinstance(peak_wset, int):
+            self.reason = "psutil memory_info does not expose peak_wset on this platform"
+            return
+        self.peak_bytes = max(self.peak_bytes or 0, peak_wset)
+
+    def __enter__(self) -> _PeakWorkingSet:
+        self._sample()
+        if self._process is not None and self.reason is None:
             self._thread = threading.Thread(target=self._sample_until_stopped, daemon=True)
             self._thread.start()
         return self
 
     def _sample_until_stopped(self) -> None:
-        while not self._stop.is_set():
+        while not self._stop.is_set() and self.reason is None:
             self._sample()
-            self._stop.wait(0.01)
+            self._stop.wait(0.02)
 
     def __exit__(self, *_: object) -> None:
         self._stop.set()
         if self._thread is not None:
             self._thread.join()
             self._sample()
+        if self.peak_bytes is None and self.reason is None:
+            self.reason = "psutil did not capture a peak_wset sample"
+        if self.reason is not None:
+            self.peak_bytes = None
+
+
+_DOCKER_MEMORY_PATTERN = re.compile(r"^\s*([\d.]+)\s*([A-Za-z]+)\s*$")
+
+
+def _parse_docker_memory_usage(value: str) -> int:
+    """Convert the usage half of Docker's MemUsage field to bytes."""
+    usage = value.split("/", 1)[0].strip()
+    match = _DOCKER_MEMORY_PATTERN.fullmatch(usage)
+    if match is None:
+        raise ValueError("docker stats returned an unparsable MemUsage value")
+    amount = float(match.group(1))
+    unit = match.group(2).casefold()
+    factors = {
+        "b": 1,
+        "kb": 1000,
+        "mb": 1000**2,
+        "gb": 1000**3,
+        "tb": 1000**4,
+        "kib": 1024,
+        "mib": 1024**2,
+        "gib": 1024**3,
+        "tib": 1024**4,
+    }
+    if unit not in factors:
+        raise ValueError("docker stats returned an unsupported MemUsage unit")
+    return int(amount * factors[unit])
+
+
+def _docker_container_missing(stderr: str) -> bool:
+    lowered = stderr.casefold()
+    return "no such container" in lowered or "no such object" in lowered
+
+
+class _DockerPeakMemory:
+    """Poll Docker's named-container memory usage until its run exits."""
+
+    def __init__(self, container_name: str) -> None:
+        self.container_name = container_name
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._samples: list[int] = []
+        self._errors: list[str] = []
+        self._last_startup_error: str | None = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._poll, daemon=True)
+        self._thread.start()
+
+    def _poll(self) -> None:
+        while not self._stop.is_set():
+            try:
+                result = subprocess.run(
+                    [
+                        "docker",
+                        "stats",
+                        "--no-stream",
+                        "--format",
+                        "{{.MemUsage}}",
+                        self.container_name,
+                    ],
+                    capture_output=True,
+                    check=False,
+                    text=True,
+                    timeout=5,
+                )
+            except subprocess.TimeoutExpired:
+                if self._stop.is_set():
+                    return
+                if self._samples:
+                    self._errors.append("docker stats polling timed out")
+            except OSError as exc:
+                if self._stop.is_set():
+                    return
+                self._last_startup_error = (
+                    f"docker stats could not be run ({type(exc).__name__})"
+                )
+                if self._samples:
+                    self._errors.append(self._last_startup_error)
+            else:
+                if self._stop.is_set():
+                    return
+                if result.returncode:
+                    if self._samples and _docker_container_missing(result.stderr):
+                        return
+                    self._last_startup_error = (
+                        f"docker stats exited with code {result.returncode}"
+                    )
+                    if self._samples:
+                        self._errors.append(self._last_startup_error)
+                else:
+                    try:
+                        self._samples.append(_parse_docker_memory_usage(result.stdout))
+                    except ValueError as exc:
+                        self._last_startup_error = str(exc)
+                        if self._samples:
+                            self._errors.append(self._last_startup_error)
+
+            # Very short containers may be undersampled before the first stats poll.
+            if self._stop.wait(0.2):
+                return
+
+    def stop(self) -> tuple[int | None, str | None]:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=6)
+            if self._thread.is_alive():
+                return None, "docker stats sampler did not stop within 6 seconds"
+        if self._errors:
+            return None, self._errors[0]
+        if not self._samples:
+            reason = self._last_startup_error or (
+                "no docker stats sample was captured; the container may have exited too quickly"
+            )
+            return None, reason
+        return max(self._samples), None
+
+
+def _measure_container_startup_baseline(
+    tool: str,
+    image: str,
+    timeout: float | None = None,
+) -> StartupBaseline:
+    """Measure Docker startup with three version-only runs and take their median."""
+    version_args = ["version"] if tool == "gitleaks" else ["--version"]
+    samples: list[float] = []
+    for attempt in range(1, 4):
+        started = time.perf_counter()
+        try:
+            process = subprocess.run(
+                ["docker", "run", "--rm", image, *version_args],
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return StartupBaseline(
+                tuple(samples),
+                None,
+                f"version run {attempt}/3 timed out after {timeout} seconds",
+            )
+        except OSError as exc:
+            return StartupBaseline(
+                tuple(samples),
+                None,
+                f"unable to run Docker version check ({type(exc).__name__})",
+            )
+        seconds = time.perf_counter() - started
+        if process.returncode:
+            return StartupBaseline(
+                tuple(samples),
+                None,
+                f"version run {attempt}/3 exited with code {process.returncode}",
+            )
+        samples.append(seconds)
+    return StartupBaseline(tuple(samples), statistics.median(samples))
 
 
 def _commit_count(repo_path: Path) -> int:
@@ -255,32 +463,53 @@ def _commit_count(repo_path: Path) -> int:
 
 
 def run_leaklens(repo_path: Path) -> ToolRun:
-    """Run LeakLens in-process without enabling any network-backed checks."""
+    """Run the LeakLens CLI in a child process for comparable peak-memory capture."""
     path = Path(repo_path).resolve()
-    started = time.perf_counter()
-    with _PeakMemory() as memory:
-        result = scan_target(
+    with tempfile.TemporaryDirectory(prefix="leaklens-cli-") as temp_dir:
+        command = [
+            sys.executable,
+            "-c",
+            "from leaklens.cli import app; app()",
+            "scan",
             str(path),
-            options=ScanOptions(repo_name=path.name),
-        )
-    seconds = time.perf_counter() - started
-    findings = [
-        NormalizedFinding(
-            tool="leaklens",
-            repo=finding.repo,
-            file=finding.file,
-            line=finding.line,
-            rule=finding.rule_id,
-            fingerprint=finding.fingerprint,
-        )
-        for finding in result.findings
-    ]
+            "--format",
+            "json",
+            "--out",
+            temp_dir,
+            "--fail-on",
+            "none",
+            "--quiet",
+        ]
+        started = time.perf_counter()
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+        except OSError as exc:
+            raise RuntimeError(
+                f"unable to start LeakLens CLI subprocess ({type(exc).__name__})"
+            ) from exc
+        with _PeakWorkingSet(process.pid) as memory:
+            _stdout, _stderr = process.communicate()
+        seconds = time.perf_counter() - started
+        if process.returncode:
+            raise RuntimeError(f"LeakLens CLI subprocess failed (exit code {process.returncode})")
+        reports = list(Path(temp_dir).glob("*.json"))
+        if len(reports) != 1:
+            raise RuntimeError(f"expected one LeakLens JSON report, found {len(reports)}")
+        findings = normalize_leaklens(reports[0].read_text(encoding="utf-8"), path.name)
+
     return ToolRun(
         tool="leaklens",
         findings=findings,
         seconds=seconds,
         peak_memory_bytes=memory.peak_bytes,
         commit_count=_commit_count(path),
+        peak_memory_reason=memory.reason,
     )
 
 
@@ -304,128 +533,230 @@ def _docker_repo_mount(repo_path: Path) -> str:
     return f"{Path(repo_path).resolve()}:/repo:ro"
 
 
-def run_gitleaks(repo_path: Path, timeout: float | None = None) -> ToolRun:
-    """Run pinned Gitleaks in Docker, keeping its raw report in a temporary directory."""
-    image = GITLEAKS_IMAGE
-    reason = _skip_docker_tool("gitleaks", image)
-    if reason is not None:
-        return ToolRun(tool="gitleaks", findings=[], skipped_reason=reason)
-    assert image is not None
-
-    path = Path(repo_path).resolve()
-    with tempfile.TemporaryDirectory(prefix="leaklens-gitleaks-") as temp_dir:
-        report_path = Path(temp_dir) / "findings.json"
-        command = [
-            "docker",
-            "run",
-            "--rm",
-            "-v",
-            _docker_repo_mount(path),
-            "-v",
-            f"{temp_dir}:/reports",
-            image,
-            "git",
-            "/repo",
-            "--report-format",
-            "json",
-            "--report-path",
-            "/reports/findings.json",
-            "--exit-code",
-            "0",
-        ]
-        started = time.perf_counter()
+def _run_named_docker(
+    command: list[str],
+    container_name: str,
+    tool: str,
+    timeout: float | None,
+    stdout_file: Any | None = None,
+) -> _DockerExecution:
+    """Run one named container and capture its peak sampled memory and wall time."""
+    monitor = _DockerPeakMemory(container_name)
+    started = time.perf_counter()
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE if stdout_file is None else stdout_file,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    monitor.start()
+    try:
         try:
-            with _PeakMemory() as memory:
-                process = subprocess.run(
-                    command,
+            _stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            try:
+                subprocess.run(
+                    ["docker", "stop", "--time", "2", container_name],
                     capture_output=True,
                     check=False,
                     text=True,
-                    timeout=timeout,
+                    timeout=10,
                 )
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"Gitleaks Docker run timed out after {timeout} seconds") from exc
-        seconds = time.perf_counter() - started
-        if process.returncode:
-            raise RuntimeError(
-                f"Gitleaks Docker run failed (exit code {process.returncode})"
-            )
-        raw_report = report_path.read_text(encoding="utf-8") if report_path.exists() else "[]"
-        findings = normalize_gitleaks(raw_report, path.name)
+            except subprocess.TimeoutExpired:
+                try:
+                    subprocess.run(
+                        ["docker", "kill", container_name],
+                        capture_output=True,
+                        check=False,
+                        text=True,
+                        timeout=10,
+                    )
+                except subprocess.TimeoutExpired:
+                    process.kill()
+            try:
+                process.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()
+            raise RuntimeError(f"{tool} Docker run timed out after {timeout} seconds") from exc
+    finally:
+        peak_memory_bytes, peak_memory_reason = monitor.stop()
 
-    return ToolRun(
-        tool="gitleaks",
-        findings=findings,
-        seconds=seconds,
-        peak_memory_bytes=memory.peak_bytes,
-        commit_count=_commit_count(path),
+    return _DockerExecution(
+        returncode=process.returncode,
+        seconds=time.perf_counter() - started,
+        peak_memory_bytes=peak_memory_bytes,
+        peak_memory_reason=peak_memory_reason,
+        stderr=stderr or "",
     )
 
 
-def run_trufflehog(repo_path: Path, timeout: float | None = None) -> ToolRun:
-    """Run pinned TruffleHog in Docker, keeping its raw NDJSON in a temporary directory."""
+def _docker_tool_run(
+    tool: str,
+    image: str,
+    repo_path: Path,
+    timeout: float | None,
+    startup_baseline: StartupBaseline | None,
+) -> ToolRun:
+    path = Path(repo_path).resolve()
+    with tempfile.TemporaryDirectory(prefix=f"leaklens-{tool}-") as temp_dir:
+        report_path = Path(temp_dir) / (
+            "findings.json" if tool == "gitleaks" else "findings.ndjson"
+        )
+        total_seconds = 0.0
+        execution: _DockerExecution | None = None
+        attempts = 0
+        for attempt in range(2):
+            container_name = f"leaklens-benchmark-{tool}-{uuid4().hex[:12]}"
+            command = ["docker", "run", "--rm", "--name", container_name]
+            if attempt:
+                command.extend(
+                    [
+                        "-e",
+                        "GIT_CONFIG_COUNT=1",
+                        "-e",
+                        "GIT_CONFIG_KEY_0=safe.directory",
+                        "-e",
+                        "GIT_CONFIG_VALUE_0=/repo",
+                    ]
+                )
+            command.extend(["-v", _docker_repo_mount(path)])
+            if tool == "gitleaks":
+                command.extend(
+                    [
+                        "-v",
+                        f"{temp_dir}:/reports",
+                        image,
+                        "git",
+                        "/repo",
+                        "--report-format",
+                        "json",
+                        "--report-path",
+                        "/reports/findings.json",
+                        "--exit-code",
+                        "0",
+                    ]
+                )
+                current_execution = _run_named_docker(
+                    command,
+                    container_name,
+                    tool,
+                    timeout,
+                )
+            else:
+                command.extend(
+                    [
+                        image,
+                        "git",
+                        "file:///repo",
+                        "--json",
+                        "--no-verification",
+                    ]
+                )
+                with report_path.open("w", encoding="utf-8") as output:
+                    current_execution = _run_named_docker(
+                        command,
+                        container_name,
+                        tool,
+                        timeout,
+                        output,
+                    )
+            attempts += 1
+            total_seconds += current_execution.seconds
+            if "dubious ownership" in current_execution.stderr.casefold() and attempt == 0:
+                print(f"{tool}: retrying with Git safe.directory environment settings")
+                continue
+            if current_execution.returncode:
+                raise RuntimeError(
+                    f"{tool} Docker run failed (exit code {current_execution.returncode})"
+                )
+            execution = current_execution
+            break
+
+        if execution is None:
+            raise RuntimeError(f"{tool} Docker run failed after safe.directory retry")
+        if tool == "gitleaks":
+            raw_report = report_path.read_text(encoding="utf-8") if report_path.exists() else "[]"
+            findings = normalize_gitleaks(raw_report, path.name)
+        else:
+            findings = normalize_trufflehog(report_path.read_text(encoding="utf-8"), path.name)
+
+    baseline = startup_baseline or StartupBaseline(
+        samples_seconds=(),
+        median_seconds=None,
+        reason="container startup baseline was not collected",
+    )
+    seconds_excluding_startup = (
+        None
+        if baseline.median_seconds is None
+        else max(0.0, total_seconds - baseline.median_seconds * attempts)
+    )
+    return ToolRun(
+        tool=tool,
+        findings=findings,
+        seconds=total_seconds,
+        peak_memory_bytes=execution.peak_memory_bytes,
+        commit_count=_commit_count(path),
+        peak_memory_reason=execution.peak_memory_reason,
+        seconds_excluding_startup=seconds_excluding_startup,
+        container_startup_baseline_seconds=baseline.median_seconds,
+        container_startup_baseline_samples=baseline.samples_seconds,
+        container_startup_baseline_reason=baseline.reason,
+    )
+
+
+def run_gitleaks(
+    repo_path: Path,
+    timeout: float | None = None,
+    startup_baseline: StartupBaseline | None = None,
+) -> ToolRun:
+    """Run pinned Gitleaks in a named Docker container."""
+    image = GITLEAKS_IMAGE
+    reason = _skip_docker_tool("gitleaks", image)
+    if reason is not None:
+        return ToolRun(
+            tool="gitleaks",
+            findings=[],
+            skipped_reason=reason,
+            peak_memory_reason=f"not measured because the tool was skipped: {reason}",
+            container_startup_baseline_reason="not measured because the tool was skipped",
+        )
+    assert image is not None
+    return _docker_tool_run("gitleaks", image, repo_path, timeout, startup_baseline)
+
+
+def run_trufflehog(
+    repo_path: Path,
+    timeout: float | None = None,
+    startup_baseline: StartupBaseline | None = None,
+) -> ToolRun:
+    """Run pinned TruffleHog in a named Docker container."""
     image = TRUFFLEHOG_IMAGE
     reason = _skip_docker_tool("trufflehog", image)
     if reason is not None:
-        return ToolRun(tool="trufflehog", findings=[], skipped_reason=reason)
+        return ToolRun(
+            tool="trufflehog",
+            findings=[],
+            skipped_reason=reason,
+            peak_memory_reason=f"not measured because the tool was skipped: {reason}",
+            container_startup_baseline_reason="not measured because the tool was skipped",
+        )
     assert image is not None
-
-    path = Path(repo_path).resolve()
-    with tempfile.TemporaryDirectory(prefix="leaklens-trufflehog-") as temp_dir:
-        report_path = Path(temp_dir) / "findings.ndjson"
-        command = [
-            "docker",
-            "run",
-            "--rm",
-            "-v",
-            _docker_repo_mount(path),
-            image,
-            "git",
-            "file:///repo",
-            "--json",
-            "--no-verification",
-        ]
-        started = time.perf_counter()
-        try:
-            with _PeakMemory() as memory, report_path.open("w", encoding="utf-8") as output:
-                process = subprocess.run(
-                    command,
-                    stdout=output,
-                    stderr=subprocess.PIPE,
-                    check=False,
-                    text=True,
-                    timeout=timeout,
-                )
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"TruffleHog Docker run timed out after {timeout} seconds") from exc
-        seconds = time.perf_counter() - started
-        if process.returncode:
-            raise RuntimeError(
-                f"TruffleHog Docker run failed (exit code {process.returncode})"
-            )
-        ndjson_text = report_path.read_text(encoding="utf-8")
-        findings = normalize_trufflehog(ndjson_text, path.name)
-
-    return ToolRun(
-        tool="trufflehog",
-        findings=findings,
-        seconds=seconds,
-        peak_memory_bytes=memory.peak_bytes,
-        commit_count=_commit_count(path),
-    )
+    return _docker_tool_run("trufflehog", image, repo_path, timeout, startup_baseline)
 
 
 def _run_tool(
     tool: str,
     repo_path: Path,
     timeout: float | None = None,
+    startup_baseline: StartupBaseline | None = None,
 ) -> ToolRun:
     if tool == "leaklens":
         return run_leaklens(repo_path)
     if tool == "gitleaks":
-        return run_gitleaks(repo_path, timeout)
+        return run_gitleaks(repo_path, timeout, startup_baseline)
     if tool == "trufflehog":
-        return run_trufflehog(repo_path, timeout)
+        return run_trufflehog(repo_path, timeout, startup_baseline)
     raise ValueError(f"unknown benchmark tool: {tool}")
 
 
@@ -463,7 +794,29 @@ def _safe_rmtree(path: Path) -> None:
         ) from exc
     if not relative_path.parts:
         raise ValueError("refusing to remove benchmark/out/repos itself")
-    shutil.rmtree(resolved_path)
+
+    def clear_read_only_after_scope_check(
+        function: Any,
+        candidate: str,
+        error_info: tuple[Any, Any, Any],
+    ) -> None:
+        error = error_info[1]
+        if not isinstance(error, PermissionError):
+            raise error
+        resolved_candidate = Path(candidate).resolve()
+        try:
+            candidate_relative = resolved_candidate.relative_to(allowed_root)
+        except ValueError as exc:
+            raise ValueError(
+                f"refusing to change attributes outside benchmark/out/repos: {resolved_candidate}"
+            ) from exc
+        if not candidate_relative.parts:
+            raise ValueError("refusing to change attributes on benchmark/out/repos itself")
+        mode = os.stat(candidate).st_mode
+        os.chmod(candidate, mode | stat.S_IWRITE)
+        function(candidate)
+
+    shutil.rmtree(resolved_path, onerror=clear_read_only_after_scope_check)
 
 
 def fetch_public_repo(entry: PublicRepo, dest: Path) -> Path:
@@ -561,7 +914,14 @@ def _write_run(
         "finding_count": len(run.findings),
         "commit_count": run.commit_count,
         "seconds": run.seconds,
+        "seconds_excluding_startup": run.seconds_excluding_startup,
         "peak_memory_bytes": run.peak_memory_bytes,
+        "peak_memory_reason": run.peak_memory_reason,
+        "container_startup_baseline_seconds": run.container_startup_baseline_seconds,
+        "container_startup_baseline_samples_seconds": list(
+            run.container_startup_baseline_samples
+        ),
+        "container_startup_baseline_reason": run.container_startup_baseline_reason,
     }
     if match is not None:
         precision, recall, f1 = precision_recall_f1(match.tp, match.fp, match.fn)
@@ -605,7 +965,14 @@ def _write_public_run(output_dir: Path, run: ToolRun) -> tuple[Path, Path]:
         "skipped_reason": run.skipped_reason,
         "finding_count": len(run.findings),
         "seconds": run.seconds,
+        "seconds_excluding_startup": run.seconds_excluding_startup,
         "peak_memory_bytes": run.peak_memory_bytes,
+        "peak_memory_reason": run.peak_memory_reason,
+        "container_startup_baseline_seconds": run.container_startup_baseline_seconds,
+        "container_startup_baseline_samples_seconds": list(
+            run.container_startup_baseline_samples
+        ),
+        "container_startup_baseline_reason": run.container_startup_baseline_reason,
     }
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return findings_path, summary_path
@@ -700,6 +1067,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("specify each tool timeout at most once")
     timeouts = dict(args.timeout)
 
+    startup_baselines: dict[str, StartupBaseline] = {}
+    for tool in args.tools:
+        if tool not in _DOCKER_TOOLS:
+            continue
+        image = GITLEAKS_IMAGE if tool == "gitleaks" else TRUFFLEHOG_IMAGE
+        if image is None:
+            baseline = StartupBaseline((), None, f"no pinned image configured for {tool}")
+        else:
+            baseline = _measure_container_startup_baseline(
+                tool,
+                image,
+                timeouts.get(tool),
+            )
+        startup_baselines[tool] = baseline
+        if baseline.reason is not None:
+            print(f"{tool} startup baseline unavailable: {baseline.reason}")
+
     output_dir = args.out.resolve()
     if args.synthetic_only:
         rows: list[tuple[str, str, ToolRun, MatchResult | None]] = []
@@ -709,7 +1093,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 repo_path = root / repo_name
                 truth = generator(repo_path, seed=_SYNTHETIC_SEEDS[repo_name])
                 for tool in args.tools:
-                    run = _run_tool(tool, repo_path, timeouts.get(tool))
+                    run = _run_tool(
+                        tool,
+                        repo_path,
+                        timeouts.get(tool),
+                        startup_baselines.get(tool),
+                    )
                     _, _, match = _write_run(output_dir, repo_name, run, truth)
                     rows.append((repo_name, tool, run, match))
         _print_metrics(rows)
@@ -731,7 +1120,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             _safe_rmtree(repo_path)
         fetch_public_repo(entry, repo_path)
         for tool in args.tools:
-            run = _run_tool(tool, repo_path, timeouts.get(tool))
+            run = _run_tool(
+                tool,
+                repo_path,
+                timeouts.get(tool),
+                startup_baselines.get(tool),
+            )
             _write_public_run(output_dir / entry.name, run)
     return 0
 

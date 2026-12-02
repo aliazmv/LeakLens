@@ -6,6 +6,8 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 from __future__ import annotations
 
 import json
+import subprocess
+import threading
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -25,6 +27,137 @@ def _serialized(findings: list[run.NormalizedFinding]) -> str:
 def test_external_tool_images_use_the_pinned_corpus_tags() -> None:
     assert run.GITLEAKS_IMAGE == "zricethezav/gitleaks:v8.30.1"
     assert run.TRUFFLEHOG_IMAGE == "trufflesecurity/trufflehog:3.100.1"
+
+
+def test_leaklens_runner_uses_cli_subprocess_and_peak_wset(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    repo_path = tmp_path / "repo"
+    repo_path.mkdir()
+    captured: dict[str, Any] = {}
+
+    class FakeProcess:
+        pid = 1234
+        returncode = 0
+
+        def communicate(self) -> tuple[str, str]:
+            return "", ""
+
+    class FakePeakWorkingSet:
+        peak_bytes = 9876
+        reason = None
+
+        def __init__(self, process_id: int) -> None:
+            assert process_id == 1234
+
+        def __enter__(self) -> FakePeakWorkingSet:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+    def fake_popen(args: list[str], **kwargs: Any) -> FakeProcess:
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        output_dir = Path(args[args.index("--out") + 1])
+        (output_dir / "repo.json").write_text(
+            json.dumps(
+                {
+                    "findings": [
+                        {
+                            "file": "src/config.py",
+                            "line": 2,
+                            "rule_id": "test-rule",
+                            "fingerprint": "a" * 64,
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        captured["output_dir_existed"] = output_dir.is_dir()
+        return FakeProcess()
+
+    monkeypatch.setattr(run.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(run, "_PeakWorkingSet", FakePeakWorkingSet)
+    monkeypatch.setattr(run, "_commit_count", lambda _: 1)
+
+    result = run.run_leaklens(repo_path)
+
+    args = captured["args"]
+    assert args[1:4] == ["-c", "from leaklens.cli import app; app()", "scan"]
+    assert args[4] == str(repo_path.resolve())
+    assert args[5] == "--format" and args[6] == "json"
+    assert args[7] == "--out" and captured["output_dir_existed"]
+    assert args[9:] == ["--fail-on", "none", "--quiet"]
+    assert result.findings[0].rule == "test-rule"
+    assert result.peak_memory_bytes == 9876
+    assert result.peak_memory_reason is None
+
+
+@pytest.mark.parametrize(
+    ("tool", "image", "version_args"),
+    [
+        ("gitleaks", "zricethezav/gitleaks:v8.30.1", ["version"]),
+        ("trufflehog", "trufflesecurity/trufflehog:3.100.1", ["--version"]),
+    ],
+)
+def test_startup_baseline_is_median_of_three_version_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    tool: str,
+    image: str,
+    version_args: list[str],
+) -> None:
+    commands: list[list[str]] = []
+    time_values = iter((0.0, 1.0, 10.0, 13.0, 20.0, 22.0))
+
+    def fake_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(args)
+        return subprocess.CompletedProcess(args, 0, "version output", "")
+
+    monkeypatch.setattr(run.subprocess, "run", fake_run)
+    monkeypatch.setattr(run.time, "perf_counter", lambda: next(time_values))
+
+    baseline = run._measure_container_startup_baseline(tool, image, timeout=30)
+
+    assert commands == [["docker", "run", "--rm", image, *version_args]] * 3
+    assert baseline.samples_seconds == (1.0, 3.0, 2.0)
+    assert baseline.median_seconds == 2.0
+    assert baseline.reason is None
+
+
+def test_docker_mem_usage_parser_converts_binary_units() -> None:
+    assert run._parse_docker_memory_usage("2.5GiB / 8GiB") == int(2.5 * 1024**3)
+
+
+def test_docker_stats_container_removal_keeps_captured_peak(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class PollEvent(threading.Event):
+        def wait(self, timeout: float | None = None) -> bool:
+            return False
+
+    responses = iter(
+        [
+            subprocess.CompletedProcess(
+                ["docker", "stats"], 0, "5MiB / 8GiB", ""
+            ),
+            subprocess.CompletedProcess(
+                ["docker", "stats"],
+                1,
+                "",
+                "Error response from daemon: No such container: scan-123",
+            ),
+        ]
+    )
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: next(responses))
+    monitor = run._DockerPeakMemory("scan-123")
+    monitor._stop = PollEvent()
+
+    monitor._poll()
+
+    assert monitor.stop() == (5 * 1024**2, None)
 
 
 def test_normalize_leaklens_uses_existing_fingerprint() -> None:

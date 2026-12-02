@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import stat
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -121,7 +122,11 @@ def test_public_findings_and_metrics_use_separate_outputs(tmp_path: Path) -> Non
         tool="gitleaks",
         findings=[finding],
         seconds=1.25,
-        peak_memory_bytes=4096,
+        peak_memory_bytes=None,
+        peak_memory_reason="docker stats returned an unparsable MemUsage value",
+        seconds_excluding_startup=0.75,
+        container_startup_baseline_seconds=0.5,
+        container_startup_baseline_samples=(0.4, 0.5, 0.6),
     )
 
     findings_path, summary_path = run_module._write_public_run(tmp_path / "flask", run)
@@ -138,7 +143,11 @@ def test_public_findings_and_metrics_use_separate_outputs(tmp_path: Path) -> Non
     }
     assert summary["finding_count"] == 1
     assert summary["seconds"] == 1.25
-    assert summary["peak_memory_bytes"] == 4096
+    assert summary["seconds_excluding_startup"] == 0.75
+    assert summary["peak_memory_bytes"] is None
+    assert summary["peak_memory_reason"] == "docker stats returned an unparsable MemUsage value"
+    assert summary["container_startup_baseline_seconds"] == 0.5
+    assert summary["container_startup_baseline_samples_seconds"] == [0.4, 0.5, 0.6]
 
 
 def _make_local_remote(tmp_path: Path) -> tuple[Path, str]:
@@ -228,12 +237,15 @@ def test_safe_rmtree_refuses_paths_outside_public_repo_root(
     outside.mkdir()
     marker = outside / "keep.txt"
     marker.write_text("preserve\n", encoding="utf-8")
+    marker.chmod(stat.S_IREAD)
 
     with pytest.raises(ValueError, match="outside benchmark/out/repos"):
         run_module._safe_rmtree(outside)
 
     assert outside.is_dir()
     assert marker.read_text(encoding="utf-8") == "preserve\n"
+    assert marker.stat().st_mode & stat.S_IWRITE == 0
+    marker.chmod(stat.S_IREAD | stat.S_IWRITE)
 
 
 def test_safe_rmtree_refuses_public_repo_root_itself(
@@ -248,3 +260,20 @@ def test_safe_rmtree_refuses_public_repo_root_itself(
         run_module._safe_rmtree(tmp_path)
 
     assert marker.read_text(encoding="utf-8") == "preserve\n"
+
+
+def test_safe_rmtree_clears_read_only_files_inside_allowed_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allowed_root = tmp_path / "repos"
+    checkout = allowed_root / "checkout"
+    checkout.mkdir(parents=True)
+    marker = checkout / "readonly.txt"
+    marker.write_text("remove\n", encoding="utf-8")
+    marker.chmod(stat.S_IREAD)
+    monkeypatch.setattr(run_module, "_PUBLIC_REPOS_DIR", allowed_root)
+
+    run_module._safe_rmtree(checkout)
+
+    assert not checkout.exists()
