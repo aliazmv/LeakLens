@@ -5,8 +5,6 @@ Author/Owner: Lala Aliyeva (Detection Rules Engineer)
 
 from __future__ import annotations
 
-import base64
-import binascii
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -34,10 +32,6 @@ VALID_CATEGORIES = {
 _PEM_END_RE = re.compile(r"-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 _PEM_HEADER_RE = re.compile(r"^(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):", re.I)
 _PEM_STRIP_RE = re.compile(r"\\n|\\r|[\s\"',;]")
-_PUTTY_HEADER_RE = re.compile(r"^PuTTY-User-Key-File-(?P<version>[23]):\s*(?P<kind>\S+)$", re.I)
-_PUTTY_PRIVATE_LINES_RE = re.compile(r"^Private-Lines:\s*(?P<count>\d+)\s*$", re.I)
-_PUTTY_BASE64_RE = re.compile(r"[A-Za-z0-9+/]+={0,2}")
-_PUTTY_MAC_RE = re.compile(r"Private-MAC:\s*(?:[0-9a-f]{40}|[0-9a-f]{64})", re.I)
 PEM_MAX_LINES = 400
 PEM_MIN_BODY = 40
 
@@ -148,7 +142,7 @@ def resolve_overlaps(matches: list[RawMatch]) -> list[RawMatch]:
 
 
 class RuleEngine:
-    """Runs regex and multi-line private-key rules over lines of text.
+    """Runs regex and PEM rules over lines of text.
 
     A rule's regex is only evaluated on lines containing one of its keywords
     (case-insensitive substring), which skips the vast majority of lines cheaply.
@@ -187,8 +181,8 @@ class RuleEngine:
     def scan_lines(self, lines: Sequence[tuple[int, str]]) -> list[RawMatch]:
         """Scan consecutive ``(line_no, text)`` pairs of one file.
 
-        PEM and PuTTY private-key blocks spanning several lines are reassembled.
-        Only private-key material, not PuTTY metadata, becomes the secret.
+        PEM private-key blocks spanning several lines are reassembled; their
+        body (without header/footer) becomes the secret.
         """
         results: list[RawMatch] = []
         i = 0
@@ -206,87 +200,9 @@ class RuleEngine:
                     )
                 i += max(consumed, 1)
                 continue
-            putty = self._match_putty(lines, i) if self.pem_rules else None
-            if putty is not None:
-                match, consumed = putty
-                results.append(match)
-                i += consumed
-                continue
             results.extend(self.scan_line(text, line_no))
             i += 1
         return results
-
-    def _match_putty(
-        self,
-        lines: Sequence[tuple[int, str]],
-        start: int,
-    ) -> tuple[RawMatch, int] | None:
-        header_no, header = lines[start]
-        header_match = _PUTTY_HEADER_RE.fullmatch(header.strip())
-        if header_match is None:
-            return None
-        rule = next((item for item in self.pem_rules if item.id == "private-key"), None)
-        if rule is None:
-            return None
-
-        private_index = None
-        private_count = 0
-        previous_no = header_no
-        for index in range(start + 1, min(len(lines), start + PEM_MAX_LINES)):
-            line_no, text = lines[index]
-            if line_no != previous_no + 1:
-                return None
-            previous_no = line_no
-            count_match = _PUTTY_PRIVATE_LINES_RE.fullmatch(text.strip())
-            if count_match is not None:
-                private_index = index
-                private_count = int(count_match.group("count"))
-                break
-        if private_index is None or not 1 <= private_count <= PEM_MAX_LINES:
-            return None
-
-        data_start = private_index + 1
-        data_end = data_start + private_count
-        if data_end > len(lines):
-            return None
-        private_parts: list[str] = []
-        previous_no = lines[private_index][0]
-        for line_no, text in lines[data_start:data_end]:
-            if line_no != previous_no + 1:
-                return None
-            previous_no = line_no
-            encoded = text.strip()
-            if _PUTTY_BASE64_RE.fullmatch(encoded) is None:
-                return None
-            private_parts.append(encoded)
-        body = "".join(private_parts)
-        if len(body) < PEM_MIN_BODY:
-            return None
-        try:
-            base64.b64decode(body, validate=True)
-        except (binascii.Error, ValueError):
-            return None
-
-        consumed_end = data_end
-        if data_end < len(lines):
-            mac_no, mac_line = lines[data_end]
-            if (
-                mac_no == previous_no + 1
-                and _PUTTY_MAC_RE.fullmatch(mac_line.strip()) is not None
-            ):
-                consumed_end += 1
-
-        private_header = lines[private_index][1]
-        match = RawMatch(
-            rule,
-            body,
-            lines[private_index][0],
-            0,
-            len(private_header),
-            private_header,
-            groups={"kind": f"PuTTY {header_match.group('kind')}"},
-        )
-        return match, consumed_end - start
 
     def _match_pem(self, text: str) -> tuple[Rule, re.Match[str]] | None:
         if "-----begin" not in text.lower():

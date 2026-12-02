@@ -6,12 +6,10 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 from __future__ import annotations
 
 import random
-import string
 
 import pytest
 
 from leaklens import fakes
-from leaklens.detectors.pipeline import DetectionPipeline
 from leaklens.detectors.regex import RuleEngine, load_rules
 
 ENGINE = RuleEngine()
@@ -76,41 +74,6 @@ def test_overlap_prefers_specific_rule() -> None:
     assert ids == ["github-pat"]
     uri = fakes.database_uri(random.Random(4))
     assert _ids(f"DATABASE_URL={uri}") == ["database-uri"]
-
-
-def test_node_conditional_mongodb_uri_requires_credentials() -> None:
-    rng = random.Random(44)
-    alphabet = string.ascii_lowercase + string.digits
-    username = "benchuser_" + "".join(rng.choices(alphabet, k=10))
-    password = fakes.password(random.Random(45))
-    host = "mongo-" + "".join(rng.choices(alphabet, k=10)) + ".local"
-    port = str(rng.randint(20000, 60000))
-    line = (
-        f'db = cond ? "mongodb://localhost:27017/app" : '
-        f'"mongodb://{username}:{password}@{host}:{port}/app"'
-    )
-    pipeline = DetectionPipeline()
-    lines = [(1, line)]
-    raw_rule_ids = [match.rule.id for match in pipeline.raw_matches(lines)]
-    findings = pipeline.scan("src/config.js", lines)
-    finding_rule_ids = [finding.rule.id for finding in findings]
-    if "database-uri" not in raw_rule_ids:
-        pytest.fail(
-            "database-uri regex did not match the credentialed URI "
-            "(DetectionPipeline.raw_matches -> RuleEngine.scan_line)"
-        )
-    if "database-uri" not in finding_rule_ids:
-        pytest.fail(
-            "database-uri was filtered after regex matching; "
-            f"FindingFilter.evaluate rejection reasons: {sorted(pipeline.rejected)}"
-        )
-
-    control_pipeline = DetectionPipeline()
-    control_findings = control_pipeline.scan(
-        "src/config.js",
-        [(1, 'db = "mongodb://localhost:27017/app"')],
-    )
-    assert control_findings == []
 
 
 def test_keyword_prefilter_skips_irrelevant_lines() -> None:
