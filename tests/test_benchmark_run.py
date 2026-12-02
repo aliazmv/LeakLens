@@ -22,6 +22,11 @@ def _serialized(findings: list[run.NormalizedFinding]) -> str:
     return json.dumps([asdict(finding) for finding in findings])
 
 
+def test_external_tool_images_use_the_pinned_corpus_tags() -> None:
+    assert run.GITLEAKS_IMAGE == "zricethezav/gitleaks:v8.30.1"
+    assert run.TRUFFLEHOG_IMAGE == "trufflesecurity/trufflehog:3.100.1"
+
+
 def test_normalize_leaklens_uses_existing_fingerprint() -> None:
     value = fakes.make("github-pat", seed=7)
     digest = fingerprint(value)

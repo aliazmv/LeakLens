@@ -1,4 +1,4 @@
-"""Run LeakLens and optional secret-scanning tools against synthetic repositories.
+"""Run LeakLens and optional secret-scanning tools against benchmark repositories.
 
 Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 """
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from benchmark.corpus import Corpus, PublicRepo, load_corpus  # noqa: E402
 from benchmark.metrics import (  # noqa: E402
     GroundTruthItem,
     MatchResult,
@@ -40,14 +42,17 @@ from benchmark.synthetic import (  # noqa: E402
 from leaklens.masking import fingerprint  # noqa: E402
 from leaklens.scanner import ScanOptions, scan_target  # noqa: E402
 
-GITLEAKS_IMAGE: str | None = None  # TODO: set an exact version tag or digest before use.
-TRUFFLEHOG_IMAGE: str | None = None  # TODO: set an exact version tag or digest before use.
+CORPUS: Corpus = load_corpus()
+GITLEAKS_IMAGE: str | None = CORPUS.tools["gitleaks"].image
+TRUFFLEHOG_IMAGE: str | None = CORPUS.tools["trufflehog"].image
 _DOCKER_TOOLS = {"gitleaks", "trufflehog"}
+_PUBLIC_REPOS_DIR = ROOT / "benchmark" / "out" / "repos"
 _SYNTHETIC_GENERATORS = (
     ("noisy", generate_noisy),
     ("history", generate_history),
     ("providers", generate_providers),
 )
+_SYNTHETIC_SEEDS = {entry.name: entry.seed for entry in CORPUS.synthetic}
 
 
 @dataclass(frozen=True)
@@ -283,7 +288,7 @@ def _skip_docker_tool(tool: str, image: str | None) -> str | None:
     if shutil.which("docker") is None:
         reason = "Docker is unavailable."
     elif not image:
-        reason = f"set the {tool.upper()}_IMAGE constant to a pinned image before use."
+        reason = f"set tools.{tool}.image in benchmark/corpus.yaml to a pinned image before use."
     elif ("@" not in image and ":" not in image.rsplit("/", 1)[-1]) or image.endswith(
         ":latest"
     ):
@@ -299,7 +304,7 @@ def _docker_repo_mount(repo_path: Path) -> str:
     return f"{Path(repo_path).resolve()}:/repo:ro"
 
 
-def run_gitleaks(repo_path: Path) -> ToolRun:
+def run_gitleaks(repo_path: Path, timeout: float | None = None) -> ToolRun:
     """Run pinned Gitleaks in Docker, keeping its raw report in a temporary directory."""
     image = GITLEAKS_IMAGE
     reason = _skip_docker_tool("gitleaks", image)
@@ -329,13 +334,17 @@ def run_gitleaks(repo_path: Path) -> ToolRun:
             "0",
         ]
         started = time.perf_counter()
-        with _PeakMemory() as memory:
-            process = subprocess.run(
-                command,
-                capture_output=True,
-                check=False,
-                text=True,
-            )
+        try:
+            with _PeakMemory() as memory:
+                process = subprocess.run(
+                    command,
+                    capture_output=True,
+                    check=False,
+                    text=True,
+                    timeout=timeout,
+                )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(f"Gitleaks Docker run timed out after {timeout} seconds") from exc
         seconds = time.perf_counter() - started
         if process.returncode:
             raise RuntimeError(
@@ -353,7 +362,7 @@ def run_gitleaks(repo_path: Path) -> ToolRun:
     )
 
 
-def run_trufflehog(repo_path: Path) -> ToolRun:
+def run_trufflehog(repo_path: Path, timeout: float | None = None) -> ToolRun:
     """Run pinned TruffleHog in Docker, keeping its raw NDJSON in a temporary directory."""
     image = TRUFFLEHOG_IMAGE
     reason = _skip_docker_tool("trufflehog", image)
@@ -377,14 +386,18 @@ def run_trufflehog(repo_path: Path) -> ToolRun:
             "--no-verification",
         ]
         started = time.perf_counter()
-        with _PeakMemory() as memory, report_path.open("w", encoding="utf-8") as output:
-            process = subprocess.run(
-                command,
-                stdout=output,
-                stderr=subprocess.PIPE,
-                check=False,
-                text=True,
-            )
+        try:
+            with _PeakMemory() as memory, report_path.open("w", encoding="utf-8") as output:
+                process = subprocess.run(
+                    command,
+                    stdout=output,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                    text=True,
+                    timeout=timeout,
+                )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(f"TruffleHog Docker run timed out after {timeout} seconds") from exc
         seconds = time.perf_counter() - started
         if process.returncode:
             raise RuntimeError(
@@ -402,13 +415,112 @@ def run_trufflehog(repo_path: Path) -> ToolRun:
     )
 
 
-def _run_tool(tool: str, repo_path: Path) -> ToolRun:
-    runners = {
-        "leaklens": run_leaklens,
-        "gitleaks": run_gitleaks,
-        "trufflehog": run_trufflehog,
-    }
-    return runners[tool](repo_path)
+def _run_tool(
+    tool: str,
+    repo_path: Path,
+    timeout: float | None = None,
+) -> ToolRun:
+    if tool == "leaklens":
+        return run_leaklens(repo_path)
+    if tool == "gitleaks":
+        return run_gitleaks(repo_path, timeout)
+    if tool == "trufflehog":
+        return run_trufflehog(repo_path, timeout)
+    raise ValueError(f"unknown benchmark tool: {tool}")
+
+
+def _run_git(args: list[str], context: str) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(
+        ["git", *args],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    if result.returncode:
+        detail = result.stderr.strip()
+        raise RuntimeError(f"{context} failed (git exit code {result.returncode}): {detail}")
+    return result
+
+
+def _delete_other_refs(repo_path: Path) -> None:
+    refs = _run_git(
+        ["-C", str(repo_path), "for-each-ref", "--format=%(refname)"],
+        "listing repository refs",
+    )
+    for ref in refs.stdout.splitlines():
+        if ref != "refs/heads/bench":
+            _run_git(["-C", str(repo_path), "update-ref", "-d", ref], "deleting repository ref")
+
+
+def fetch_public_repo(entry: PublicRepo, dest: Path) -> Path:
+    """Fetch a public repository at its pinned commit with only the `bench` branch."""
+    destination = Path(dest).resolve()
+    if destination.exists():
+        if not destination.is_dir() or any(destination.iterdir()):
+            raise FileExistsError(f"refusing to overwrite non-empty repository path: {destination}")
+    else:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.mkdir()
+
+    _run_git(["init", str(destination)], f"initializing {entry.name}")
+    _run_git(
+        ["-C", str(destination), "config", "core.longpaths", "true"],
+        f"configuring long paths for {entry.name}",
+    )
+    _run_git(
+        ["-C", str(destination), "remote", "add", "origin", entry.url],
+        f"adding remote for {entry.name}",
+    )
+    fetch = subprocess.run(
+        ["git", "-C", str(destination), "fetch", "origin", entry.sha],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    if fetch.returncode:
+        print(
+            f"{entry.name}: fetch-by-SHA was refused; retrying with a full clone "
+            f"and pinned checkout."
+        )
+        shutil.rmtree(destination)
+        clone = subprocess.run(
+            ["git", "clone", "--no-checkout", entry.url, str(destination)],
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        if clone.returncode:
+            detail = clone.stderr.strip()
+            raise RuntimeError(
+                f"full clone failed for {entry.name} (git exit code {clone.returncode}): {detail}"
+            )
+        _run_git(
+            ["-C", str(destination), "config", "core.longpaths", "true"],
+            f"configuring long paths for {entry.name}",
+        )
+        _run_git(
+            ["-C", str(destination), "checkout", "-B", "bench", entry.sha],
+            f"checking out pinned commit for {entry.name}",
+        )
+        _delete_other_refs(destination)
+    else:
+        _run_git(
+            ["-C", str(destination), "checkout", "-B", "bench", "FETCH_HEAD"],
+            f"checking out fetched commit for {entry.name}",
+        )
+
+    head = _run_git(["-C", str(destination), "rev-parse", "HEAD"], f"verifying {entry.name}")
+    if head.stdout.strip() != entry.sha:
+        raise RuntimeError(
+            f"{entry.name} checkout mismatch: expected {entry.sha}, got {head.stdout.strip()}"
+        )
+    shallow = _run_git(
+        ["-C", str(destination), "rev-parse", "--is-shallow-repository"],
+        f"checking history depth for {entry.name}",
+    )
+    if shallow.stdout.strip() != "false":
+        raise RuntimeError(f"{entry.name} checkout is shallow; full history is required")
+    return destination
 
 
 def _write_run(
@@ -464,6 +576,27 @@ def _write_run(
     return findings_path, summary_path, match
 
 
+def _write_public_run(output_dir: Path, run: ToolRun) -> tuple[Path, Path]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    findings_path = output_dir / f"{run.tool}.json"
+    findings_path.write_text(
+        json.dumps([asdict(finding) for finding in run.findings], indent=2) + "\n",
+        encoding="utf-8",
+    )
+    summary_path = output_dir / f"{run.tool}-summary.json"
+    summary = {
+        "tool": run.tool,
+        "repo": run.findings[0].repo if run.findings else output_dir.name,
+        "status": "skipped" if run.skipped else "completed",
+        "skipped_reason": run.skipped_reason,
+        "finding_count": len(run.findings),
+        "seconds": run.seconds,
+        "peak_memory_bytes": run.peak_memory_bytes,
+    }
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    return findings_path, summary_path
+
+
 def _parse_tools(value: str) -> list[str]:
     tools = [tool.strip().lower() for tool in value.split(",") if tool.strip()]
     unknown = sorted(set(tools) - {"leaklens", *_DOCKER_TOOLS})
@@ -472,6 +605,28 @@ def _parse_tools(value: str) -> list[str]:
             "tools must be a comma-separated list of leaklens, gitleaks, and trufflehog"
         )
     return list(dict.fromkeys(tools))
+
+
+def _parse_repos(value: str) -> list[str]:
+    names = [name.strip() for name in value.split(",") if name.strip()]
+    if not names or len(names) != len(set(names)):
+        raise argparse.ArgumentTypeError("repos must be a non-empty, duplicate-free name list")
+    return names
+
+
+def _parse_timeout(value: str) -> tuple[str, float]:
+    tool, separator, raw_seconds = value.partition("=")
+    if not separator or tool not in _DOCKER_TOOLS:
+        raise argparse.ArgumentTypeError(
+            "timeout must use TOOL=SECONDS for gitleaks or trufflehog"
+        )
+    try:
+        seconds = float(raw_seconds)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("timeout seconds must be a positive number") from exc
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError("timeout seconds must be a positive number")
+    return tool, seconds
 
 
 def _print_metrics(rows: list[tuple[str, str, ToolRun, MatchResult | None]]) -> None:
@@ -488,12 +643,23 @@ def _print_metrics(rows: list[tuple[str, str, ToolRun, MatchResult | None]]) -> 
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the synthetic benchmark CLI and return its process status."""
+    """Run synthetic or public repository benchmark scans."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--synthetic-only",
         action="store_true",
         help="run the noisy, history, and provider synthetic repositories",
+    )
+    modes.add_argument(
+        "--public-only",
+        action="store_true",
+        help="run configured public repositories at their pinned commits",
+    )
+    parser.add_argument(
+        "--repos",
+        type=_parse_repos,
+        help="comma-separated public repository names (requires --public-only)",
     )
     parser.add_argument(
         "--tools",
@@ -501,23 +667,58 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=_parse_tools("leaklens,gitleaks,trufflehog"),
         help="comma-separated tools to run",
     )
+    parser.add_argument(
+        "--timeout",
+        action="append",
+        type=_parse_timeout,
+        default=[],
+        metavar="TOOL=SECONDS",
+        help="per-tool timeout; repeat for gitleaks and trufflehog",
+    )
     parser.add_argument("--out", type=Path, default=Path("benchmark/out"))
     args = parser.parse_args(argv)
-    if not args.synthetic_only:
-        parser.error("only --synthetic-only is available until a real corpus is added")
+    if not args.synthetic_only and not args.public_only:
+        parser.error("select either --synthetic-only or --public-only")
+    if args.repos and not args.public_only:
+        parser.error("--repos requires --public-only")
+    timeout_names = [tool for tool, _ in args.timeout]
+    if len(timeout_names) != len(set(timeout_names)):
+        parser.error("specify each tool timeout at most once")
+    timeouts = dict(args.timeout)
 
     output_dir = args.out.resolve()
-    rows: list[tuple[str, str, ToolRun, MatchResult | None]] = []
-    with tempfile.TemporaryDirectory(prefix="leaklens-benchmark-") as temp_dir:
-        root = Path(temp_dir)
-        for repo_name, generator in _SYNTHETIC_GENERATORS:
-            repo_path = root / repo_name
-            truth = generator(repo_path)
-            for tool in args.tools:
-                run = _run_tool(tool, repo_path)
-                _, _, match = _write_run(output_dir, repo_name, run, truth)
-                rows.append((repo_name, tool, run, match))
-    _print_metrics(rows)
+    if args.synthetic_only:
+        rows: list[tuple[str, str, ToolRun, MatchResult | None]] = []
+        with tempfile.TemporaryDirectory(prefix="leaklens-benchmark-") as temp_dir:
+            root = Path(temp_dir)
+            for repo_name, generator in _SYNTHETIC_GENERATORS:
+                repo_path = root / repo_name
+                truth = generator(repo_path, seed=_SYNTHETIC_SEEDS[repo_name])
+                for tool in args.tools:
+                    run = _run_tool(tool, repo_path, timeouts.get(tool))
+                    _, _, match = _write_run(output_dir, repo_name, run, truth)
+                    rows.append((repo_name, tool, run, match))
+        _print_metrics(rows)
+        return 0
+
+    selected_names = set(args.repos or ())
+    available = {entry.name: entry for entry in CORPUS.public}
+    unknown = selected_names - available.keys()
+    if unknown:
+        parser.error(f"unknown public repository name(s): {', '.join(sorted(unknown))}")
+    selected_repos = [
+        entry for entry in CORPUS.public if not selected_names or entry.name in selected_names
+    ]
+    for entry in selected_repos:
+        repo_path = _PUBLIC_REPOS_DIR / entry.name
+        if repo_path.exists():
+            if repo_path.is_symlink() or not repo_path.is_dir():
+                raise RuntimeError(f"refusing to replace unsafe repository path: {repo_path}")
+            shutil.rmtree(repo_path)
+        fetch_public_repo(entry, repo_path)
+        for tool in args.tools:
+            run = _run_tool(tool, repo_path, timeouts.get(tool))
+            _write_public_run(output_dir / entry.name, run)
     return 0
 
 
