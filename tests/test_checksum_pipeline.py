@@ -8,14 +8,16 @@ from __future__ import annotations
 import random
 import re
 import string
+from pathlib import Path
 
+from leaklens import fakes
 from leaklens.config import LeakLensConfig
-from leaklens.detectors.checksums import github_crc32_base62
+from leaklens.detectors.checksums import github_checksum_status, github_crc32_base62
 from leaklens.detectors.pipeline import DetectionPipeline
 from leaklens.detectors.regex import Rule
-from leaklens import fakes
 from leaklens.models import Severity
-
+from leaklens.reporting.policy import evaluate_gate
+from leaklens.scanner import scan_target
 
 ALNUM = string.ascii_letters + string.digits
 
@@ -63,7 +65,8 @@ def test_invalid_github_checksum_survives_default_min_confidence() -> None:
 
 
 def test_wrong_suffix_length_leaves_checksum_metadata_untouched() -> None:
-    entropy = "".join(random.Random(13).choice(ALNUM) for _ in range(29))
+    rng = random.Random(13)  # one generator; a new Random(13) per char repeats one char
+    entropy = "".join(rng.choice(ALNUM) for _ in range(29))
     short = "gh" + "p_" + entropy
     rule = _github_rule(regex_suffix="29", compiled_suffix="29")
     candidates = DetectionPipeline(rules=[rule]).scan(
@@ -90,3 +93,36 @@ def test_fake_generators_include_valid_or_invalid_checksum() -> None:
     invalid = fakes.github_pat_invalid_checksum(random.Random(16))
     assert len(valid) == 40
     assert len(invalid) == 40
+    assert github_checksum_status(valid) is True
+    assert github_checksum_status(invalid) is False
+
+
+def test_invalid_checksum_is_low_and_never_fails_the_gate(tmp_path: Path) -> None:
+    invalid = fakes.github_pat_invalid_checksum(random.Random(17))
+    (tmp_path / "settings.py").write_text(f'TOKEN = "{invalid}"\n', encoding="utf-8")
+    result = scan_target(str(tmp_path))
+    assert [f.rule_id for f in result.findings] == ["github-pat"]
+    finding = result.findings[0]
+    assert "checksum-invalid" in finding.tags
+    assert finding.severity == Severity.LOW
+    assert not evaluate_gate(result, "high").violated
+    assert not evaluate_gate(result, "medium").violated
+
+
+def test_valid_checksum_keeps_full_severity_and_fails_the_gate(tmp_path: Path) -> None:
+    valid = fakes.make("github-pat", seed=18)
+    (tmp_path / "settings.py").write_text(f'TOKEN = "{valid}"\n', encoding="utf-8")
+    result = scan_target(str(tmp_path))
+    assert "checksum-valid" in result.findings[0].tags
+    assert result.findings[0].severity.rank >= Severity.HIGH.rank
+    assert evaluate_gate(result, "high").violated
+
+
+def test_breached_invalid_checksum_is_still_critical() -> None:
+    from leaklens.models import BreachStatus, ExposureStatus
+    from leaklens.scoring.severity import compute_severity
+
+    sev = compute_severity(
+        Severity.HIGH, ExposureStatus.ACTIVE, BreachStatus.FOUND, checksum_invalid=True
+    )
+    assert sev == Severity.CRITICAL

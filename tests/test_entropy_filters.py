@@ -145,7 +145,7 @@ def test_allowlist_and_excludes() -> None:
     cfg2 = LeakLensConfig(allowlist=AllowlistSettings(rules=["github-pat"]))
     assert _scan([f'T = "{gh}"'], cfg=cfg2) == []
     assert _scan([f'T = "{gh}"'], path="node_modules/x/index.js") == []
-    cfg3 = LeakLensConfig(min_confidence=0.99)
+    cfg3 = LeakLensConfig(min_confidence=1.0)  # above the 0.99 cap
     assert _scan([f'T = "{gh}"'], cfg=cfg3) == []
 
 
