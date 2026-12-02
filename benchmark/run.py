@@ -20,7 +20,8 @@ import tempfile
 import threading
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -78,6 +79,7 @@ class ToolRun:
     peak_memory_bytes: int | None = None
     commit_count: int = 0
     skipped_reason: str | None = None
+    error_reason: str | None = None
     peak_memory_reason: str | None = None
     peak_memory_method: str | None = None
     peak_memory_samples: int = 0
@@ -116,6 +118,18 @@ def _decode_json(json_data: str | dict[str, Any] | list[Any]) -> Any:
     if isinstance(json_data, str):
         return json.loads(json_data)
     return json_data
+
+
+def _process_output(value: str | bytes | None) -> str:
+    """Normalize subprocess output without relying on the Windows console encoding."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else ""
+
+
+def _run_timestamp() -> str:
+    """Return a sortable UTC timestamp for benchmark result provenance."""
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _line_number(value: Any) -> int | None:
@@ -367,6 +381,7 @@ class _DockerPeakMemory:
     """Poll Docker's named-container memory usage until its run exits."""
 
     def __init__(self, container_name: str) -> None:
+        self.minimum_samples = 2
         self.container_name = container_name
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -399,6 +414,8 @@ class _DockerPeakMemory:
                     capture_output=True,
                     check=False,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=5,
                 )
             except subprocess.TimeoutExpired:
@@ -418,7 +435,8 @@ class _DockerPeakMemory:
                 if self._stop.is_set():
                     return
                 if result.returncode:
-                    if self._samples and _docker_container_missing(result.stderr):
+                    stderr = _process_output(result.stderr)
+                    if self._samples and _docker_container_missing(stderr):
                         return
                     self._last_startup_error = (
                         f"docker stats exited with code {result.returncode}"
@@ -427,7 +445,9 @@ class _DockerPeakMemory:
                         self._errors.append(self._last_startup_error)
                 else:
                     try:
-                        self._samples.append(_parse_docker_memory_usage(result.stdout))
+                        self._samples.append(
+                            _parse_docker_memory_usage(_process_output(result.stdout))
+                        )
                     except ValueError as exc:
                         self._last_startup_error = str(exc)
                         if self._samples:
@@ -450,6 +470,12 @@ class _DockerPeakMemory:
                 "no docker stats sample was captured; the container may have exited too quickly"
             )
             return None, reason
+        if len(self._samples) < self.minimum_samples:
+            return (
+                None,
+                f"captured {len(self._samples)} Docker stats sample(s); "
+                f"at least {self.minimum_samples} are required",
+            )
         return max(self._samples), None
 
 
@@ -469,6 +495,8 @@ def _measure_container_startup_baseline(
                 capture_output=True,
                 check=False,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired:
@@ -501,6 +529,8 @@ def _commit_count(repo_path: Path) -> int:
         capture_output=True,
         check=False,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if result.returncode:
         raise RuntimeError(f"unable to count commits (git exit code {result.returncode})")
@@ -533,6 +563,8 @@ def run_leaklens(repo_path: Path) -> ToolRun:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
             )
         except OSError as exc:
             raise RuntimeError(
@@ -598,9 +630,11 @@ def _run_named_docker(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     try:
-        _container_id, launch_stderr = process.communicate(timeout=timeout)
+        _launch_stdout, launch_stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         try:
             try:
@@ -609,6 +643,8 @@ def _run_named_docker(
                     capture_output=True,
                     check=False,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=10,
                 )
             except (OSError, subprocess.TimeoutExpired):
@@ -618,6 +654,8 @@ def _run_named_docker(
                         capture_output=True,
                         check=False,
                         text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         timeout=10,
                     )
                 except (OSError, subprocess.TimeoutExpired):
@@ -638,9 +676,8 @@ def _run_named_docker(
             peak_memory_reason=f"docker run -d exited with code {process.returncode}",
             peak_memory_method=monitor.method,
             peak_memory_samples=0,
-            stderr=launch_stderr or "",
+            stderr=_process_output(launch_stderr),
         )
-
     # Start polling as soon as Docker returns the detached container ID.
     monitor.start()
     remaining = None if timeout is None else max(
@@ -653,6 +690,8 @@ def _run_named_docker(
             capture_output=True,
             check=False,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=remaining,
         )
     except subprocess.TimeoutExpired:
@@ -663,6 +702,8 @@ def _run_named_docker(
                 capture_output=True,
                 check=False,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -674,6 +715,8 @@ def _run_named_docker(
                     capture_output=True,
                     check=False,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=10,
                 )
         try:
@@ -682,6 +725,8 @@ def _run_named_docker(
                 capture_output=True,
                 check=False,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -694,24 +739,37 @@ def _run_named_docker(
         capture_output=True,
         check=False,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=10,
     )
+    logs_stdout = _process_output(logs.stdout)
+    logs_stderr = _process_output(logs.stderr)
+    launch_stderr_text = _process_output(launch_stderr)
     if logs.returncode:
-        log_error = logs.stderr.strip() or f"docker logs exited with code {logs.returncode}"
-        tool_stderr = "\n".join(part for part in (launch_stderr, log_error) if part)
+        log_error = logs_stderr.strip() or f"docker logs exited with code {logs.returncode}"
+        tool_stderr = "\n".join(
+            part for part in (launch_stderr_text, log_error) if part
+        )
     else:
-        tool_stderr = "\n".join(part for part in (launch_stderr, logs.stderr) if part)
+        tool_stderr = "\n".join(
+            part for part in (launch_stderr_text, logs_stderr) if part
+        )
         if stdout_file is not None:
-            stdout_file.write(logs.stdout)
+            stdout_file.write(logs_stdout)
 
     removal = subprocess.run(
         ["docker", "rm", "-f", container_name],
         capture_output=True,
         check=False,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=10,
     )
-    if removal.returncode and not _docker_container_missing(removal.stderr):
+    if removal.returncode and not _docker_container_missing(
+        _process_output(removal.stderr)
+    ):
         raise RuntimeError(
             f"unable to remove {tool} container (docker rm exit code {removal.returncode})"
         )
@@ -721,8 +779,10 @@ def _run_named_docker(
         raise RuntimeError(
             f"docker wait failed for {tool} (exit code {wait_result.returncode})"
         )
+    if logs.returncode:
+        raise RuntimeError(f"docker logs failed for {tool} (exit code {logs.returncode})")
     try:
-        tool_returncode = int(wait_result.stdout.strip())
+        tool_returncode = int(_process_output(wait_result.stdout).strip())
     except ValueError as exc:
         raise RuntimeError(f"docker wait returned an invalid exit code for {tool}") from exc
 
@@ -867,6 +927,7 @@ def run_gitleaks(
             findings=[],
             skipped_reason=reason,
             peak_memory_reason=f"not measured because the tool was skipped: {reason}",
+            peak_memory_method="docker_stats_polling",
             container_startup_baseline_reason="not measured because the tool was skipped",
         )
     assert image is not None
@@ -887,6 +948,7 @@ def run_trufflehog(
             findings=[],
             skipped_reason=reason,
             peak_memory_reason=f"not measured because the tool was skipped: {reason}",
+            peak_memory_method="docker_stats_polling",
             container_startup_baseline_reason="not measured because the tool was skipped",
         )
     assert image is not None
@@ -908,12 +970,44 @@ def _run_tool(
     raise ValueError(f"unknown benchmark tool: {tool}")
 
 
+def _run_tool_safely(
+    tool: str,
+    repo_path: Path,
+    commit_count: int,
+    timeout: float | None = None,
+    startup_baseline: StartupBaseline | None = None,
+) -> ToolRun:
+    """Convert one tool failure into an explicit result so the suite can continue."""
+    started = time.perf_counter()
+    try:
+        result = _run_tool(tool, repo_path, timeout, startup_baseline)
+    except Exception as exc:
+        reason = f"{type(exc).__name__} during {tool} execution"
+        print(f"{Path(repo_path).name} | {tool} | ERROR | {reason}")
+        return ToolRun(
+            tool=tool,
+            findings=[],
+            seconds=time.perf_counter() - started,
+            commit_count=commit_count,
+            error_reason=reason,
+            peak_memory_reason=f"not measured because the tool failed: {reason}",
+            peak_memory_method=(
+                "psutil_process_tree_rss"
+                if tool == "leaklens"
+                else "docker_stats_polling"
+            ),
+        )
+    return replace(result, commit_count=commit_count)
+
+
 def _run_git(args: list[str], context: str) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
         ["git", *args],
         capture_output=True,
         check=False,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if result.returncode:
         detail = result.stderr.strip()
@@ -991,6 +1085,8 @@ def fetch_public_repo(entry: PublicRepo, dest: Path) -> Path:
         capture_output=True,
         check=False,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if fetch.returncode:
         print(
@@ -1003,6 +1099,8 @@ def fetch_public_repo(entry: PublicRepo, dest: Path) -> Path:
             capture_output=True,
             check=False,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         if clone.returncode:
             detail = clone.stderr.strip()
@@ -1038,11 +1136,48 @@ def fetch_public_repo(entry: PublicRepo, dest: Path) -> Path:
     return destination
 
 
+def _write_run_manifest(
+    output_dir: Path,
+    run_id: str,
+    timestamp: str,
+    mode: str,
+    tools: Sequence[str],
+    repos: Sequence[str],
+) -> Path:
+    """Write the identity shared by every result generated in one invocation."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / "run.json"
+    path.write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "timestamp": timestamp,
+                "mode": mode,
+                "tools": list(tools),
+                "repos": list(repos),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def _result_identity(run_id: str | None, timestamp: str | None) -> dict[str, str]:
+    return {
+        "run_id": run_id or uuid4().hex,
+        "timestamp": timestamp or _run_timestamp(),
+    }
+
+
 def _write_run(
     output_dir: Path,
     repo_name: str,
     run: ToolRun,
     truth: list[GroundTruthItem],
+    run_id: str | None = None,
+    timestamp: str | None = None,
 ) -> tuple[Path, Path, MatchResult | None]:
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{repo_name}-{run.tool}"
@@ -1053,12 +1188,24 @@ def _write_run(
         encoding="utf-8",
     )
 
-    match = None if run.skipped else match_findings(truth, run.findings)
+    match = (
+        None
+        if run.skipped or run.error_reason is not None
+        else match_findings(truth, run.findings)
+    )
     summary: dict[str, Any] = {
+        **_result_identity(run_id, timestamp),
         "repo": repo_name,
         "tool": run.tool,
-        "status": "skipped" if run.skipped else "completed",
+        "status": (
+            "error"
+            if run.error_reason is not None
+            else "skipped"
+            if run.skipped
+            else "completed"
+        ),
         "skipped_reason": run.skipped_reason,
+        "error_reason": run.error_reason,
         "finding_count": len(run.findings),
         "commit_count": run.commit_count,
         "seconds": run.seconds,
@@ -1093,10 +1240,10 @@ def _write_run(
                     {"rule": item.rule, "file": item.file}
                     for item in match.unmatched_truth
                 ],
-                "performance": performance_metrics(
-                    len(run.findings),
-                    run.commit_count,
-                    run.seconds,
+                "performance": (
+                    performance_metrics(len(run.findings), run.commit_count, run.seconds)
+                    if run.error_reason is None and not run.skipped
+                    else None
                 ),
             }
         )
@@ -1104,7 +1251,12 @@ def _write_run(
     return findings_path, summary_path, match
 
 
-def _write_public_run(output_dir: Path, run: ToolRun) -> tuple[Path, Path]:
+def _write_public_run(
+    output_dir: Path,
+    run: ToolRun,
+    run_id: str | None = None,
+    timestamp: str | None = None,
+) -> tuple[Path, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     findings_path = output_dir / f"{run.tool}.json"
     findings_path.write_text(
@@ -1113,10 +1265,18 @@ def _write_public_run(output_dir: Path, run: ToolRun) -> tuple[Path, Path]:
     )
     summary_path = output_dir / f"{run.tool}-summary.json"
     summary = {
+        **_result_identity(run_id, timestamp),
         "tool": run.tool,
         "repo": run.findings[0].repo if run.findings else output_dir.name,
-        "status": "skipped" if run.skipped else "completed",
+        "status": (
+            "error"
+            if run.error_reason is not None
+            else "skipped"
+            if run.skipped
+            else "completed"
+        ),
         "skipped_reason": run.skipped_reason,
+        "error_reason": run.error_reason,
         "finding_count": len(run.findings),
         "seconds": run.seconds,
         "seconds_excluding_startup": run.seconds_excluding_startup,
@@ -1125,10 +1285,10 @@ def _write_public_run(output_dir: Path, run: ToolRun) -> tuple[Path, Path]:
         "peak_memory_method": run.peak_memory_method,
         "peak_memory_samples": run.peak_memory_samples,
         "commit_count": run.commit_count,
-        "performance": performance_metrics(
-            len(run.findings),
-            run.commit_count,
-            run.seconds,
+        "performance": (
+            performance_metrics(len(run.findings), run.commit_count, run.seconds)
+            if run.error_reason is None and not run.skipped
+            else None
         ),
         "container_startup_baseline_seconds": run.container_startup_baseline_seconds,
         "container_startup_baseline_samples_seconds": list(
@@ -1174,9 +1334,10 @@ def _parse_timeout(value: str) -> tuple[str, float]:
 
 def _print_metrics(rows: list[tuple[str, str, ToolRun, MatchResult | None]]) -> None:
     print(f"{'repo':<12} {'tool':<12} {'precision':>10} {'recall':>10} {'F1':>10}")
-    for repo_name, tool, _run, match in rows:
+    for repo_name, tool, tool_run, match in rows:
         if match is None:
-            print(f"{repo_name:<12} {tool:<12} {'skipped':>10} {'-':>10} {'-':>10}")
+            status = "error" if tool_run.error_reason is not None else "skipped"
+            print(f"{repo_name:<12} {tool:<12} {status:>10} {'-':>10} {'-':>10}")
             continue
         precision, recall, f1 = precision_recall_f1(match.tp, match.fp, match.fn)
         print(
@@ -1228,6 +1389,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if len(timeout_names) != len(set(timeout_names)):
         parser.error("specify each tool timeout at most once")
     timeouts = dict(args.timeout)
+    run_id = uuid4().hex
+    timestamp = _run_timestamp()
 
     startup_baselines: dict[str, StartupBaseline] = {}
     for tool in args.tools:
@@ -1248,21 +1411,38 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     output_dir = args.out.resolve()
     if args.synthetic_only:
+        _write_run_manifest(
+            output_dir,
+            run_id,
+            timestamp,
+            "synthetic",
+            args.tools,
+            [name for name, _generator in _SYNTHETIC_GENERATORS],
+        )
         rows: list[tuple[str, str, ToolRun, MatchResult | None]] = []
         with tempfile.TemporaryDirectory(prefix="leaklens-benchmark-") as temp_dir:
             root = Path(temp_dir)
             for repo_name, generator in _SYNTHETIC_GENERATORS:
                 repo_path = root / repo_name
                 truth = generator(repo_path, seed=_SYNTHETIC_SEEDS[repo_name])
+                commit_count = _commit_count(repo_path)
                 for tool in args.tools:
-                    run = _run_tool(
+                    tool_run = _run_tool_safely(
                         tool,
                         repo_path,
+                        commit_count,
                         timeouts.get(tool),
                         startup_baselines.get(tool),
                     )
-                    _, _, match = _write_run(output_dir, repo_name, run, truth)
-                    rows.append((repo_name, tool, run, match))
+                    _, _, match = _write_run(
+                        output_dir,
+                        repo_name,
+                        tool_run,
+                        truth,
+                        run_id,
+                        timestamp,
+                    )
+                    rows.append((repo_name, tool, tool_run, match))
         _print_metrics(rows)
         return 0
 
@@ -1274,6 +1454,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     selected_repos = [
         entry for entry in CORPUS.public if not selected_names or entry.name in selected_names
     ]
+    _write_run_manifest(
+        output_dir,
+        run_id,
+        timestamp,
+        "public",
+        args.tools,
+        [entry.name for entry in selected_repos],
+    )
     for entry in selected_repos:
         repo_path = _PUBLIC_REPOS_DIR / entry.name
         if repo_path.exists():
@@ -1281,14 +1469,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise RuntimeError(f"refusing to replace unsafe repository path: {repo_path}")
             _safe_rmtree(repo_path)
         fetch_public_repo(entry, repo_path)
+        commit_count = _commit_count(repo_path)
         for tool in args.tools:
-            run = _run_tool(
+            tool_run = _run_tool_safely(
                 tool,
                 repo_path,
+                commit_count,
                 timeouts.get(tool),
                 startup_baselines.get(tool),
             )
-            _write_public_run(output_dir / entry.name, run)
+            _write_public_run(
+                output_dir / entry.name,
+                tool_run,
+                run_id,
+                timestamp,
+            )
     return 0
 
 

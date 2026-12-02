@@ -102,6 +102,32 @@ def test_leaklens_runner_uses_cli_subprocess_and_peak_wset(
     assert result.peak_memory_samples == 1
 
 
+def test_tool_failure_is_recorded_without_losing_commit_count(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    def fail_tool(*_args: Any, **_kwargs: Any) -> run.ToolRun:
+        raise TypeError("bad output")
+
+    monkeypatch.setattr(run, "_run_tool", fail_tool)
+
+    failed = run._run_tool_safely("gitleaks", tmp_path, commit_count=17)
+    _, summary_path = run._write_public_run(
+        tmp_path / "repo",
+        failed,
+        run_id="run-one",
+        timestamp="2026-12-02T11:00:00+00:00",
+    )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+
+    assert summary["status"] == "error"
+    assert summary["error_reason"] == "TypeError during gitleaks execution"
+    assert summary["commit_count"] == 17
+    assert summary["run_id"] == "run-one"
+    assert summary["timestamp"] == "2026-12-02T11:00:00+00:00"
+    assert summary["performance"] is None
+
+
 def test_peak_working_set_sums_rss_for_process_and_child() -> None:
     pytest.importorskip("psutil")
     child_code = (
@@ -206,6 +232,9 @@ def test_docker_stats_container_removal_keeps_captured_peak(
                 ["docker", "stats"], 0, "5MiB / 8GiB", ""
             ),
             subprocess.CompletedProcess(
+                ["docker", "stats"], 0, "6MiB / 8GiB", ""
+            ),
+            subprocess.CompletedProcess(
                 ["docker", "stats"],
                 1,
                 "",
@@ -219,7 +248,34 @@ def test_docker_stats_container_removal_keeps_captured_peak(
 
     monitor._poll()
 
-    assert monitor.stop() == (5 * 1024**2, None)
+    assert monitor.stop() == (6 * 1024**2, None)
+    assert monitor.method == "docker_stats_polling"
+    assert monitor.samples == 2
+
+
+def test_docker_peak_requires_multiple_samples_and_reports_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class PollEvent(threading.Event):
+        def wait(self, timeout: float | None = None) -> bool:
+            return False
+
+    responses = iter(
+        [
+            subprocess.CompletedProcess(["docker", "stats"], 0, "5MiB / 8GiB", ""),
+            subprocess.CompletedProcess(
+                ["docker", "stats"], 1, "", "container is not running"
+            ),
+        ]
+    )
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: next(responses))
+    monitor = run._DockerPeakMemory("scan-quick")
+    monitor._stop = PollEvent()
+    monitor._poll()
+
+    peak, reason = monitor.stop()
+    assert peak is None
+    assert reason == "captured 1 Docker stats sample(s); at least 2 are required"
     assert monitor.method == "docker_stats_polling"
     assert monitor.samples == 1
 
@@ -229,12 +285,15 @@ def test_named_docker_run_detaches_and_captures_logs(
 ) -> None:
     commands: list[list[str]] = []
     launched: list[list[str]] = []
+    launch_options: list[dict[str, Any]] = []
 
     class FakeProcess:
         returncode = 0
 
-        def communicate(self, timeout: float | None = None) -> tuple[str, str]:
-            return "container-id\n", ""
+        def communicate(
+            self, timeout: float | None = None
+        ) -> tuple[bytes, bytes]:
+            return b"container-id\n", b"launch \x81\n"
 
     class FakeMonitor:
         method = "docker_stats_polling"
@@ -251,14 +310,17 @@ def test_named_docker_run_detaches_and_captures_logs(
 
     def fake_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         commands.append(args)
+        assert kwargs["encoding"] == "utf-8"
+        assert kwargs["errors"] == "replace"
         if args[1] == "wait":
             return subprocess.CompletedProcess(args, 0, "0\n", "")
         if args[1] == "logs":
-            return subprocess.CompletedProcess(args, 0, "tool output\n", "")
+            return subprocess.CompletedProcess(args, 0, b"tool output \x81\n", b"")
         return subprocess.CompletedProcess(args, 0, "container-id\n", "")
 
     def fake_popen(args: list[str], **kwargs: Any) -> FakeProcess:
         launched.append(args)
+        launch_options.append(kwargs)
         return FakeProcess()
 
     monkeypatch.setattr(run.subprocess, "Popen", fake_popen)
@@ -277,12 +339,15 @@ def test_named_docker_run_detaches_and_captures_logs(
     assert launched == [
         ["docker", "run", "-d", "--name", "scan-123", "image", "git", "/repo"]
     ]
+    assert launch_options[0]["encoding"] == "utf-8"
+    assert launch_options[0]["errors"] == "replace"
     assert [command[1] for command in commands] == ["wait", "logs", "rm"]
-    assert output.getvalue() == "tool output\n"
+    assert output.getvalue() == "tool output \ufffd\n"
     assert result.returncode == 0
     assert result.peak_memory_bytes == 4096
     assert result.peak_memory_method == "docker_stats_polling"
     assert result.peak_memory_samples == 3
+    assert "\ufffd" in result.stderr
 
 
 def test_normalize_leaklens_uses_existing_fingerprint() -> None:

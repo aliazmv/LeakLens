@@ -366,9 +366,26 @@ def test_metrics_cli_triage_summary_option_uses_saved_files(
     output_dir = tmp_path / "out"
     repo_dir = output_dir / "tiny"
     repo_dir.mkdir(parents=True)
+    timestamp = "2026-12-02T11:00:00+00:00"
+    (output_dir / "run.json").write_text(
+        json.dumps({"run_id": "run-one", "timestamp": timestamp}),
+        encoding="utf-8",
+    )
     for tool, findings in _reports()["tiny"].items():
         (repo_dir / f"{tool}.json").write_text(
             json.dumps([asdict(finding) for finding in findings]),
+            encoding="utf-8",
+        )
+        (repo_dir / f"{tool}-summary.json").write_text(
+            json.dumps(
+                {
+                    "tool": tool,
+                    "repo": "tiny",
+                    "run_id": "run-one",
+                    "timestamp": timestamp,
+                    "status": "completed",
+                }
+            ),
             encoding="utf-8",
         )
 
@@ -390,10 +407,32 @@ def test_metrics_cli_triage_summary_option_uses_saved_files(
     assert metrics.main([str(output_dir), "--triage-summary"]) == 0
 
     output = capsys.readouterr().out
+    assert f"RUN | run-one | {timestamp}" in output
     assert "TRIAGE SUMMARY" in output
     assert "Gitleaks | Gitleaks only | g-only-rule | 1 | 1 | 0 | 1" in output
     assert "PUBLIC FINDINGS" not in output
     assert "one.py" not in output
+
+
+def test_run_provenance_rejects_mixed_and_legacy_summaries(tmp_path: Path) -> None:
+    timestamp = "2026-12-02T11:00:00+00:00"
+    (tmp_path / "run.json").write_text(
+        json.dumps({"run_id": "run-one", "timestamp": timestamp}),
+        encoding="utf-8",
+    )
+    (tmp_path / "tiny").mkdir()
+    (tmp_path / "tiny" / "leaklens-summary.json").write_text(
+        json.dumps({"run_id": "run-one", "timestamp": timestamp}),
+        encoding="utf-8",
+    )
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "gitleaks-summary.json").write_text(
+        json.dumps({"run_id": "run-old", "timestamp": timestamp}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="different or unidentified run"):
+        metrics.validate_run_provenance(tmp_path)
 
 
 def test_synthetic_ground_truth_summaries_are_loaded_from_output_root(

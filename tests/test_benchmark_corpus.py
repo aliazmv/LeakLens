@@ -123,9 +123,9 @@ def test_public_findings_and_metrics_use_separate_outputs(tmp_path: Path) -> Non
         findings=[finding],
         seconds=1.25,
         peak_memory_bytes=None,
-        peak_memory_reason="docker stats returned an unparsable MemUsage value",
-        peak_memory_method="docker_stats_polling",
-        peak_memory_samples=0,
+        peak_memory_reason="psutil could not sample the LeakLens process tree (AccessDenied)",
+        peak_memory_method="psutil_process_tree_rss",
+        peak_memory_samples=7,
         commit_count=5,
         seconds_excluding_startup=0.75,
         container_startup_baseline_seconds=0.5,
@@ -145,12 +145,16 @@ def test_public_findings_and_metrics_use_separate_outputs(tmp_path: Path) -> Non
         "fingerprint",
     }
     assert summary["finding_count"] == 1
+    assert summary["run_id"]
+    assert summary["timestamp"]
     assert summary["seconds"] == 1.25
     assert summary["seconds_excluding_startup"] == 0.75
     assert summary["peak_memory_bytes"] is None
-    assert summary["peak_memory_reason"] == "docker stats returned an unparsable MemUsage value"
-    assert summary["peak_memory_method"] == "docker_stats_polling"
-    assert summary["peak_memory_samples"] == 0
+    assert summary["peak_memory_reason"] == (
+        "psutil could not sample the LeakLens process tree (AccessDenied)"
+    )
+    assert summary["peak_memory_method"] == "psutil_process_tree_rss"
+    assert summary["peak_memory_samples"] == 7
     assert summary["commit_count"] == 5
     assert summary["performance"] == {
         "findings_per_1k_commits": 200.0,

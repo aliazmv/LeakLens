@@ -422,6 +422,55 @@ def _read_json(path: Path) -> Any:
         raise ValueError(f"unable to read valid JSON from {path}") from exc
 
 
+def validate_run_provenance(output_dir: Path) -> tuple[str, str]:
+    """Reject result directories containing records from multiple benchmark runs."""
+    root = Path(output_dir)
+    manifest_path = root / "run.json"
+    manifest = _read_json(manifest_path)
+    if (
+        not isinstance(manifest, Mapping)
+        or not isinstance(manifest.get("run_id"), str)
+        or not manifest["run_id"]
+        or not isinstance(manifest.get("timestamp"), str)
+        or not manifest["timestamp"]
+    ):
+        raise ValueError(f"{manifest_path} must contain a run_id and timestamp")
+    run_id = manifest["run_id"]
+    timestamp = manifest["timestamp"]
+
+    summary_paths = sorted(
+        path
+        for path in root.rglob("*-summary.json")
+        if "repos" not in path.relative_to(root).parts
+    )
+    if not summary_paths:
+        raise ValueError(f"{root} contains no run summaries to validate")
+
+    for path in summary_paths:
+        summary = _read_json(path)
+        if not isinstance(summary, Mapping):
+            raise ValueError(f"{path} must contain a run summary object")
+        if summary.get("run_id") != run_id or summary.get("timestamp") != timestamp:
+            raise ValueError(
+                f"{path} belongs to a different or unidentified run; "
+                "rerun benchmarks into a clean output directory"
+            )
+
+    for repo_dir in root.iterdir():
+        if not repo_dir.is_dir() or repo_dir.name == "repos":
+            continue
+        for tool in TOOLS:
+            findings_path = repo_dir / f"{tool}.json"
+            if not findings_path.is_file():
+                continue
+            summary_path = repo_dir / f"{tool}-summary.json"
+            if not summary_path.is_file():
+                raise ValueError(
+                    f"{findings_path} has no matching run summary"
+                )
+    return run_id, timestamp
+
+
 def _load_normalized_findings(path: Path, repo: str, tool: str) -> list[NormalizedFinding]:
     records = _read_json(path)
     if not isinstance(records, list):
@@ -832,7 +881,7 @@ def _print_analysis(
     print(
         "repo | tool | seconds | seconds_excluding_startup | "
         "peak memory MB | findings | peak memory method | samples | commit_count | "
-        "findings_per_1k_commits | seconds_per_1k_commits"
+        "findings_per_1k_commits | seconds_per_1k_commits | status | error_reason"
     )
     for summary in performance:
         peak_memory = summary.get("peak_memory_bytes")
@@ -857,7 +906,8 @@ def _print_analysis(
         commit_count = summary.get("commit_count")
         rates = (
             performance_metrics(finding_count, commit_count, seconds)
-            if isinstance(finding_count, int)
+            if summary.get("status", "completed") == "completed"
+            and isinstance(finding_count, int)
             and isinstance(commit_count, int)
             and isinstance(seconds, (int, float))
             else None
@@ -875,7 +925,9 @@ def _print_analysis(
             f"{summary.get('peak_memory_method') or 'null'} | "
             f"{summary.get('peak_memory_samples', 'null')} | "
             f"{commit_count if commit_count is not None else 'null'} | "
-            f"{rate_findings} | {rate_seconds}"
+            f"{rate_findings} | {rate_seconds} | "
+            f"{summary.get('status', 'unknown')} | "
+            f"{summary.get('error_reason') or 'null'}"
         )
 
     if synthetic:
@@ -956,6 +1008,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="print reviewed triage aggregates only, with Wilson precision intervals",
     )
     args = parser.parse_args(argv)
+    run_id, timestamp = validate_run_provenance(args.output_dir)
+    print(f"RUN | {run_id} | {timestamp}")
     reports = load_public_findings(args.output_dir)
     analysis = analyze_public_findings(reports)
     synthetic = _load_synthetic_summaries(args.output_dir)
