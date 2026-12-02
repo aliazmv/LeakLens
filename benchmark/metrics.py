@@ -5,8 +5,40 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 
 from __future__ import annotations
 
+import argparse
+import csv
+import json
 from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+TOOLS = ("leaklens", "gitleaks", "trufflehog")
+TOOL_LABELS = {
+    "leaklens": "LeakLens",
+    "gitleaks": "Gitleaks",
+    "trufflehog": "TruffleHog",
+}
+VENN_GROUPS = (
+    frozenset({"leaklens"}),
+    frozenset({"gitleaks"}),
+    frozenset({"trufflehog"}),
+    frozenset({"leaklens", "gitleaks"}),
+    frozenset({"leaklens", "trufflehog"}),
+    frozenset({"gitleaks", "trufflehog"}),
+    frozenset(TOOLS),
+)
+TRIAGE_CANDIDATE_COLUMNS = (
+    "fingerprint12",
+    "tool",
+    "rule",
+    "repo",
+    "file",
+    "line",
+    "venn_group",
+)
+TRIAGE_COLUMNS = ("fingerprint12", "tool", "rule", "verdict", "reason")
 
 
 @dataclass(frozen=True)
@@ -44,6 +76,31 @@ class MatchResult:
     fallback_tp: int
     unmatched_findings: list[NormalizedFinding]
     unmatched_truth: list[GroundTruthItem]
+
+
+@dataclass(frozen=True)
+class TriageCandidate:
+    """A tool-exclusive normalized finding, with only a short fingerprint for triage."""
+
+    fingerprint12: str
+    tool: str
+    rule: str | None
+    repo: str
+    file: str
+    line: int | None
+    venn_group: str
+
+
+@dataclass
+class PublicAnalysis:
+    """Aggregated public findings, agreement groups, and triage counts."""
+
+    finding_counts: dict[str, dict[str, tuple[int, int]]]
+    venn_by_repo: dict[str, dict[frozenset[str], int]]
+    venn_total: dict[frozenset[str], int]
+    leaklens_only_by_rule: dict[str, Counter[str]]
+    nearby_counts: dict[str, dict[str, tuple[int, int]]]
+    candidates: list[TriageCandidate]
 
 
 def _deduplicate_findings(
@@ -191,3 +248,375 @@ def performance_metrics(
         "findings_per_1k_commits": secret_count * scale,
         "seconds_per_1k_commits": seconds * scale,
     }
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"unable to read valid JSON from {path}") from exc
+
+
+def _load_normalized_findings(path: Path, repo: str, tool: str) -> list[NormalizedFinding]:
+    records = _read_json(path)
+    if not isinstance(records, list):
+        raise ValueError(f"{path} must contain a list of normalized findings")
+
+    expected_fields = {"tool", "repo", "file", "line", "rule", "fingerprint"}
+    findings: list[NormalizedFinding] = []
+    for index, record in enumerate(records):
+        if not isinstance(record, Mapping) or set(record) != expected_fields:
+            raise ValueError(f"{path} record {index} is not a normalized finding")
+        if (
+            record["tool"] != tool
+            or record["repo"] != repo
+            or not isinstance(record["file"], str)
+            or not record["file"]
+            or (
+                record["line"] is not None
+                and (
+                    not isinstance(record["line"], int)
+                    or isinstance(record["line"], bool)
+                )
+            )
+            or (record["rule"] is not None and not isinstance(record["rule"], str))
+            or not isinstance(record["fingerprint"], str)
+            or not record["fingerprint"]
+        ):
+            raise ValueError(f"{path} record {index} has invalid normalized fields")
+        findings.append(
+            NormalizedFinding(
+                tool=tool,
+                repo=repo,
+                file=record["file"],
+                line=record["line"],
+                rule=record["rule"],
+                fingerprint=record["fingerprint"],
+            )
+        )
+    return findings
+
+
+def load_public_findings(
+    output_dir: Path,
+) -> dict[str, dict[str, list[NormalizedFinding]]]:
+    """Load only per-repository normalized tool reports, excluding cloned repositories."""
+    root = Path(output_dir)
+    if not root.is_dir():
+        raise ValueError(f"benchmark output directory does not exist: {root}")
+
+    reports: dict[str, dict[str, list[NormalizedFinding]]] = {}
+    for repo_dir in sorted(root.iterdir()):
+        if not repo_dir.is_dir() or repo_dir.name == "repos":
+            continue
+        report_paths = {
+            tool: repo_dir / f"{tool}.json"
+            for tool in TOOLS
+            if (repo_dir / f"{tool}.json").is_file()
+        }
+        if not report_paths:
+            continue
+        reports[repo_dir.name] = {
+            tool: _load_normalized_findings(path, repo_dir.name, tool)
+            if (path := report_paths.get(tool)) is not None
+            else []
+            for tool in TOOLS
+        }
+    return reports
+
+
+def _venn_group_name(tools: frozenset[str]) -> str:
+    label = " + ".join(TOOL_LABELS[tool] for tool in TOOLS if tool in tools)
+    return f"{label} only" if len(tools) == 1 else label
+
+
+def analyze_public_findings(
+    reports: Mapping[str, Mapping[str, list[NormalizedFinding]]],
+) -> PublicAnalysis:
+    """Calculate aggregate-only public metrics and tool-exclusive triage candidates."""
+    finding_counts: dict[str, dict[str, tuple[int, int]]] = {}
+    venn_by_repo: dict[str, dict[frozenset[str], int]] = {}
+    leaklens_only_by_rule: dict[str, Counter[str]] = {}
+    nearby_counts: dict[str, dict[str, tuple[int, int]]] = {}
+    candidates: list[TriageCandidate] = []
+    all_findings_by_tool: dict[str, list[NormalizedFinding]] = {
+        tool: [] for tool in TOOLS
+    }
+
+    for repo, repo_reports in sorted(reports.items()):
+        findings_by_tool = {tool: list(repo_reports.get(tool, [])) for tool in TOOLS}
+        finding_counts[repo] = {
+            tool: (
+                len(findings_by_tool[tool]),
+                len(
+                    {
+                        (finding.repo, finding.fingerprint)
+                        for finding in findings_by_tool[tool]
+                    }
+                ),
+            )
+            for tool in TOOLS
+        }
+        for tool in TOOLS:
+            all_findings_by_tool[tool].extend(findings_by_tool[tool])
+
+        observed_venn = venn_counts(findings_by_tool)
+        venn_by_repo[repo] = {
+            group: observed_venn.get(group, 0) for group in VENN_GROUPS
+        }
+
+        tools_by_finding: dict[tuple[str, str], set[str]] = defaultdict(set)
+        for tool, findings in findings_by_tool.items():
+            for finding in findings:
+                tools_by_finding[(finding.repo, finding.fingerprint)].add(tool)
+
+        rule_counts: Counter[str] = Counter()
+        for finding in findings_by_tool["leaklens"]:
+            group = tools_by_finding[(finding.repo, finding.fingerprint)]
+            if group == {"leaklens"}:
+                rule_counts[finding.rule or "<no rule>"] += 1
+        leaklens_only_by_rule[repo] = rule_counts
+
+        repo_candidates: list[TriageCandidate] = []
+        for tool in TOOLS:
+            for finding in findings_by_tool[tool]:
+                group = frozenset(tools_by_finding[(finding.repo, finding.fingerprint)])
+                if len(group) != 1:
+                    continue
+                repo_candidates.append(
+                    TriageCandidate(
+                        fingerprint12=finding.fingerprint[:12],
+                        tool=tool,
+                        rule=finding.rule,
+                        repo=finding.repo,
+                        file=finding.file,
+                        line=finding.line,
+                        venn_group=_venn_group_name(group),
+                    )
+                )
+
+        nearby_counts[repo] = {}
+        for tool in TOOLS:
+            other_findings = [
+                finding
+                for other_tool in TOOLS
+                if other_tool != tool
+                for finding in findings_by_tool[other_tool]
+            ]
+            near = 0
+            not_near = 0
+            for candidate in (item for item in repo_candidates if item.tool == tool):
+                has_nearby = candidate.line is not None and any(
+                    finding.repo == candidate.repo
+                    and finding.file == candidate.file
+                    and finding.line is not None
+                    and abs(finding.line - candidate.line) <= 1
+                    for finding in other_findings
+                )
+                if has_nearby:
+                    near += 1
+                else:
+                    not_near += 1
+            nearby_counts[repo][tool] = (near, not_near)
+        candidates.extend(repo_candidates)
+
+    total_venn_observed = venn_counts(all_findings_by_tool)
+    venn_total = {
+        group: total_venn_observed.get(group, 0) for group in VENN_GROUPS
+    }
+    return PublicAnalysis(
+        finding_counts=finding_counts,
+        venn_by_repo=venn_by_repo,
+        venn_total=venn_total,
+        leaklens_only_by_rule=leaklens_only_by_rule,
+        nearby_counts=nearby_counts,
+        candidates=sorted(
+            candidates,
+            key=lambda item: (
+                item.repo,
+                item.tool,
+                item.file,
+                item.line if item.line is not None else -1,
+                item.rule or "",
+                item.fingerprint12,
+            ),
+        ),
+    )
+
+
+def _load_synthetic_summaries(output_dir: Path) -> list[dict[str, Any]]:
+    root = Path(output_dir)
+    summaries_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    summary_paths = list(root.glob("*-summary.json"))
+    for directory in root.iterdir():
+        if directory.is_dir() and directory.name.startswith("synthetic-smoke"):
+            summary_paths.extend(directory.glob("*-summary.json"))
+    summary_paths.sort(key=lambda path: (len(path.relative_to(root).parts), str(path)))
+    for path in summary_paths:
+        summary = _read_json(path)
+        if not isinstance(summary, Mapping) or not all(
+            isinstance(summary.get(key), (int, float))
+            for key in ("tp", "fp", "fn", "precision", "recall", "f1")
+        ):
+            continue
+        if summary.get("tool") not in TOOLS or not isinstance(summary.get("repo"), str):
+            raise ValueError(f"{path} is missing synthetic metric identifiers")
+        key = (summary["repo"], summary["tool"])
+        summaries_by_key.setdefault(key, dict(summary))
+    return [summaries_by_key[key] for key in sorted(summaries_by_key)]
+
+
+def write_triage_candidates(path: Path, candidates: Sequence[TriageCandidate]) -> None:
+    """Write exclusive finding metadata, keeping only the first 12 fingerprint characters."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=TRIAGE_CANDIDATE_COLUMNS)
+        writer.writeheader()
+        for candidate in candidates:
+            writer.writerow(
+                {
+                    "fingerprint12": candidate.fingerprint12,
+                    "tool": candidate.tool,
+                    "rule": candidate.rule or "",
+                    "repo": candidate.repo,
+                    "file": candidate.file,
+                    "line": "" if candidate.line is None else candidate.line,
+                    "venn_group": candidate.venn_group,
+                }
+            )
+
+
+def write_triage_skeleton(path: Path, candidates: Sequence[TriageCandidate]) -> None:
+    """Merge candidates while preserving all existing triage decisions."""
+    existing: dict[tuple[str, str], dict[str, str]] = {}
+    if path.exists():
+        with path.open("r", encoding="utf-8", newline="") as source:
+            reader = csv.DictReader(source)
+            if tuple(reader.fieldnames or ()) != TRIAGE_COLUMNS:
+                raise ValueError(f"{path} must have columns: {', '.join(TRIAGE_COLUMNS)}")
+            for row in reader:
+                key = (row["tool"], row["fingerprint12"])
+                decision = {
+                    "rule": row["rule"] or "",
+                    "verdict": row["verdict"] or "",
+                    "reason": row["reason"] or "",
+                }
+                previous = existing.get(key)
+                if previous is None:
+                    existing[key] = decision
+                    continue
+                for field in ("verdict", "reason"):
+                    if (
+                        previous[field]
+                        and decision[field]
+                        and previous[field] != decision[field]
+                    ):
+                        raise ValueError(
+                            f"{path} has conflicting {field} values for one triage key"
+                        )
+                    previous[field] = previous[field] or decision[field]
+                previous["rule"] = min(previous["rule"], decision["rule"])
+
+    candidate_rules: dict[tuple[str, str], str] = {}
+    for candidate in candidates:
+        key = (candidate.tool, candidate.fingerprint12)
+        rule = candidate.rule or ""
+        candidate_rules[key] = min(candidate_rules.get(key, rule), rule)
+
+    for key, rule in candidate_rules.items():
+        if key in existing:
+            existing[key]["rule"] = rule
+        else:
+            existing[key] = {"rule": rule, "verdict": "", "reason": ""}
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=TRIAGE_COLUMNS)
+        writer.writeheader()
+        for key, decision in sorted(existing.items()):
+            writer.writerow(
+                {
+                    "fingerprint12": key[1],
+                    "tool": key[0],
+                    "rule": decision["rule"],
+                    "verdict": decision["verdict"],
+                    "reason": decision["reason"],
+                }
+            )
+
+
+def _print_analysis(analysis: PublicAnalysis, synthetic: Sequence[Mapping[str, Any]]) -> None:
+    print("PUBLIC FINDINGS (findings / unique)")
+    for repo, tool_counts in analysis.finding_counts.items():
+        for tool in TOOLS:
+            findings, unique = tool_counts[tool]
+            print(f"{repo} | {TOOL_LABELS[tool]} | {findings} / {unique}")
+
+    print("\nPUBLIC VENN")
+    for repo, counts in analysis.venn_by_repo.items():
+        print(repo)
+        for group in VENN_GROUPS:
+            print(f"  {_venn_group_name(group)}: {counts[group]}")
+    print("Total")
+    for group in VENN_GROUPS:
+        print(f"  {_venn_group_name(group)}: {analysis.venn_total[group]}")
+
+    print("\nLEAKLENS-ONLY FINDINGS BY RULE")
+    for repo, counts in analysis.leaklens_only_by_rule.items():
+        if not counts:
+            print(f"{repo} | no exclusive findings")
+        for rule, count in sorted(counts.items()):
+            print(f"{repo} | {rule} | {count}")
+    total_rules: Counter[str] = Counter()
+    for counts in analysis.leaklens_only_by_rule.values():
+        total_rules.update(counts)
+    for rule, count in sorted(total_rules.items()):
+        print(f"Total | {rule} | {count}")
+
+    print("\nTOOL-ONLY ITEMS WITH ANOTHER TOOL IN SAME FILE WITHIN +/-1 LINE")
+    totals: dict[str, list[int]] = {tool: [0, 0] for tool in TOOLS}
+    for repo, tool_counts in analysis.nearby_counts.items():
+        for tool in TOOLS:
+            near, not_near = tool_counts[tool]
+            totals[tool][0] += near
+            totals[tool][1] += not_near
+            print(
+                f"{repo} | {TOOL_LABELS[tool]} | nearby {near} | "
+                f"no nearby match {not_near}"
+            )
+    for tool in TOOLS:
+        print(
+            f"Total | {TOOL_LABELS[tool]} | nearby {totals[tool][0]} | "
+            f"no nearby match {totals[tool][1]}"
+        )
+
+    if synthetic:
+        print("\nSYNTHETIC GROUND-TRUTH METRICS")
+        print("repo | tool | TP | FP | FN | precision | recall | F1")
+        for summary in synthetic:
+            print(
+                f"{summary['repo']} | {TOOL_LABELS[summary['tool']]} | "
+                f"{int(summary['tp'])} | {int(summary['fp'])} | {int(summary['fn'])} | "
+                f"{summary['precision']:.3f} | {summary['recall']:.3f} | "
+                f"{summary['f1']:.3f}"
+            )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Aggregate saved benchmark results without scanning repositories."""
+    parser = argparse.ArgumentParser(
+        description="Aggregate saved normalized benchmark records and synthetic metrics."
+    )
+    parser.add_argument("output_dir", type=Path, help="benchmark output directory")
+    args = parser.parse_args(argv)
+    reports = load_public_findings(args.output_dir)
+    analysis = analyze_public_findings(reports)
+    synthetic = _load_synthetic_summaries(args.output_dir)
+    _print_analysis(analysis, synthetic)
+    write_triage_candidates(args.output_dir / "triage_candidates.csv", analysis.candidates)
+    write_triage_skeleton(Path(__file__).with_name("triage.csv"), analysis.candidates)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

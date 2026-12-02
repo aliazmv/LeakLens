@@ -1,0 +1,248 @@
+"""Tests for aggregate-only benchmark reporting and triage files.
+
+Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from benchmark import metrics
+
+
+def _finding(
+    tool: str,
+    fingerprint: str,
+    file: str,
+    line: int,
+    rule: str,
+) -> metrics.NormalizedFinding:
+    return metrics.NormalizedFinding(
+        tool=tool,
+        repo="tiny",
+        file=file,
+        line=line,
+        rule=rule,
+        fingerprint=fingerprint,
+    )
+
+
+def _candidate(
+    fingerprint: str,
+    tool: str,
+    rule: str,
+) -> metrics.TriageCandidate:
+    return metrics.TriageCandidate(
+        fingerprint12=fingerprint[:12],
+        tool=tool,
+        rule=rule,
+        repo="tiny",
+        file="config.py",
+        line=1,
+        venn_group=f"{tool} only",
+    )
+
+
+def _reports() -> dict[str, dict[str, list[metrics.NormalizedFinding]]]:
+    shared = "a" * 64
+    leaklens_gitleaks = "b" * 64
+    leaklens_trufflehog = "c" * 64
+    gitleaks_trufflehog = "d" * 64
+    return {
+        "tiny": {
+            "leaklens": [
+                _finding("leaklens", shared, "shared.py", 1, "shared-rule"),
+                _finding("leaklens", "e" * 64, "one.py", 10, "ll-only-rule"),
+                _finding("leaklens", leaklens_gitleaks, "one.py", 11, "pair-rule"),
+                _finding("leaklens", leaklens_trufflehog, "pair-lt.py", 3, "pair-rule"),
+            ],
+            "gitleaks": [
+                _finding("gitleaks", shared, "shared.py", 1, "shared-rule"),
+                _finding("gitleaks", "f" * 64, "two.py", 20, "g-only-rule"),
+                _finding("gitleaks", leaklens_gitleaks, "one.py", 11, "pair-rule"),
+                _finding("gitleaks", gitleaks_trufflehog, "pair-gt.py", 4, "pair-rule"),
+                _finding("gitleaks", "g" * 64, "three.py", 30, "g-only-rule"),
+            ],
+            "trufflehog": [
+                _finding("trufflehog", shared, "shared.py", 1, "shared-rule"),
+                _finding("trufflehog", "h" * 64, "two.py", 21, "t-only-rule"),
+                _finding("trufflehog", leaklens_trufflehog, "pair-lt.py", 3, "pair-rule"),
+                _finding("trufflehog", gitleaks_trufflehog, "pair-gt.py", 4, "pair-rule"),
+                _finding("trufflehog", "i" * 64, "three.py", 32, "t-only-rule"),
+            ],
+        }
+    }
+
+
+def _saved_reports(
+    tmp_path: Path,
+) -> tuple[Path, dict[str, dict[str, list[metrics.NormalizedFinding]]]]:
+    output_dir = tmp_path / "out"
+    repo_dir = output_dir / "tiny"
+    repo_dir.mkdir(parents=True)
+    for tool, findings in _reports()["tiny"].items():
+        (repo_dir / f"{tool}.json").write_text(
+            json.dumps([asdict(finding) for finding in findings]),
+            encoding="utf-8",
+        )
+    return output_dir, metrics.load_public_findings(output_dir)
+
+
+def test_public_analysis_counts_all_venn_groups_and_exclusive_rules(
+    tmp_path: Path,
+) -> None:
+    _, reports = _saved_reports(tmp_path)
+    analysis = metrics.analyze_public_findings(reports)
+    expected_venn = {
+        frozenset({"leaklens"}): 1,
+        frozenset({"gitleaks"}): 2,
+        frozenset({"trufflehog"}): 2,
+        frozenset({"leaklens", "gitleaks"}): 1,
+        frozenset({"leaklens", "trufflehog"}): 1,
+        frozenset({"gitleaks", "trufflehog"}): 1,
+        frozenset({"leaklens", "gitleaks", "trufflehog"}): 1,
+    }
+
+    assert analysis.venn_by_repo["tiny"] == expected_venn
+    assert analysis.venn_total == expected_venn
+    assert analysis.leaklens_only_by_rule["tiny"] == {"ll-only-rule": 1}
+    assert analysis.finding_counts["tiny"] == {
+        "leaklens": (4, 4),
+        "gitleaks": (5, 5),
+        "trufflehog": (5, 5),
+    }
+
+
+def test_public_analysis_cross_checks_tool_only_findings_within_one_line(
+    tmp_path: Path,
+) -> None:
+    _, reports = _saved_reports(tmp_path)
+    analysis = metrics.analyze_public_findings(reports)
+
+    assert analysis.nearby_counts["tiny"] == {
+        "leaklens": (1, 0),
+        "gitleaks": (1, 1),
+        "trufflehog": (1, 1),
+    }
+
+
+def test_triage_csvs_keep_only_short_fingerprints_and_expected_columns(
+    tmp_path: Path,
+) -> None:
+    _, reports = _saved_reports(tmp_path)
+    analysis = metrics.analyze_public_findings(reports)
+    candidate_path = tmp_path / "out" / "triage_candidates.csv"
+    triage_path = tmp_path / "triage.csv"
+
+    metrics.write_triage_candidates(candidate_path, analysis.candidates)
+    metrics.write_triage_skeleton(triage_path, analysis.candidates)
+
+    with candidate_path.open("r", encoding="utf-8", newline="") as source:
+        candidate_reader = csv.DictReader(source)
+        candidate_rows = list(candidate_reader)
+    assert tuple(candidate_reader.fieldnames or ()) == metrics.TRIAGE_CANDIDATE_COLUMNS
+    assert len(candidate_rows) == 5
+    assert all(len(row["fingerprint12"]) == 12 for row in candidate_rows)
+
+    with triage_path.open("r", encoding="utf-8", newline="") as source:
+        triage_reader = csv.DictReader(source)
+        triage_rows = list(triage_reader)
+    assert tuple(triage_reader.fieldnames or ()) == metrics.TRIAGE_COLUMNS
+    assert "file" not in triage_reader.fieldnames
+    assert "line" not in triage_reader.fieldnames
+    assert len(triage_rows) == 5
+    assert all(len(row["fingerprint12"]) == 12 for row in triage_rows)
+    assert all(not row["verdict"] and not row["reason"] for row in triage_rows)
+
+
+def test_aggregate_console_output_does_not_show_finding_locations(
+    capsys: Any,
+    tmp_path: Path,
+) -> None:
+    _, reports = _saved_reports(tmp_path)
+    analysis = metrics.analyze_public_findings(reports)
+
+    metrics._print_analysis(analysis, [])
+
+    output = capsys.readouterr().out
+    assert "one.py" not in output
+    assert "shared.py" not in output
+
+
+def test_synthetic_ground_truth_summaries_are_loaded_from_output_root(
+    tmp_path: Path,
+) -> None:
+    summary = {
+        "repo": "tiny-synthetic",
+        "tool": "leaklens",
+        "tp": 2,
+        "fp": 1,
+        "fn": 0,
+        "precision": 2 / 3,
+        "recall": 1.0,
+        "f1": 0.8,
+    }
+    summary_dir = tmp_path / "synthetic-smoke"
+    summary_dir.mkdir()
+    (summary_dir / "tiny-synthetic-leaklens-summary.json").write_text(
+        json.dumps(summary),
+        encoding="utf-8",
+    )
+    repos_dir = tmp_path / "repos" / "clone"
+    repos_dir.mkdir(parents=True)
+    (repos_dir / "clone-summary.json").write_text("{", encoding="utf-8")
+
+    assert metrics._load_synthetic_summaries(tmp_path) == [summary]
+
+
+def test_triage_regeneration_preserves_verdicts_and_keeps_old_rows(
+    tmp_path: Path,
+) -> None:
+    triage_path = tmp_path / "triage.csv"
+    existing_candidate = _candidate("a" * 64, "gitleaks", "old-rule")
+    removed_candidate = _candidate("b" * 64, "leaklens", "removed-rule")
+    metrics.write_triage_skeleton(
+        triage_path,
+        [existing_candidate, removed_candidate],
+    )
+
+    with triage_path.open("r", encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        rows = list(reader)
+        columns = reader.fieldnames
+    for row in rows:
+        row["verdict"] = "FP"
+        row["reason"] = "reviewed manually"
+    with triage_path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    updated_candidate = _candidate("a" * 64, "gitleaks", "updated-rule")
+    new_candidate = _candidate("c" * 64, "trufflehog", "new-rule")
+    metrics.write_triage_skeleton(
+        triage_path,
+        [updated_candidate, new_candidate],
+    )
+
+    with triage_path.open("r", encoding="utf-8", newline="") as source:
+        updated_rows = list(csv.DictReader(source))
+    by_key = {(row["tool"], row["fingerprint12"]): row for row in updated_rows}
+    existing_key = ("gitleaks", existing_candidate.fingerprint12)
+    removed_key = ("leaklens", removed_candidate.fingerprint12)
+    new_key = ("trufflehog", new_candidate.fingerprint12)
+
+    assert by_key[existing_key]["rule"] == "updated-rule"
+    assert by_key[existing_key]["verdict"] == "FP"
+    assert by_key[existing_key]["reason"] == "reviewed manually"
+    assert by_key[removed_key]["verdict"] == "FP"
+    assert by_key[removed_key]["reason"] == "reviewed manually"
+    assert by_key[new_key]["verdict"] == ""
+    assert by_key[new_key]["reason"] == ""
+    assert [(row["tool"], row["fingerprint12"]) for row in updated_rows] == sorted(
+        by_key
+    )
