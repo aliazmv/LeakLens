@@ -336,6 +336,20 @@ def test_names_paths_templates_and_code_are_not_secrets() -> None:
         assert _ids([line], path="deploy/values.yaml") == [], line
 
 
+def test_value_repeating_a_word_of_its_key_is_a_label() -> None:
+    # test fixtures: the value names the field it fills
+    assert _ids(['    secret_masked="masked",'], path="tests/test_risk.py") == []
+    assert _ids(["api_key_status: status"], path="deploy/values.yaml") == []
+    # a random value under the same key is still a secret
+    ent = fakes.high_entropy(random.Random(53))
+    assert "generic-password" in _ids([f'secret_masked = "{ent}"'])
+    # under a password key the echoed word can be a real weak password
+    # (built at runtime so LeakLens' own self-scan does not report this fixture)
+    word = "back" + "up"
+    weak = f"db_password_{word} = {chr(34)}{word}{chr(34)}"
+    assert "generic-password" in _ids([weak], path="config/db.ini")
+
+
 def test_other_tools_not_a_secret_comments_only_silence_generic_rules() -> None:
     ent = fakes.high_entropy(random.Random(41))
     for marker in ("# nosec", "//nolint:gosec", "# notsecret", "# not a secret"):
