@@ -83,6 +83,7 @@ the variable name, so the fingerprint is stable when the same value moves to ano
 def mailgun_key(rng: random.Random) -> str:
     return "ke" + "y-" + _rand(rng, HEX, 32)
 
+
 FACTORIES["mailgun-api-key"] = mailgun_key
 ```
 
@@ -91,6 +92,7 @@ FACTORIES["mailgun-api-key"] = mailgun_key
 ```python
 from leaklens.detectors.regex import RuleEngine
 from leaklens import fakes
+
 eng = RuleEngine()
 print([m.rule.id for m in eng.scan_line(f'KEY = "{fakes.make("github-pat")}"')])
 ```

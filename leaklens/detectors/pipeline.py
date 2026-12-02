@@ -48,9 +48,7 @@ class DetectionPipeline:
         all_rules = list(rules) if rules is not None else list(default_rules())
         self.engine = RuleEngine(all_rules, disabled=self.config.disabled_rules)
         entropy_rule = self.engine.rule("generic-high-entropy")
-        self.entropy = (
-            EntropyDetector(entropy_rule, self.config.entropy) if entropy_rule else None
-        )
+        self.entropy = EntropyDetector(entropy_rule, self.config.entropy) if entropy_rule else None
         self.filter = FindingFilter(self.config)
         self.rejected: dict[str, int] = {}
 

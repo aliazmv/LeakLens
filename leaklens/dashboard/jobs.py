@@ -87,6 +87,7 @@ class Step:
 class Job:
     id: str
     target: str
+    branches: list[str]
     steps: list[Step]
     status: str = "running"  # running | done | failed
     created: float = field(default_factory=time.time)
@@ -139,15 +140,21 @@ class ScanJobs:
         """The most recent scan (shown again after a page reload)."""
         return next(reversed(self._jobs.values()), None)
 
-    def start(self, raw_target: str, defectdojo: bool = False,
-              channels: list[str] | None = None) -> Job:
+    def start(
+        self,
+        raw_target: str,
+        defectdojo: bool = False,
+        channels: list[str] | None = None,
+        branches: str = "",
+    ) -> Job:
         """Validate and start a scan; raises ``ValueError`` or :class:`BusyError`."""
         target = validate_target(raw_target)
         channels = list(dict.fromkeys(channels or []))
         cfg = self.config()
         if defectdojo and not cfg["defectdojo"]:
-            raise ValueError("DefectDojo is not configured: start the dashboard with DD_URL "
-                             "and DD_API_KEY set.")
+            raise ValueError(
+                "DefectDojo is not configured: start the dashboard with DD_URL and DD_API_KEY set."
+            )
         missing = [c for c in channels if c not in cfg["channels"]]
         if missing:
             raise ValueError(f"Alert channel not configured: {', '.join(missing)}")
@@ -155,8 +162,12 @@ class ScanJobs:
         keys += ["scan", "report"]
         keys += ["defectdojo"] if defectdojo else []
         keys += ["alert"] if channels else []
-        job = Job(id=uuid.uuid4().hex[:12], target=target,
-                  steps=[Step(k, STEP_LABELS[k]) for k in keys])
+        job = Job(
+            id=uuid.uuid4().hex[:12],
+            target=target,
+            branches=[b.strip() for b in branches.split(",") if b.strip()],
+            steps=[Step(k, STEP_LABELS[k]) for k in keys],
+        )
         job.steps[0].state = "running"  # the browser shows progress immediately
         with self._lock:
             if self._running is not None:
@@ -165,8 +176,12 @@ class ScanJobs:
             self._jobs[job.id] = job
             for old in list(self._jobs)[:-MAX_JOBS]:
                 del self._jobs[old]
-        thread = threading.Thread(target=self._run, args=(job, defectdojo, channels),
-                                  name=f"leaklens-scan-{job.id}", daemon=True)
+        thread = threading.Thread(
+            target=self._run,
+            args=(job, defectdojo, channels),
+            name=f"leaklens-scan-{job.id}",
+            daemon=True,
+        )
         thread.start()
         return job
 
@@ -205,7 +220,11 @@ class ScanJobs:
         local = Path(job.target)
         try:
             cfg = load_config(None, repo_path=local if local.is_dir() else None)
-            result = Scanner(cfg, ScanOptions(), progress=progress).scan(job.target)
+            result = Scanner(
+                cfg,
+                ScanOptions(branches=job.branches),
+                progress=progress,
+            ).scan(job.target)
         except (GitError, FileNotFoundError, ValueError, OSError) as exc:
             failed = clone if clone is not None and clone.state == "running" else scan
             failed.state, failed.detail = "failed", str(exc)[:300]
@@ -225,9 +244,15 @@ class ScanJobs:
         gate = evaluate_gate(result, cfg.fail_on.value, cfg.min_confidence)
         s = result.summary
         job.result = {
-            "repo": result.repo, "commits": result.commits_scanned, "total": s.total,
-            "unique": s.unique_secrets, "by_severity": s.by_severity, "active": s.active,
-            "archived": s.archived, "gate": gate.message, "violated": gate.violated,
+            "repo": result.repo,
+            "commits": result.commits_scanned,
+            "total": s.total,
+            "unique": s.unique_secrets,
+            "by_severity": s.by_severity,
+            "active": s.active,
+            "archived": s.archived,
+            "gate": gate.message,
+            "violated": gate.violated,
             "duration": round(result.duration_seconds, 1),
         }
 
@@ -256,7 +281,10 @@ class ScanJobs:
                 name = f"{safe_stem(result.repo)}.defectdojo.json"
                 path = write_defectdojo(result, Path(tmp) / name)
                 resp = upload_defectdojo(
-                    path, url, env["DD_API_KEY"], result.repo,
+                    path,
+                    url,
+                    env["DD_API_KEY"],
+                    result.repo,
                     env.get("DD_PRODUCT_TYPE", "LeakLens"),
                     env.get("DD_ENGAGEMENT", "Secrets (CI)"),
                 )
@@ -266,8 +294,9 @@ class ScanJobs:
         total = resp.get("statistics", {}).get("after", {}).get("total", {}).get("total")
         step.state = "done"
         changes = ", ".join(f"{n} {what}" for what, n in upload_summary(resp).items())
-        step.detail = (f"{total if total is not None else '?'} findings in asset "
-                       f"'{result.repo}'" + (f" ({changes})" if changes else ""))
+        step.detail = f"{total if total is not None else '?'} findings in asset '{result.repo}'" + (
+            f" ({changes})" if changes else ""
+        )
         if resp.get("test_id"):
             job.links["DefectDojo"] = f"{url}/test/{resp['test_id']}"
 

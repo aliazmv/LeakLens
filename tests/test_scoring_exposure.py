@@ -27,8 +27,7 @@ def test_severity_policy() -> None:
     assert compute_severity(Severity.HIGH, R) == Severity.HIGH
     assert compute_severity(Severity.LOW, R, BreachStatus.FOUND) == Severity.CRITICAL
     assert (
-        compute_severity(Severity.LOW, A, verification=VerificationStatus.LIVE)
-        == Severity.CRITICAL
+        compute_severity(Severity.LOW, A, verification=VerificationStatus.LIVE) == Severity.CRITICAL
     )
 
 
@@ -68,13 +67,18 @@ def test_scanner_active_vs_archived(make_repo) -> None:
     repo = make_repo("svc")
     gh = fakes.make("github-pat")
     stripe = fakes.make("stripe-live-secret-key")
-    commit_file(repo, "app.py", f'GITHUB_TOKEN = "{gh}"\n', "add token",
-                date="2024-01-01T00:00:00+00:00")
-    commit_file(repo, ".env", f"STRIPE_KEY={stripe}\n", "add env",
-                date="2024-01-02T00:00:00+00:00")
+    commit_file(
+        repo, "app.py", f'GITHUB_TOKEN = "{gh}"\n', "add token", date="2024-01-01T00:00:00+00:00"
+    )
+    commit_file(repo, ".env", f"STRIPE_KEY={stripe}\n", "add env", date="2024-01-02T00:00:00+00:00")
     commit_file(repo, ".env", None, "remove env", date="2024-01-03T00:00:00+00:00")
-    commit_file(repo, "app.py", f'GITHUB_TOKEN = "{gh}"\nDEBUG = True\n', "touch",
-                date="2024-01-04T00:00:00+00:00")
+    commit_file(
+        repo,
+        "app.py",
+        f'GITHUB_TOKEN = "{gh}"\nDEBUG = True\n',
+        "touch",
+        date="2024-01-04T00:00:00+00:00",
+    )
     result = scan_target(str(repo))
     by_rule = {f.rule_id: f for f in result.findings}
     assert set(by_rule) == {"github-pat", "stripe-live-secret-key"}
@@ -97,8 +101,7 @@ def test_dedup_first_and_last_seen(make_repo) -> None:
     c1 = commit_file(repo, "a.py", f'T = "{gh}"\n', "c1", date="2024-02-01T00:00:00+00:00")
     commit_file(repo, "a.py", f'X = 1\nT = "{gh}"\n', "c2", date="2024-02-02T00:00:00+00:00")
     commit_file(repo, "a.py", "X = 1\n", "c3", date="2024-02-03T00:00:00+00:00")
-    c4 = commit_file(repo, "a.py", f'X = 1\nT = "{gh}"\n', "c4",
-                     date="2024-02-04T00:00:00+00:00")
+    c4 = commit_file(repo, "a.py", f'X = 1\nT = "{gh}"\n', "c4", date="2024-02-04T00:00:00+00:00")
     [f] = scan_target(str(repo)).findings
     assert f.first_seen_commit == c1 and f.commit_sha == c1 and f.line == 1
     assert f.last_seen_commit == c4

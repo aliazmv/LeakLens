@@ -65,7 +65,9 @@ def test_osv_parse_and_query() -> None:
     ]
     deps = parse_manifests(files)
     assert {(d.ecosystem, d.name, d.version) for d in deps} == {
-        ("PyPI", "django", "3.2.0"), ("PyPI", "flask", "2.0.1"), ("npm", "lodash", "4.17.15"),
+        ("PyPI", "django", "3.2.0"),
+        ("PyPI", "flask", "2.0.1"),
+        ("npm", "lodash", "4.17.15"),
     }
 
     def handler(request: httpx.Request) -> httpx.Response:

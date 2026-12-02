@@ -39,6 +39,7 @@ class ScanRequest(BaseModel):
     target: str = Field(max_length=500)
     defectdojo: bool = False
     notify: list[str] = Field(default_factory=list, max_length=4)
+    branches: str = ""
 
 
 def _host_only(value: str) -> str:
@@ -196,16 +197,20 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
         sev_exp = {
             s.value: {
                 "active": sum(
-                    1 for f in findings
-                    if f.severity == s and f.exposure_status.value == "active"
+                    1 for f in findings if f.severity == s and f.exposure_status.value == "active"
                 ),
                 "archived": sum(
-                    1 for f in findings
-                    if f.severity == s and f.exposure_status.value == "archived"
+                    1 for f in findings if f.severity == s and f.exposure_status.value == "archived"
                 ),
             }
             for s in reversed(SEVERITY_ORDER)
         }
+        # Compute repository risk score and classification
+        from leaklens.scoring.risk import ScoringConfig, classify_score, compute_repo_score
+
+        scoring_config = ScoringConfig.default()
+        repo_score = compute_repo_score(findings, scoring_config)
+        repo_class = classify_score(repo_score, scoring_config.classification_thresholds)
         return {
             "repos": len(selected),
             "total": len(findings),
@@ -216,6 +221,8 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
             "breached": sum(1 for f in findings if f.breach_status.value == "found"),
             "verified_live": sum(1 for f in findings if f.verification.value == "live"),
             "by_category": dict(by_cat.most_common()),
+            "risk_score": repo_score,
+            "risk_classification": repo_class,
             "top_rules": dict(by_rule.most_common(8)),
             "commits_scanned": sum(r.commits_scanned for r in selected.values()),
             "unique_secrets": len({f.fingerprint for f in findings}),
@@ -280,7 +287,7 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
     def start_scan(body: ScanRequest, request: Request) -> dict[str, Any]:
         manager = _scan_guard(request, write=True)
         try:
-            return manager.start(body.target, body.defectdojo, body.notify).to_dict()
+            return manager.start(body.target, body.defectdojo, body.notify, body.branches).to_dict()
         except BusyError as exc:
             raise HTTPException(409, "a scan is already running") from exc
         except ValueError as exc:
@@ -309,8 +316,9 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
     return app
 
 
-def run(reports_dir: Path, host: str = "127.0.0.1", port: int = 8000,
-        allow_scan: bool = False) -> None:
+def run(
+    reports_dir: Path, host: str = "127.0.0.1", port: int = 8000, allow_scan: bool = False
+) -> None:
     """Serve the dashboard with uvicorn."""
     import uvicorn
 

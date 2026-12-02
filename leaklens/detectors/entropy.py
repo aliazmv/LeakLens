@@ -19,8 +19,22 @@ HEX_CHARS = frozenset(string.hexdigits)
 
 #: substrings that make a line "secret-like" (lowercase)
 SECRET_KEYWORDS: tuple[str, ...] = (
-    "key", "secret", "token", "passw", "pwd", "auth", "credential", "private",
-    "signing", "salt", "bearer", "access", "api", "cert", "session", "cookie",
+    "key",
+    "secret",
+    "token",
+    "passw",
+    "pwd",
+    "auth",
+    "credential",
+    "private",
+    "signing",
+    "salt",
+    "bearer",
+    "access",
+    "api",
+    "cert",
+    "session",
+    "cookie",
 )
 #: candidate tokens; "=" only as trailing base64 padding, so ``key=value`` is split
 _CANDIDATE_RE = re.compile(r"[A-Za-z0-9+/_\-]{16,}={0,2}")
@@ -50,8 +64,10 @@ def has_secret_keyword(text: str, ignore_spans: Sequence[tuple[int, int]] = ()) 
     for seg in _NON_ALNUM.split(blanked):
         if not seg:
             continue
-        if seg in EXTRA_KEYNAMES or seg.startswith(SECRET_KEYWORDS) or seg.endswith(
-            SECRET_KEYWORDS
+        if (
+            seg in EXTRA_KEYNAMES
+            or seg.startswith(SECRET_KEYWORDS)
+            or seg.endswith(SECRET_KEYWORDS)
         ):
             return True
     return False

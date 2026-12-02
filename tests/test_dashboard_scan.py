@@ -56,10 +56,20 @@ def secret_repo(make_repo) -> tuple[Path, list[str]]:
 def test_target_validation() -> None:
     assert validate_target(" github.com/org/repo ") == "https://github.com/org/repo"
     assert validate_target("https://gitlab.example.org:8443/g/sub/r.git") == (
-        "https://gitlab.example.org:8443/g/sub/r.git")
-    bad = ["", "-oProxyCommand=calc", "--upload-pack=touch /tmp/x", "ext::sh -c id",
-           "file:///etc", "http://github.com/o/r", "git@github.com:o/r.git",
-           "https://github.com/o/r; rm -rf /", "relative/path", "https://x/" + "a" * 400]
+        "https://gitlab.example.org:8443/g/sub/r.git"
+    )
+    bad = [
+        "",
+        "-oProxyCommand=calc",
+        "--upload-pack=touch /tmp/x",
+        "ext::sh -c id",
+        "file:///etc",
+        "http://github.com/o/r",
+        "git@github.com:o/r.git",
+        "https://github.com/o/r; rm -rf /",
+        "relative/path",
+        "https://x/" + "a" * 400,
+    ]
     for target in bad:
         with pytest.raises(ValueError):
             validate_target(target)
@@ -82,15 +92,15 @@ def test_request_guards(tmp_path: Path, monkeypatch) -> None:
     assert cfg.status_code == 200
     body = cfg.json()
     assert body["enabled"] and body["defectdojo"] and "telegram" in body["channels"]
-    assert body["defectdojo_url"] == "http://dd.local:9080"      # no user:password
+    assert body["defectdojo_url"] == "http://dd.local:9080"  # no user:password
     for value in (DD_KEY, TG_TOKEN, "pw@"):
         assert value not in cfg.text
 
     ok = {"target": "github.com/o/r"}
-    assert client.post("/api/scans", json=ok).status_code == 403           # no custom header
+    assert client.post("/api/scans", json=ok).status_code == 403  # no custom header
     r = client.post("/api/scans", json=ok, headers={**HDR, "Origin": "https://evil.example"})
-    assert r.status_code == 403                                             # cross-site page
-    rebind = _client(tmp_path, base="http://attacker.example:8000")         # DNS rebinding
+    assert r.status_code == 403  # cross-site page
+    rebind = _client(tmp_path, base="http://attacker.example:8000")  # DNS rebinding
     assert rebind.post("/api/scans", json=ok, headers=HDR).status_code == 403
     assert rebind.get("/api/scans/config").status_code == 403
     r = client.post("/api/scans", json={"target": "--upload-pack=x"}, headers=HDR)
@@ -118,12 +128,20 @@ def test_full_flow_scan_defectdojo_and_alert(secret_repo, tmp_path: Path, monkey
 
     sent: list = []
     monkeypatch.setattr(defectdojo, "upload_defectdojo", fake_upload)
-    monkeypatch.setattr(notify, "send", lambda ch, alert, env=None, client=None: sent.append(
-        (ch, notify.render_text(alert, "telegram"))))
+    monkeypatch.setattr(
+        notify,
+        "send",
+        lambda ch, alert, env=None, client=None: sent.append(
+            (ch, notify.render_text(alert, "telegram"))
+        ),
+    )
 
     client = _client(tmp_path)
-    r = client.post("/api/scans", headers=HDR, json={
-        "target": str(repo), "defectdojo": True, "notify": ["telegram"]})
+    r = client.post(
+        "/api/scans",
+        headers=HDR,
+        json={"target": str(repo), "defectdojo": True, "notify": ["telegram"]},
+    )
     assert r.status_code == 202, r.text
     job = _wait(client, r.json()["id"])
     assert job["status"] == "done", job
@@ -176,8 +194,9 @@ def test_one_scan_at_a_time(secret_repo, tmp_path: Path, monkeypatch) -> None:
 @requires_git
 def test_clone_failure_is_reported_quickly(tmp_path: Path) -> None:
     client = _client(tmp_path)
-    r = client.post("/api/scans", json={"target": "https://127.0.0.1:1/org/missing.git"},
-                    headers=HDR)
+    r = client.post(
+        "/api/scans", json={"target": "https://127.0.0.1:1/org/missing.git"}, headers=HDR
+    )
     assert r.status_code == 202
     job = _wait(client, r.json()["id"], timeout=60)
     assert job["status"] == "failed"

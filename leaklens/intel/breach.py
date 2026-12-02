@@ -57,8 +57,9 @@ class BreachChecker:
         except httpx.HTTPError as exc:
             # circuit breaker: one failure -> stop querying for this run
             self.offline = True
-            self.errors.append(f"HIBP lookup unavailable ({type(exc).__name__}); "
-                               "breach_status left as 'unknown'")
+            self.errors.append(
+                f"HIBP lookup unavailable ({type(exc).__name__}); breach_status left as 'unknown'"
+            )
             return None
         suffixes = set()
         for line in resp.text.splitlines():

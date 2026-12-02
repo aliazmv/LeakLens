@@ -24,11 +24,24 @@ def test_rules_load_and_validate() -> None:
     ids = {r.id for r in rules}
     assert len(rules) >= 25
     for required in (
-        "aws-access-key-id", "aws-secret-access-key", "github-pat", "gitlab-pat",
-        "slack-token", "slack-webhook", "stripe-live-secret-key", "google-api-key",
-        "azure-storage-connection-string", "twilio-api-key", "sendgrid-api-key",
-        "openai-api-key", "anthropic-api-key", "jwt", "private-key", "generic-password",
-        "database-uri", "generic-high-entropy",
+        "aws-access-key-id",
+        "aws-secret-access-key",
+        "github-pat",
+        "gitlab-pat",
+        "slack-token",
+        "slack-webhook",
+        "stripe-live-secret-key",
+        "google-api-key",
+        "azure-storage-connection-string",
+        "twilio-api-key",
+        "sendgrid-api-key",
+        "openai-api-key",
+        "anthropic-api-key",
+        "jwt",
+        "private-key",
+        "generic-password",
+        "database-uri",
+        "generic-high-entropy",
     ):
         assert required in ids
 

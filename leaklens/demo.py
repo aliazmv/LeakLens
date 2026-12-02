@@ -4,7 +4,7 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 
 The history tells a realistic story: secrets are committed, some are
 "cleaned up" (deleted from HEAD but still in history = archived), some stay
-(active), one lives only on an unmerged feature branch (active on that branch), and template
+(active), one lives only on an unmerged feature branch, and template
 placeholders / suppressed lines must NOT be flagged.
 
 Usage::
@@ -69,9 +69,20 @@ class _Repo:
         if date:
             env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = date
         proc = subprocess.run(
-            ["git", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false",
-             "-c", "init.defaultBranch=main", *args],
-            cwd=self.path, env=env, capture_output=True, check=False,
+            [
+                "git",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.autocrlf=false",
+                "-c",
+                "init.defaultBranch=main",
+                *args,
+            ],
+            cwd=self.path,
+            env=env,
+            capture_output=True,
+            check=False,
         )
         if proc.returncode != 0:
             raise RuntimeError(f"git {args[0]} failed: {proc.stderr.decode(errors='replace')}")
@@ -137,98 +148,179 @@ def build_demo_repo(dest: Path, force: bool = False, seed: int = 2026) -> list[P
     r.git("config", "core.autocrlf", "false")
 
     # 1. initial commit: ONLY placeholders (must not be flagged)
-    r.commit("Initial project skeleton", "alice", "2025-01-06T09:00:00+04:00", {
-        MARKER: (dest / MARKER).read_text(encoding="utf-8"),
-        ".gitignore": "__pycache__/\n",
-        "README.md": "# acme-payments-api\n\nDemo service for LeakLens. All secrets are FAKE.\n",
-        "app/__init__.py": "",
-        "app/config.py": (
-            "import os\n\n"
-            "# Template values - copy to .env and fill in\n"
-            'AWS_ACCESS_KEY_ID = "AKIA' + 'IOSFODNN7EXAMPLE"  # AWS documentation example\n'
-            'DB_PASSWORD = "changeme"\n'
-            'API_KEY = "your-api-key-here"\n'
-            'SLACK_TOKEN = "xoxb-your-token"\n'
-            'STRIPE_SECRET_KEY = "sk_live_' + "x" * 24 + '"\n'
-            'SENTRY_DSN = "${SENTRY_DSN}"\n'
-            'password = os.environ["DB_PASSWORD"]\n'
-            "api_secret = settings.API_SECRET\n"
-        ),
-        ".env.example": (
-            "DATABASE_URL=postgres://user:password@localhost:5432/app\n"
-            "GITHUB_TOKEN=<your-github-token>\n"
-            "SECRET_KEY=replace-me\n"
-        ),
-    })
+    r.commit(
+        "Initial project skeleton",
+        "alice",
+        "2025-01-06T09:00:00+04:00",
+        {
+            MARKER: (dest / MARKER).read_text(encoding="utf-8"),
+            ".gitignore": "__pycache__/\n",
+            "README.md": "# acme-payments-api\n\nDemo service (FAKE)\n",
+            "app/__init__.py": "",
+            "app/config.py": (
+                "import os\n\n"
+                "# Template values - copy to .env and fill in\n"
+                'AWS_ACCESS_KEY_ID = "AKIA' + 'IOSFODNN7EXAMPLE"  # AWS documentation example\n'
+                'DB_PASSWORD = "changeme"\n'
+                'API_KEY = "your-api-key-here"\n'
+                'SLACK_TOKEN = "xoxb-your-token"\n'
+                'STRIPE_SECRET_KEY = "sk_live_' + "x" * 24 + '"\n'
+                'SENTRY_DSN = "${SENTRY_DSN}"\n'
+                'password = os.environ["DB_PASSWORD"]\n'
+                "api_secret = settings.API_SECRET\n"
+            ),
+            ".env.example": (
+                "DATABASE_URL=postgres://user:password@localhost:5432/app\n"
+                "GITHUB_TOKEN=<your-github-token>\n"
+                "SECRET_KEY=replace-me\n"
+            ),
+        },
+    )
     # 2. AWS keys hardcoded in settings (stay in HEAD -> active)
-    r.commit("Add AWS settings for S3 uploads", "alice", "2025-01-08T10:30:00+04:00", {
-        "app/settings.py": (
-            f'AWS_ACCESS_KEY_ID = "{s["aws_id"]}"\n'
-            f'AWS_SECRET_ACCESS_KEY = "{s["aws_secret"]}"\n'
-            'S3_BUCKET = "acme-invoices"\n'
-        ),
-    })
+    r.commit(
+        "Add AWS settings for S3 uploads",
+        "alice",
+        "2025-01-08T10:30:00+04:00",
+        {
+            "app/settings.py": (
+                f'AWS_ACCESS_KEY_ID = "{s["aws_id"]}"\n'
+                f'AWS_SECRET_ACCESS_KEY = "{s["aws_secret"]}"\n'
+                'S3_BUCKET = "acme-invoices"\n'
+            ),
+        },
+    )
     # 3-4. .env committed by mistake, then deleted (-> archived)
-    r.commit("Add local env", "bob", "2025-01-10T18:12:00+04:00", {
-        ".env": f"GITHUB_TOKEN={s['gh']}\nSTRIPE_SECRET_KEY={s['stripe']}\nDEBUG=true\n",
-    })
-    r.commit("Remove .env from repo", "bob", "2025-01-12T08:05:00+04:00", {
-        ".env": None, ".gitignore": "__pycache__/\n.env\n",
-    })
+    r.commit(
+        "Add local env",
+        "bob",
+        "2025-01-10T18:12:00+04:00",
+        {
+            ".env": f"GITHUB_TOKEN={s['gh']}\nSTRIPE_SECRET_KEY={s['stripe']}\nDEBUG=true\n",
+        },
+    )
+    r.commit(
+        "Remove .env from repo",
+        "bob",
+        "2025-01-12T08:05:00+04:00",
+        {
+            ".env": None,
+            ".gitignore": "__pycache__/\n.env\n",
+        },
+    )
     # 5. deploy key committed, 7. removed (-> archived)
-    r.commit("Add deploy key for CI", "carol", "2025-01-15T14:00:00+04:00", {
-        "deploy/id_ed25519": s["pem"] + "\n",
-    })
+    r.commit(
+        "Add deploy key for CI",
+        "carol",
+        "2025-01-15T14:00:00+04:00",
+        {
+            "deploy/id_ed25519": s["pem"] + "\n",
+        },
+    )
     # 6. slack webhook + db uri (active)
-    r.commit("Notifications and compose file", "carol", "2025-01-16T11:20:00+04:00", {
-        "app/notify.py": f'SLACK_WEBHOOK_URL = "{s["slack"]}"\n',
-        "docker-compose.yml": (
-            "services:\n  api:\n    image: acme/api\n    environment:\n"
-            f"      DATABASE_URL: {s['db_uri']}\n"
-        ),
-    })
-    r.commit("Remove deploy key", "carol", "2025-01-18T09:45:00+04:00", {
-        "deploy/id_ed25519": None,
-    })
+    r.commit(
+        "Notifications and compose file",
+        "carol",
+        "2025-01-16T11:20:00+04:00",
+        {
+            "app/notify.py": f'SLACK_WEBHOOK_URL = "{s["slack"]}"\n',
+            "docker-compose.yml": (
+                "services:\n  api:\n    image: acme/api\n    environment:\n"
+                f"      DATABASE_URL: {s['db_uri']}\n"
+            ),
+        },
+    )
+    r.commit(
+        "Remove deploy key",
+        "carol",
+        "2025-01-18T09:45:00+04:00",
+        {
+            "deploy/id_ed25519": None,
+        },
+    )
     # 8-9. google key in frontend, then moved to env (-> archived)
-    r.commit("Maps widget", "dave", "2025-01-20T16:00:00+04:00", {
-        "frontend/config.js": f'export const GOOGLE_MAPS_KEY = "{s["google"]}";\n',
-    })
-    r.commit("Read maps key from env", "dave", "2025-01-22T10:10:00+04:00", {
-        "frontend/config.js": "export const GOOGLE_MAPS_KEY = process.env.GOOGLE_MAPS_KEY;\n",
-    })
+    r.commit(
+        "Maps widget",
+        "dave",
+        "2025-01-20T16:00:00+04:00",
+        {
+            "frontend/config.js": f'export const GOOGLE_MAPS_KEY = "{s["google"]}";\n',
+        },
+    )
+    r.commit(
+        "Read maps key from env",
+        "dave",
+        "2025-01-22T10:10:00+04:00",
+        {
+            "frontend/config.js": "export const GOOGLE_MAPS_KEY = process.env.GOOGLE_MAPS_KEY;\n",
+        },
+    )
     # 10. JWT in test fixture (active, test path -> lower confidence)
-    r.commit("Auth fixtures", "erin", "2025-01-25T13:00:00+04:00", {
-        "tests/fixtures/auth.json": f'{{\n  "access_token": "{s["jwt"]}"\n}}\n',
-    })
+    r.commit(
+        "Auth fixtures",
+        "erin",
+        "2025-01-25T13:00:00+04:00",
+        {
+            "tests/fixtures/auth.json": f'{{\n  "access_token": "{s["jwt"]}"\n}}\n',
+        },
+    )
     # 11. generic high-entropy signing key (active)
-    r.commit("Webhook signature verification", "erin", "2025-01-27T15:30:00+04:00", {
-        "app/signing.py": f'signing_key = "{s["signing"]}"\n',
-    })
+    r.commit(
+        "Webhook signature verification",
+        "erin",
+        "2025-01-27T15:30:00+04:00",
+        {
+            "app/signing.py": f'signing_key = "{s["signing"]}"\n',
+        },
+    )
     # 12. Anthropic key (active) + suppressed OpenAI key (must NOT be flagged)
-    r.commit("LLM summaries", "erin", "2025-01-28T12:00:00+04:00", {
-        "app/ai.py": (
-            f'ANTHROPIC_API_KEY = "{s["anthropic"]}"\n'
-            f'OPENAI_API_KEY = "{s["openai_ignored"]}"  # leaklens:ignore (revoked test key)\n'
-        ),
-    })
-    # 13. unmerged feature branch with a Stripe key (-> active: not in HEAD, but at a branch tip)
+    r.commit(
+        "LLM summaries",
+        "erin",
+        "2025-01-28T12:00:00+04:00",
+        {
+            "app/ai.py": (
+                f'ANTHROPIC_API_KEY = "{s["anthropic"]}"\n'
+                f'OPENAI_API_KEY = "{s["openai_ignored"]}"  # leaklens:ignore (revoked test key)\n'
+            ),
+        },
+    )
+    # 13. unmerged feature branch with a Stripe key (-> archived: not in HEAD)
     r.git("checkout", "-q", "-b", "feature/payments-v2")
-    r.commit("WIP payments v2", "bob", "2025-01-30T19:00:00+04:00", {
-        "app/payments.py": f'stripe.api_key = "{s["stripe_branch"]}"\n',
-    })
+    r.commit(
+        "WIP payments v2",
+        "bob",
+        "2025-01-30T19:00:00+04:00",
+        {
+            "app/payments.py": f'stripe.api_key = "{s["stripe_branch"]}"\n',
+        },
+    )
     r.git("checkout", "-q", "main")
     # 14-15. SendGrid key, then rotated to env (-> archived)
-    r.commit("Transactional email", "bob", "2025-02-01T09:00:00+04:00", {
-        "app/mailer.py": f'SENDGRID_API_KEY = "{s["sendgrid"]}"\n',
-    })
-    r.commit("Load SendGrid key from env", "bob", "2025-02-03T09:00:00+04:00", {
-        "app/mailer.py": 'import os\nSENDGRID_API_KEY = os.environ["SENDGRID_API_KEY"]\n',
-    })
+    r.commit(
+        "Transactional email",
+        "bob",
+        "2025-02-01T09:00:00+04:00",
+        {
+            "app/mailer.py": f'SENDGRID_API_KEY = "{s["sendgrid"]}"\n',
+        },
+    )
+    r.commit(
+        "Load SendGrid key from env",
+        "bob",
+        "2025-02-03T09:00:00+04:00",
+        {
+            "app/mailer.py": 'import os\nSENDGRID_API_KEY = os.environ["SENDGRID_API_KEY"]\n',
+        },
+    )
     # 16. YAML password (active)
-    r.commit("Database config", "alice", "2025-02-05T11:00:00+04:00", {
-        "config/database.yml": f"production:\n  username: acme\n  password: {s['yaml_pw']}\n",
-    })
+    r.commit(
+        "Database config",
+        "alice",
+        "2025-02-05T11:00:00+04:00",
+        {
+            "config/database.yml": f"production:\n  username: acme\n  password: {s['yaml_pw']}\n",
+        },
+    )
 
     return [
         Planted("aws-access-key-id", "app/settings.py", "active", "hardcoded in HEAD"),
@@ -242,7 +334,7 @@ def build_demo_repo(dest: Path, force: bool = False, seed: int = 2026) -> list[P
         Planted("jwt", "tests/fixtures/auth.json", "active", "test fixture, lower confidence"),
         Planted("generic-high-entropy", "app/signing.py", "active", "entropy-only detection"),
         Planted("anthropic-api-key", "app/ai.py", "active", "AI provider key"),
-        Planted("stripe-live-secret-key", "app/payments.py", "active", "unmerged branch only"),
+        Planted("stripe-live-secret-key", "app/payments.py", "archived", "unmerged branch only"),
         Planted("sendgrid-api-key", "app/mailer.py", "archived", "rotated to env"),
         Planted("generic-password", "config/database.yml", "active", "YAML password"),
     ]

@@ -29,8 +29,10 @@ def _mixed(rng: random.Random, alphabet: str, n: int) -> str:
     """Random string guaranteed to contain upper, lower and digit characters."""
     while True:
         s = _rand(rng, alphabet, n)
-        if any(c.isupper() for c in s) and any(c.islower() for c in s) and any(
-            c.isdigit() for c in s
+        if (
+            any(c.isupper() for c in s)
+            and any(c.islower() for c in s)
+            and any(c.isdigit() for c in s)
         ):
             return s
 
@@ -62,15 +64,29 @@ def gitlab_pat(rng: random.Random) -> str:
 
 def slack_bot_token(rng: random.Random) -> str:
     """Fake Slack bot token."""
-    return "xo" + "xb-" + _rand(rng, string.digits, 12) + "-" + _rand(rng, string.digits, 13) + \
-        "-" + _mixed(rng, ALNUM, 24)
+    return (
+        "xo"
+        + "xb-"
+        + _rand(rng, string.digits, 12)
+        + "-"
+        + _rand(rng, string.digits, 13)
+        + "-"
+        + _mixed(rng, ALNUM, 24)
+    )
 
 
 def slack_webhook(rng: random.Random) -> str:
     """Fake Slack incoming webhook URL."""
     up = string.ascii_uppercase + string.digits
-    return "https://hooks" + ".slack.com/services/T" + _rand(rng, up, 8) + "/B" + \
-        _rand(rng, up, 10) + "/" + _mixed(rng, ALNUM, 24)
+    return (
+        "https://hooks"
+        + ".slack.com/services/T"
+        + _rand(rng, up, 8)
+        + "/B"
+        + _rand(rng, up, 10)
+        + "/"
+        + _mixed(rng, ALNUM, 24)
+    )
 
 
 def stripe_live(rng: random.Random) -> str:
@@ -91,8 +107,12 @@ def google_api_key(rng: random.Random) -> str:
 def azure_storage_conn(rng: random.Random) -> str:
     """Fake Azure storage connection string."""
     key = _mixed(rng, B64, 86) + "=="
-    return "DefaultEndpointsProtocol=https;AccountName=leaklensdemo;Account" + "Key=" + key + \
-        ";EndpointSuffix=core.windows.net"
+    return (
+        "DefaultEndpointsProtocol=https;AccountName=leaklensdemo;Account"
+        + "Key="
+        + key
+        + ";EndpointSuffix=core.windows.net"
+    )
 
 
 def twilio_api_key(rng: random.Random) -> str:
@@ -122,8 +142,16 @@ def npm_token(rng: random.Random) -> str:
 
 def jwt(rng: random.Random) -> str:
     """Fake (unsigned-looking) JWT."""
-    return "ey" + "J" + _mixed(rng, URLSAFE, 30) + ".ey" + "J" + _mixed(rng, URLSAFE, 60) + \
-        "." + _mixed(rng, URLSAFE, 43)
+    return (
+        "ey"
+        + "J"
+        + _mixed(rng, URLSAFE, 30)
+        + ".ey"
+        + "J"
+        + _mixed(rng, URLSAFE, 60)
+        + "."
+        + _mixed(rng, URLSAFE, 43)
+    )
 
 
 def password(rng: random.Random) -> str:

@@ -47,9 +47,22 @@ def test_high_entropy_detection() -> None:
 
 @pytest.mark.parametrize(
     "value",
-    ["changeme", "AKIAIOSFODNN7EXAMPLE", "your-api-key-here", "xxxxxxxxxxxxxxxx", "<TOKEN>",
-     "${DB_PASSWORD}", "{{ secret }}", "password", "sk_live_" + "0" * 24, "********",
-     "{secret}", "{config.api_key}", "$DB_PASS", "%API_TOKEN%"],
+    [
+        "changeme",
+        "AKIAIOSFODNN7EXAMPLE",
+        "your-api-key-here",
+        "xxxxxxxxxxxxxxxx",
+        "<TOKEN>",
+        "${DB_PASSWORD}",
+        "{{ secret }}",
+        "password",
+        "sk_live_" + "0" * 24,
+        "********",
+        "{secret}",
+        "{config.api_key}",
+        "$DB_PASS",
+        "%API_TOKEN%",
+    ],
 )
 def test_placeholders(value: str) -> None:
     assert is_placeholder(value)
@@ -296,9 +309,13 @@ def test_registry_paths_and_guids_are_not_secrets() -> None:
     guid = "-".join(("AB8902B4", "09CA", "4bb6", "B78D", "A8F59079A8D5"))
     lines = [
         r"<TargetObject>SOFTWARE\Microsoft\Office\;\Outlook\Profiles\;"
-        + "\\" + mapi + r"\;\HTTP Password</TargetObject>",
+        + "\\"
+        + mapi
+        + r"\;\HTTP Password</TargetObject>",
         r'<TargetObject name="Bypass User Access Control">\Software\Classes'
-        + "\\" + appx + r"\Shell\open\command</TargetObject>",
+        + "\\"
+        + appx
+        + r"\Shell\open\command</TargetObject>",
         "<TargetObject>access key {" + guid + "}</TargetObject>",
     ]
     assert _ids(lines, path="sysmon-configuration/sysmonconfig.xml") == []
@@ -314,23 +331,23 @@ def test_names_paths_templates_and_code_are_not_secrets() -> None:
 
     encoded = base64.b64encode(b"EXAMPLEiiuWREHFcrHI3zK0Ldeno/sKf9oZz8amv2cok6PckQ=\n").decode()
     negatives = [
-        "secret: foo-credentials",                          # Kubernetes object name
-        "secret: ClientSecretReference",                    # CamelCase type / object name
-        "password: reposure-registry-secrets",              # names a credential object
-        "secret: /secrets/some/service-account.json",       # file path
-        "secret: material/form-textbox-password.svg",       # file name
-        "secret: '$(params.SOME_PASSWORD)'",                 # Tekton parameter
-        "secret: '[[.Some.Build.Secret]]'",                 # Go template
-        "secret: '@@FILE:/some/file/path@@'",               # Maven / Ansible marker
-        "secret: '$SOME_ENV_VARIABLE-optional-text'",       # environment reference
-        "secret: '[SOME_RANDOM_SECRET]'",                   # bracketed name
-        "secret: ALL_UPPER_LETTERS_OR_UNDERSCORES",         # constant name
-        "secret: '#!/usr/bin/python3'",                     # shebang
-        "secret: 'true|false'",                             # enum values
-        "secret: abcdef0123456789",                         # sequential placeholder
-        f"aws_secret: {encoded}",                           # base64 of EXAMPLE...
-        "secret=insert user Secret",                        # prose
-        "secret: \").append(toIndentedString(password)).append(\"",  # generated code
+        "secret: foo-credentials",  # Kubernetes object name
+        "secret: ClientSecretReference",  # CamelCase type / object name
+        "password: reposure-registry-secrets",  # names a credential object
+        "secret: /secrets/some/service-account.json",  # file path
+        "secret: material/form-textbox-password.svg",  # file name
+        "secret: '$(params.SOME_PASSWORD)'",  # Tekton parameter
+        "secret: '[[.Some.Build.Secret]]'",  # Go template
+        "secret: '@@FILE:/some/file/path@@'",  # Maven / Ansible marker
+        "secret: '$SOME_ENV_VARIABLE-optional-text'",  # environment reference
+        "secret: '[SOME_RANDOM_SECRET]'",  # bracketed name
+        "secret: ALL_UPPER_LETTERS_OR_UNDERSCORES",  # constant name
+        "secret: '#!/usr/bin/python3'",  # shebang
+        "secret: 'true|false'",  # enum values
+        "secret: abcdef0123456789",  # sequential placeholder
+        f"aws_secret: {encoded}",  # base64 of EXAMPLE...
+        "secret=insert user Secret",  # prose
+        'secret: ").append(toIndentedString(password)).append("',  # generated code
     ]
     for line in negatives:
         assert _ids([line], path="deploy/values.yaml") == [], line
@@ -340,9 +357,9 @@ def test_other_tools_not_a_secret_comments_only_silence_generic_rules() -> None:
     ent = fakes.high_entropy(random.Random(41))
     for marker in ("# nosec", "//nolint:gosec", "# notsecret", "# not a secret"):
         assert _ids([f'api_secret = "{ent}"  {marker}']) == [], marker
-    assert _ids([f'api_secret = "{ent}"  # noqa']) != []        # flake8 marker: not ours
+    assert _ids([f'api_secret = "{ent}"  # noqa']) != []  # flake8 marker: not ours
     gh = fakes.make("github-pat", seed=41)
-    assert "github-pat" in _ids([f'TOKEN = "{gh}"  # nosec'])   # provider formats stay
+    assert "github-pat" in _ids([f'TOKEN = "{gh}"  # nosec'])  # provider formats stay
 
 
 def test_random_keys_uuids_and_passphrases_are_still_found() -> None:
@@ -355,8 +372,9 @@ def test_random_keys_uuids_and_passphrases_are_still_found() -> None:
     assert "generic-password" in _ids([f"SECRET_KEY = '{django_key}'"])
 
     secret_id = str(uuid.UUID(int=rng.getrandbits(128)))
-    lookup = ("msg: \"{{ lookup('vault_read', 'auth/approle/role-id', secret_id='"
-              + secret_id + "') }}\"")
+    lookup = (
+        "msg: \"{{ lookup('vault_read', 'auth/approle/role-id', secret_id='" + secret_id + "') }}\""
+    )
     assert "generic-password" in _ids([lookup], path="playbook.yml")
 
     passphrase = "-".join(["correct", "horse", "battery", "staple"])

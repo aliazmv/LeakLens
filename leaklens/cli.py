@@ -92,7 +92,8 @@ def scan(
     top: int = typer.Option(25, "--top", help="Findings to show in the terminal table."),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Only print the gate verdict."),
     defectdojo: bool = typer.Option(
-        False, "--defectdojo",
+        False,
+        "--defectdojo",
         help="Also upload to DefectDojo (DD_URL, DD_API_KEY); the product is auto-created.",
     ),
     dd_product: str | None = typer.Option(
@@ -102,7 +103,8 @@ def scan(
         False, "--open", help="Open the result in the browser (DefectDojo, else HTML report)."
     ),
     notify: str | None = typer.Option(
-        None, "--notify",
+        None,
+        "--notify",
         help="Send an alert: telegram,slack,discord,webhook (configured via env vars).",
     ),
     notify_on: str = typer.Option(
@@ -150,6 +152,7 @@ def scan(
     )
     try:
         with err_console.status("Scanning history...") as status:
+
             def progress(n: int) -> None:
                 status.update(f"Scanning history... {n} commits")
 
@@ -213,7 +216,10 @@ def _alert_channels(notify: str | None, notify_on: str) -> list[str]:
 
 
 def _send_alerts(
-    results: list[ScanResult], gate: GateResult, channels: list[str], notify_on: str,
+    results: list[ScanResult],
+    gate: GateResult,
+    channels: list[str],
+    notify_on: str,
     links: dict[str, str],
 ) -> bool:
     """Send alerts; a failure is a warning only. Returns True if every channel succeeded."""
@@ -255,7 +261,8 @@ def scan_multi(
         None, "--config", "-c", help="Shared config (default: each repo's .leaklens.yml)."
     ),
     notify: str | None = typer.Option(
-        None, "--notify",
+        None,
+        "--notify",
         help="Send an alert: telegram,slack,discord,webhook (configured via env vars).",
     ),
     notify_on: str = typer.Option(
@@ -285,8 +292,11 @@ def scan_multi(
         err_console.print(VERIFY_WARNING)
 
     options = ScanOptions(
-        since=since, max_commits=max_commits, check_breach=check_breach,
-        check_osv=check_osv, verify=verify,
+        since=since,
+        max_commits=max_commits,
+        check_breach=check_breach,
+        check_osv=check_osv,
+        verify=verify,
     )
     console.print(f"Scanning {len(targets)} repositories with {workers} worker(s)...")
 
@@ -304,8 +314,12 @@ def scan_multi(
         s = o.summary
         b = s.by_severity if s else {}
         table.add_row(
-            o.repo, str(s.total if s else "-"), str(b.get("critical", "-")),
-            str(b.get("high", "-")), str(s.active if s else "-"), str(s.archived if s else "-"),
+            o.repo,
+            str(s.total if s else "-"),
+            str(b.get("critical", "-")),
+            str(b.get("high", "-")),
+            str(s.active if s else "-"),
+            str(s.archived if s else "-"),
             "ok" if o.ok else "error",
         )
     console.print(table)
@@ -348,7 +362,10 @@ def defectdojo_upload(
     product: str = typer.Option(..., "--product", "-p", help="DefectDojo product (e.g. repo)."),
     url: str = typer.Option(..., "--url", envvar="DD_URL", help="DefectDojo base URL."),
     api_key: str = typer.Option(
-        ..., "--api-key", envvar="DD_API_KEY", show_default=False,
+        ...,
+        "--api-key",
+        envvar="DD_API_KEY",
+        show_default=False,
         help="API v2 key; prefer the DD_API_KEY environment variable.",
     ),
     product_type: str = typer.Option("LeakLens", "--product-type", envvar="DD_PRODUCT_TYPE"),
@@ -364,8 +381,12 @@ def defectdojo_upload(
 
 
 def _upload_and_report(
-    report_file: Path, url: str, api_key: str, product: str,
-    product_type: str = "LeakLens", engagement: str = "Secrets (CI)",
+    report_file: Path,
+    url: str,
+    api_key: str,
+    product: str,
+    product_type: str = "LeakLens",
+    engagement: str = "Secrets (CI)",
 ) -> str | None:
     """Upload to DefectDojo, print what happened and return the link to the test."""
     from leaklens.reporting.defectdojo import upload_defectdojo, upload_summary
@@ -474,7 +495,8 @@ def dashboard(
     host: str = typer.Option("127.0.0.1", "--host", help="Bind address (keep local)."),
     port: int = typer.Option(8000, "--port", "-p", help="Port."),
     scan: bool | None = typer.Option(
-        None, "--scan/--no-scan",
+        None,
+        "--scan/--no-scan",
         help="Allow starting scans from the browser (default: on when bound to 127.0.0.1).",
     ),
 ) -> None:
@@ -496,8 +518,9 @@ def dashboard(
         from leaklens.dashboard.jobs import ScanJobs
 
         cfg = ScanJobs(reports).config()
-        dd = (f"on ({cfg['defectdojo_url']})" if cfg["defectdojo"]
-              else "off (set DD_URL, DD_API_KEY)")
+        dd = (
+            f"on ({cfg['defectdojo_url']})" if cfg["defectdojo"] else "off (set DD_URL, DD_API_KEY)"
+        )
         alerts = ", ".join(cfg["channels"]) or "off (e.g. TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)"
         console.print(f"Scan from the browser: on | DefectDojo: {dd} | Alerts: {alerts}")
     run(reports, host=host, port=port, allow_scan=allow_scan)

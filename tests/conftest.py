@@ -31,7 +31,10 @@ def git(repo: Path, *args: str, date: str | None = None) -> str:
         env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = date
     out = subprocess.run(
         ["git", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *args],
-        cwd=repo, env=env, capture_output=True, check=True,
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        check=True,
     )
     return out.stdout.decode()
 

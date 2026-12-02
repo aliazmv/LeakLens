@@ -166,7 +166,10 @@ def build_alert(
 def ping_alert() -> Alert:
     """A harmless message used by ``leaklens notify --test``."""
     return Alert(
-        subject="test message", status="clean", threshold="-", test=True,
+        subject="test message",
+        status="clean",
+        threshold="-",
+        test=True,
         gate_message="Notifications are configured correctly.",
     )
 
@@ -211,8 +214,7 @@ def _finding_lines(f: Finding, style: str, multi: bool) -> list[str]:
         exposure = f"active on {f.active_refs[0]}"
     where = f"{f.repo}/{f.file}" if multi else f.file
     return [
-        f"• {_bold(f.severity.value.upper(), style)} · {_esc(f.rule_name, style)}"
-        f" · {exposure}",
+        f"• {_bold(f.severity.value.upper(), style)} · {_esc(f.rule_name, style)} · {exposure}",
         f"   {_code(f'{where}:{f.line}', style)} {_code(f.secret_masked, style)} "
         f"#{f.fingerprint[:6]}",
     ]
@@ -275,17 +277,33 @@ def webhook_payload(alert: Alert) -> dict[str, Any]:
         "event": "test" if alert.test else "scan.completed",
         "status": alert.status,
         "subject": alert.subject,
-        "gate": {"threshold": alert.threshold, "message": alert.gate_message,
-                 "violated": alert.status == "failed"},
-        "summary": {"total": alert.total, "unique_secrets": alert.unique,
-                    "by_severity": alert.by_severity, "active": alert.active,
-                    "archived": alert.archived, "dependency_advisories": alert.advisories},
+        "gate": {
+            "threshold": alert.threshold,
+            "message": alert.gate_message,
+            "violated": alert.status == "failed",
+        },
+        "summary": {
+            "total": alert.total,
+            "unique_secrets": alert.unique,
+            "by_severity": alert.by_severity,
+            "active": alert.active,
+            "archived": alert.archived,
+            "dependency_advisories": alert.advisories,
+        },
         "repos": alert.repos,
         "top_findings": [
-            {"id": f.id, "repo": f.repo, "rule_id": f.rule_id, "rule_name": f.rule_name,
-             "severity": f.severity.value, "exposure": f.exposure_status.value,
-             "file": f.file, "line": f.line, "secret_masked": f.secret_masked,
-             "fingerprint_short": f.fingerprint[:6]}
+            {
+                "id": f.id,
+                "repo": f.repo,
+                "rule_id": f.rule_id,
+                "rule_name": f.rule_name,
+                "severity": f.severity.value,
+                "exposure": f.exposure_status.value,
+                "file": f.file,
+                "line": f.line,
+                "secret_masked": f.secret_masked,
+                "fingerprint_short": f.fingerprint[:6],
+            }
             for f in alert.top
         ],
         "links": alert.links,
@@ -331,12 +349,17 @@ def send(
     try:
         if channel == "telegram":
             api = env.get("TELEGRAM_API_URL", TELEGRAM_API).rstrip("/")
-            resp = _post(client, channel, f"{api}/bot{env['TELEGRAM_BOT_TOKEN']}/sendMessage", {
-                "chat_id": env["TELEGRAM_CHAT_ID"],
-                "text": fit_text(alert, "telegram", LIMITS["telegram"]),
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            })
+            resp = _post(
+                client,
+                channel,
+                f"{api}/bot{env['TELEGRAM_BOT_TOKEN']}/sendMessage",
+                {
+                    "chat_id": env["TELEGRAM_CHAT_ID"],
+                    "text": fit_text(alert, "telegram", LIMITS["telegram"]),
+                    "parse_mode": "HTML",
+                    "disable_web_page_preview": True,
+                },
+            )
             if resp.status_code >= 400:
                 try:  # Telegram explains itself ("chat not found", "Unauthorized")
                     detail = str(resp.json().get("description", ""))[:120]
@@ -347,13 +370,22 @@ def send(
             text = fit_text(alert, "slack", LIMITS["slack"])
             _check(channel, _post(client, channel, env["SLACK_WEBHOOK_URL"], {"text": text}))
         elif channel == "discord":
-            _check(channel, _post(client, channel, env["DISCORD_WEBHOOK_URL"], {
-                "content": fit_text(alert, "discord", LIMITS["discord"]),
-                "allowed_mentions": {"parse": []},
-            }))
+            _check(
+                channel,
+                _post(
+                    client,
+                    channel,
+                    env["DISCORD_WEBHOOK_URL"],
+                    {
+                        "content": fit_text(alert, "discord", LIMITS["discord"]),
+                        "allowed_mentions": {"parse": []},
+                    },
+                ),
+            )
         elif channel == "webhook":
-            _check(channel, _post(client, channel, env["LEAKLENS_WEBHOOK_URL"],
-                                  webhook_payload(alert)))
+            _check(
+                channel, _post(client, channel, env["LEAKLENS_WEBHOOK_URL"], webhook_payload(alert))
+            )
         else:
             raise NotifyError(f"unknown alert channel '{channel}'")
     finally:

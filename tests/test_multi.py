@@ -61,7 +61,8 @@ def test_cli_scan_multi(fleet, tmp_path: Path) -> None:
     out = tmp_path / "o"
     summary_md = tmp_path / "step.md"
     res = CliRunner().invoke(
-        app, ["scan-multi", str(root), "--out", str(out), "--workers", "2"],
+        app,
+        ["scan-multi", str(root), "--out", str(out), "--workers", "2"],
         env={"GITHUB_STEP_SUMMARY": str(summary_md)},
     )
     assert res.exit_code == 1, res.output

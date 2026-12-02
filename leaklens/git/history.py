@@ -15,7 +15,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -129,7 +129,10 @@ def clone_repo(url: str, dest: Path) -> Path:
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
     proc = subprocess.run(
         [git, "clone", "--bare", "--quiet", "--", url, str(dest)],
-        capture_output=True, check=False, env=env, stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+        env=env,
+        stdin=subprocess.DEVNULL,
     )
     if proc.returncode != 0:
         raise GitError(f"git clone failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
@@ -155,19 +158,41 @@ def _clean_path(raw: str) -> str | None:
     return raw
 
 
+def _resolve_branch(repo: Path | str, branch: str) -> str:
+    """Return a rev-parse-able ref for ``branch``, raising :class:`GitError` if missing.
+
+    A bare clone of a remote URL stores branches as remote-tracking refs
+    (``origin/main``), so a name that isn't a local branch is retried as
+    ``origin/<name>`` before giving up.
+    """
+    candidates = [branch, f"origin/{branch}"]
+    last_error: str | None = None
+    for ref in candidates:
+        try:
+            return run_git(repo, "rev-parse", "--verify", "--quiet", ref).strip() or ref
+        except GitError as exc:
+            last_error = str(exc)
+    raise GitError(f"branch not found: {branch} ({last_error})")
+
+
 def iter_file_diffs(
     repo: Path | str,
     since: str | None = None,
     max_commits: int | None = None,
+    branches: list[str] | None = None,
     max_line_length: int = 4000,
     stats: dict[str, int] | None = None,
 ) -> Iterator[FileDiff]:
-    """Stream :class:`FileDiff` objects for every commit reachable from any ref.
+    """Stream :class:`FileDiff` objects for commits.
+
+    By default every ref is scanned (``git log --all``, all branches and tags).
+    When ``branches`` is given, only those branches are scanned instead.
 
     Args:
         repo: path to a work tree or bare repository.
         since: optional ``git log --since`` expression (e.g. ``2024-01-01``).
         max_commits: optional cap on the number of commits read.
+        branches: optional list of branch names to scan (default: all refs).
         max_line_length: added lines longer than this are truncated before scanning.
         stats: optional dict updated in place with ``commits`` and ``lines`` counters.
     """
@@ -178,7 +203,6 @@ def iter_file_diffs(
         "-c",
         "core.quotepath=false",
         "log",
-        "--all",
         "-p",
         "--no-color",
         "--unified=0",
@@ -186,6 +210,11 @@ def iter_file_diffs(
         "--no-textconv",
         f"--format={_LOG_FORMAT}",
     ]
+    if branches:
+        for branch in branches:
+            cmd.append(_resolve_branch(repo, branch))
+    else:
+        cmd.append("--all")
     if since:
         cmd.append(f"--since={since}")
     if max_commits:
@@ -276,58 +305,19 @@ def iter_added_lines(repo: Path | str, **kwargs: object) -> Iterator[AddedLine]:
             yield AddedLine(commit=fd.commit, file=fd.file, line_no=line_no, text=text)
 
 
-@dataclass(frozen=True)
-class RefTip:
-    """A branch or tag and the commit at its tip."""
-
-    name: str  #: short name, e.g. ``main``, ``origin/release/1.x``, ``v1.0``
-    commit: str
-    kind: str  #: ``branch``, ``remote`` or ``tag``
-
-
-def list_ref_tips(repo: Path | str, include_tags: bool = False) -> list[RefTip]:
-    """Return every local branch, remote-tracking branch and (optionally) tag tip.
-
-    Symbolic refs such as ``origin/HEAD`` are skipped, and annotated tags are
-    peeled to their commit. Refs that do not point at a commit are ignored.
-    """
-    patterns = ["refs/heads", "refs/remotes"] + (["refs/tags"] if include_tags else [])
-    fields = (
-        "refname", "refname:short", "objecttype", "objectname",
-        "*objecttype", "*objectname", "symref",
-    )
-    fmt = "%00".join(f"%({name})" for name in fields)  # git expands %00 to a NUL byte
-    try:
-        out = run_git(repo, "for-each-ref", f"--format={fmt}", *patterns)
-    except GitError:
-        return []
-    tips: list[RefTip] = []
-    for line in out.splitlines():
-        parts = line.split("\x00")
-        if len(parts) != 7:
-            continue
-        full, short, otype, oid, ptype, poid, symref = parts
-        if symref:
-            continue
-        if otype == "tag":
-            otype, oid = ptype, poid
-        if otype != "commit" or not oid:
-            continue
-        kind = "tag" if full.startswith("refs/tags/") else (
-            "remote" if full.startswith("refs/remotes/") else "branch"
-        )
-        tips.append(RefTip(name=short, commit=oid, kind=kind))
-    return tips
-
-
-def list_tree_blobs(
+def iter_head_blobs(
     repo: Path | str,
-    rev: str = "HEAD",
     max_bytes: int = 2_000_000,
     path_filter: Callable[[str], bool] | None = None,
-) -> list[tuple[str, str]]:
-    """Return ``(blob_sha, path)`` for every file in ``rev``'s tree up to ``max_bytes``."""
-    listing = run_git(repo, "ls-tree", "-r", "-z", "--long", "--full-tree", rev)
+) -> Iterator[tuple[str, str]]:
+    """Yield ``(path, text)`` for every text file in the HEAD tree (optionally filtered).
+
+    Uses ``git ls-tree`` + a single ``git cat-file --batch`` process. Binary
+    files (NUL byte in the first 8 KiB) and files over ``max_bytes`` are skipped.
+    """
+    if head_sha(repo) is None:
+        return
+    listing = run_git(repo, "ls-tree", "-r", "-z", "--long", "--full-tree", "HEAD")
     entries: list[tuple[str, str]] = []
     for rec in listing.split("\x00"):
         if not rec or "\t" not in rec:
@@ -342,14 +332,9 @@ def list_tree_blobs(
         if path_filter is not None and not path_filter(path):
             continue
         entries.append((parts[2], path))
-    return entries
+    if not entries:
+        return
 
-
-def iter_blob_texts(repo: Path | str, shas: Iterable[str]) -> Iterator[tuple[str, str]]:
-    """Yield ``(sha, text)`` for each text blob, using one ``git cat-file --batch`` process.
-
-    Binary blobs (NUL byte in the first 8 KiB) and missing objects are skipped.
-    """
     proc = subprocess.Popen(
         [git_executable(), "-C", str(repo), "cat-file", "--batch"],
         stdin=subprocess.PIPE,
@@ -358,7 +343,7 @@ def iter_blob_texts(repo: Path | str, shas: Iterable[str]) -> Iterator[tuple[str
     )
     assert proc.stdin is not None and proc.stdout is not None
     try:
-        for sha in shas:
+        for sha, path in entries:
             proc.stdin.write(f"{sha}\n".encode())
             proc.stdin.flush()
             header = proc.stdout.readline().decode("utf-8", "replace").split()
@@ -369,33 +354,10 @@ def iter_blob_texts(repo: Path | str, shas: Iterable[str]) -> Iterator[tuple[str
             proc.stdout.read(1)  # trailing newline
             if b"\x00" in data[:8192]:
                 continue
-            yield sha, data.decode("utf-8", "replace")
+            yield path, data.decode("utf-8", "replace")
     finally:
         proc.stdin.close()
         if proc.poll() is None:
             proc.kill()
         proc.wait()
         proc.stdout.close()
-
-
-def iter_head_blobs(
-    repo: Path | str,
-    max_bytes: int = 2_000_000,
-    path_filter: Callable[[str], bool] | None = None,
-) -> Iterator[tuple[str, str]]:
-    """Yield ``(path, text)`` for every text file in the HEAD tree (optionally filtered).
-
-    Uses ``git ls-tree`` + a single ``git cat-file --batch`` process. Binary
-    files (NUL byte in the first 8 KiB) and files over ``max_bytes`` are skipped.
-    """
-    if head_sha(repo) is None:
-        return
-    entries = list_tree_blobs(repo, "HEAD", max_bytes=max_bytes, path_filter=path_filter)
-    if not entries:
-        return
-    paths_by_sha: dict[str, list[str]] = {}
-    for sha, path in entries:
-        paths_by_sha.setdefault(sha, []).append(path)
-    for sha, text in iter_blob_texts(repo, paths_by_sha):
-        for path in paths_by_sha[sha]:
-            yield path, text

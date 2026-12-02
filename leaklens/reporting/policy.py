@@ -28,8 +28,7 @@ class GateResult:
         if not self.violated:
             return f"Policy gate PASSED: no findings at or above '{self.threshold}'."
         return (
-            f"Policy gate FAILED: {len(self.violations)} finding(s) at or above "
-            f"'{self.threshold}'."
+            f"Policy gate FAILED: {len(self.violations)} finding(s) at or above '{self.threshold}'."
         )
 
 

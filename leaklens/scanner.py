@@ -24,9 +24,11 @@ from leaklens import __version__
 from leaklens.config import LeakLensConfig, load_config
 from leaklens.detectors.pipeline import Candidate, DetectionPipeline
 from leaklens.git import history
-from leaklens.git.exposure import HeadIndex, build_exposure_index
+from leaklens.git.exposure import HeadIndex, build_head_index
+from leaklens.git.history import GitError, run_git
 from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
 from leaklens.remediation.guides import remediation_steps
+from leaklens.scoring.risk import ScoringConfig, compute_all_scores
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
 
 if TYPE_CHECKING:
@@ -44,6 +46,7 @@ class ScanOptions:
 
     since: str | None = None
     max_commits: int | None = None
+    branches: list[str] | None = None
     check_breach: bool = False
     check_osv: bool = False
     verify: bool = False
@@ -68,6 +71,7 @@ class _Occurrence:
     last_order: int
     commits: list[str] = field(default_factory=list)
     authors: set[str] = field(default_factory=set)
+    branches: set[str] = field(default_factory=set)
 
 
 def _is_earlier(
@@ -134,19 +138,9 @@ class Scanner:
         try:
             if use_git:
                 occurrences = self._scan_history(path, result)
-                index = build_exposure_index(
-                    path,
-                    self._secrets,
-                    self._multiline,
-                    max_bytes=config.max_file_bytes,
-                    mode=config.exposure_refs,
+                index = build_head_index(
+                    path, self._secrets, self._multiline, max_bytes=config.max_file_bytes
                 )
-                if index.tips_skipped:
-                    result.errors.append(
-                        f"exposure: {index.tips_skipped} branch/tag tip(s) beyond the first "
-                        f"{index.tips_checked - 1} were not checked; secrets that only remain "
-                        "there are reported as archived"
-                    )
             else:
                 occurrences = self._scan_filesystem(path, result)
                 index = HeadIndex()
@@ -154,6 +148,18 @@ class Scanner:
                     index.add(occ.cand.fingerprint, f"{occ.file}:{occ.first_line}")
             result.findings = self._build_findings(name, occurrences, index)
             self._enrich(result, path)
+            # Compute risk scores for findings and repository
+            scoring_config = ScoringConfig(
+                severity_scores=self.config.scoring.severity_scores,
+                classification_thresholds=self.config.scoring.classification_thresholds,
+                confidence_multipliers=self.config.scoring.confidence_multipliers,
+                validity_bonuses=self.config.scoring.validity_bonuses,
+                exposure_multipliers=self.config.scoring.exposure_multipliers,
+                branch_factor=self.config.scoring.branch_factor,
+                diminishing_returns_k=self.config.scoring.diminishing_returns_k,
+                max_score=self.config.scoring.max_score,
+            )
+            result.findings, _, _ = compute_all_scores(result.findings, scoring_config)
             result.findings.sort(
                 key=lambda f: (
                     -f.severity.rank,
@@ -175,7 +181,6 @@ class Scanner:
             "check_breach": self.options.check_breach,
             "check_osv": self.options.check_osv,
             "verify": self.options.verify,
-            "exposure_refs": config.exposure_refs if use_git else "worktree",
             "rules": len(self.pipeline.engine.rules),
             "filtered": dict(sorted(self.pipeline.rejected.items())),
         }
@@ -199,8 +204,18 @@ class Scanner:
         o = occ.get(key)
         if o is None:
             occ[key] = _Occurrence(
-                cand, file, sha, author, date, cand.line_no, order, sha, date, order,
-                commits=[sha], authors={author},
+                cand,
+                file,
+                sha,
+                author,
+                date,
+                cand.line_no,
+                order,
+                sha,
+                date,
+                order,
+                commits=[sha],
+                authors={author},
             )
             return
         if sha not in o.commits:
@@ -222,6 +237,7 @@ class Scanner:
             path,
             since=self.options.since,
             max_commits=self.options.max_commits,
+            branches=self.options.branches,
             max_line_length=self.config.max_line_length,
             stats=stats,
         ):
@@ -235,9 +251,47 @@ class Scanner:
             if self.progress and stats["commits"] != last_reported:
                 last_reported = stats["commits"]
                 self.progress(last_reported)
+        # Attribute each finding to the branches that contain its commits.
+        # When the user asked for specific branches, only attribute to those;
+        # otherwise (scanning all branches) attribute to every containing branch.
+        requested_branches = self.options.branches
+        commit_shas = {sha for o in occ.values() for sha in o.commits}
+        branches_by_sha = self._branches_for_commits(path, commit_shas)
+        for o in occ.values():
+            for sha in o.commits:
+                branches = branches_by_sha.get(sha, set())
+                if requested_branches:
+                    branches &= set(requested_branches)
+                o.branches.update(branches)
         result.commits_scanned = stats.get("commits", 0)
         result.lines_scanned = stats.get("lines", 0)
         return occ
+
+    def _branches_for_commits(self, path: Path, shas: set[str]) -> dict[str, set[str]]:
+        """Return ``{sha: set of branch names containing the commit}``.
+
+        Uses ``git branch --contains <sha>`` so a finding is attributed to every
+        branch whose history includes the commit that added the secret.
+        Remote-tracking refs (``origin/main``) are stripped to their short name.
+        """
+        result: dict[str, set[str]] = {}
+        for sha in shas:
+            try:
+                out = run_git(path, "branch", "--contains", sha)
+            except GitError:
+                result[sha] = set()
+                continue
+            branches: set[str] = set()
+            for line in out.splitlines():
+                name = line.strip().lstrip("*").strip()
+                if not name:
+                    continue
+                if name.startswith("remotes/"):
+                    parts = name.split("/", 1)
+                    name = parts[1] if len(parts) > 1 else name
+                branches.add(name)
+            result[sha] = branches
+        return result
 
     def _scan_filesystem(
         self, root: Path, result: ScanResult
@@ -282,15 +336,12 @@ class Scanner:
             rule = o.cand.rule
             active = index.is_active(fp)
             exposure = ExposureStatus.ACTIVE if active else ExposureStatus.ARCHIVED
-            active_refs = index.refs.get(fp, [])
-            ref_locs = index.ref_locations.get(fp, [])
             radius = compute_radius(
                 commits=len(o.commits),
                 authors=len(o.authors),
                 files=len(files_per_fp[fp]),
                 first_seen=o.first_date,
-                in_head=index.in_head(fp),
-                refs=len(active_refs),
+                in_head=active,
             )
             head_locs = index.locations.get(fp, [])
             title, steps = remediation_steps(rule.remediation_key, exposure)
@@ -312,10 +363,7 @@ class Scanner:
                     confidence=o.cand.confidence,
                     severity=compute_severity(rule.base_severity, exposure),
                     exposure_status=exposure,
-                    impact=describe_impact(
-                        rule.impact, exposure, radius, o.first_sha, head_locs,
-                        active_refs=active_refs, ref_locations=ref_locs,
-                    ),
+                    impact=describe_impact(rule.impact, exposure, radius, o.first_sha, head_locs),
                     remediation=steps,
                     remediation_key=rule.remediation_key,
                     remediation_title=title,
@@ -328,10 +376,9 @@ class Scanner:
                     commits=o.commits[:MAX_COMMITS_LISTED],
                     authors=sorted(a for a in o.authors if a),
                     head_locations=head_locs,
-                    active_refs=active_refs,
-                    ref_locations=ref_locs,
                     impact_radius=radius,
                     tags=list(o.cand.tags),
+                    branches=sorted(o.branches),
                 )
             )
         return findings
@@ -412,8 +459,6 @@ class Scanner:
             finding.head_locations,
             finding.breach_status,
             finding.verification,
-            active_refs=finding.active_refs,
-            ref_locations=finding.ref_locations,
         )
 
 

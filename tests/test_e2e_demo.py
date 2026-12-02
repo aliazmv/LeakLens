@@ -99,7 +99,9 @@ def test_no_full_secret_in_any_output(demo) -> None:
 def test_reports_exist(demo) -> None:
     out, _, _ = demo
     assert {p.name for p in out.iterdir()} == {
-        "demo-repo.json", "demo-repo.html", "demo-repo.sarif"
+        "demo-repo.json",
+        "demo-repo.html",
+        "demo-repo.sarif",
     }
 
 

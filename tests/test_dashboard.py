@@ -87,8 +87,9 @@ def test_timeline_buckets_cover_every_period() -> None:
 
     def f(y: int, m: int, exposure: str) -> SimpleNamespace:
         d = datetime(y, m, 15, tzinfo=UTC)
-        return SimpleNamespace(first_seen_date=d, commit_date=d,
-                               exposure_status=SimpleNamespace(value=exposure))
+        return SimpleNamespace(
+            first_seen_date=d, commit_date=d, exposure_status=SimpleNamespace(value=exposure)
+        )
 
     # > 3 years and the last month earlier in the year than the first: yearly buckets
     t = _timeline([f(2019, 11, "active"), f(2026, 3, "archived"), f(2022, 6, "active")])

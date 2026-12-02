@@ -133,9 +133,7 @@ def resolve_overlaps(matches: list[RawMatch]) -> list[RawMatch]:
     ordered = sorted(matches, key=lambda m: (-m.rule.priority, -(m.end - m.start), m.start))
     kept: list[RawMatch] = []
     for m in ordered:
-        if any(
-            k.line_no == m.line_no and m.start < k.end and k.start < m.end for k in kept
-        ):
+        if any(k.line_no == m.line_no and m.start < k.end and k.start < m.end for k in kept):
             continue
         kept.append(m)
     return sorted(kept, key=lambda m: (m.line_no, m.start))
@@ -195,8 +193,15 @@ class RuleEngine:
                 body, consumed = self._collect_pem(lines, i, m.end())
                 if len(body) >= PEM_MIN_BODY:
                     results.append(
-                        RawMatch(rule, body, line_no, m.start(), len(text), text,
-                                 groups={"kind": m.group("kind")})
+                        RawMatch(
+                            rule,
+                            body,
+                            line_no,
+                            m.start(),
+                            len(text),
+                            text,
+                            groups={"kind": m.group("kind")},
+                        )
                     )
                 i += max(consumed, 1)
                 continue

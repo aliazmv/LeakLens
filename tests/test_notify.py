@@ -42,13 +42,24 @@ TOKEN = "123" + ":test-token"  # not a real token format, never matches a rule
 TG_ENV = {"TELEGRAM_BOT_TOKEN": TOKEN, "TELEGRAM_CHAT_ID": "42"}
 
 
-def _finding(i: int, sev: str = "high", exposure: str = "active", fp: str | None = None,
-             file: str = "app.py") -> Finding:
+def _finding(
+    i: int, sev: str = "high", exposure: str = "active", fp: str | None = None, file: str = "app.py"
+) -> Finding:
     return Finding(
-        id=f"f{i}", rule_id="github-pat", rule_name="GitHub Token", category="vcs",
-        secret_masked="ghp_****Zz", fingerprint=fp or f"{i:02x}" * 32, repo="repo", file=file,
-        line=i + 1, commit_sha="a" * 40, author="dev", severity=Severity(sev),
-        exposure_status=ExposureStatus(exposure), confidence=0.9,
+        id=f"f{i}",
+        rule_id="github-pat",
+        rule_name="GitHub Token",
+        category="vcs",
+        secret_masked="ghp_****Zz",
+        fingerprint=fp or f"{i:02x}" * 32,
+        repo="repo",
+        file=file,
+        line=i + 1,
+        commit_sha="a" * 40,
+        author="dev",
+        severity=Severity(sev),
+        exposure_status=ExposureStatus(exposure),
+        confidence=0.9,
     )
 
 
@@ -90,8 +101,14 @@ class _Hook:
             def do_GET(self) -> None:
                 hook.requests.append(("GET", self.path, ""))
                 chat = {"id": 777, "type": "private", "first_name": "Ali"}
-                self._reply(json.dumps({"ok": True, "result": [
-                    {"update_id": 1, "message": {"chat": chat, "text": "hi"}}]}).encode())
+                self._reply(
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "result": [{"update_id": 1, "message": {"chat": chat, "text": "hi"}}],
+                        }
+                    ).encode()
+                )
 
             def log_message(self, *args: object) -> None:
                 pass
@@ -121,7 +138,9 @@ def test_channel_parsing_env_and_triggers() -> None:
     with pytest.raises(ValueError, match="unknown alert channel"):
         parse_channels("pager")
     assert missing_env(["telegram", "webhook"], {"TELEGRAM_BOT_TOKEN": "x"}) == [
-        "TELEGRAM_CHAT_ID", "LEAKLENS_WEBHOOK_URL"]
+        "TELEGRAM_CHAT_ID",
+        "LEAKLENS_WEBHOOK_URL",
+    ]
     assert should_notify("findings", 1, False) and not should_notify("findings", 0, False)
     assert should_notify("fail", 3, True) and not should_notify("fail", 3, False)
     assert should_notify("always", 0, False)
@@ -130,8 +149,11 @@ def test_channel_parsing_env_and_triggers() -> None:
 
 
 def test_ci_run_links() -> None:
-    gh = {"GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r",
-          "GITHUB_RUN_ID": "9"}
+    gh = {
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_RUN_ID": "9",
+    }
     assert ci_run_url(gh) == "https://github.com/o/r/actions/runs/9"
     assert ci_run_url({"CI_PIPELINE_URL": "https://gl/p/1"}) == "https://gl/p/1"
     assert ci_run_url({"BUILD_URL": "https://ci/job/2/"}) == "https://ci/job/2/"
@@ -193,7 +215,8 @@ def test_alert_content_never_contains_a_full_secret(leaky_repo) -> None:
     payload = webhook_payload(alert)
     assert payload["status"] == "failed" and payload["summary"]["total"] == len(result.findings)
     assert {"rule_id", "secret_masked", "exposure", "fingerprint_short"} <= set(
-        payload["top_findings"][0])
+        payload["top_findings"][0]
+    )
 
 
 # ------------------------------------------------------------------ delivery
@@ -246,8 +269,11 @@ def test_slack_discord_and_webhook_requests() -> None:
         got[request.url.host] = json.loads(request.content)
         return httpx.Response(204 if request.url.host == "discord.test" else 200)
 
-    env = {"SLACK_WEBHOOK_URL": "https://slack.test/h", "DISCORD_WEBHOOK_URL":
-           "https://discord.test/h", "LEAKLENS_WEBHOOK_URL": "https://hook.test/h"}
+    env = {
+        "SLACK_WEBHOOK_URL": "https://slack.test/h",
+        "DISCORD_WEBHOOK_URL": "https://discord.test/h",
+        "LEAKLENS_WEBHOOK_URL": "https://hook.test/h",
+    }
     with httpx.Client(transport=httpx.MockTransport(record)) as client:
         for ch in ("slack", "discord", "webhook"):
             send(ch, alert, env, client)
@@ -267,8 +293,9 @@ def test_slack_discord_and_webhook_requests() -> None:
 
 
 @requires_git
-def test_scan_notify_fails_fast_without_configuration(leaky_repo, tmp_path: Path,
-                                                      monkeypatch) -> None:
+def test_scan_notify_fails_fast_without_configuration(
+    leaky_repo, tmp_path: Path, monkeypatch
+) -> None:
     repo, _ = leaky_repo
     out = tmp_path / "out"
     for var in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
@@ -282,14 +309,20 @@ def test_scan_notify_fails_fast_without_configuration(leaky_repo, tmp_path: Path
 @requires_git
 def test_scan_sends_alerts_over_http_end_to_end(leaky_repo, hook, tmp_path: Path) -> None:
     repo, secrets = leaky_repo
-    env = {**TG_ENV, "TELEGRAM_API_URL": hook.url, "LEAKLENS_WEBHOOK_URL": hook.url + "/hook",
-           "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REPOSITORY": "o/r",
-           "GITHUB_RUN_ID": "77"}
+    env = {
+        **TG_ENV,
+        "TELEGRAM_API_URL": hook.url,
+        "LEAKLENS_WEBHOOK_URL": hook.url + "/hook",
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_REPOSITORY": "o/r",
+        "GITHUB_RUN_ID": "77",
+    }
     res = runner.invoke(
-        app, ["scan", str(repo), "--out", str(tmp_path / "out"), "--notify", "telegram,webhook"],
+        app,
+        ["scan", str(repo), "--out", str(tmp_path / "out"), "--notify", "telegram,webhook"],
         env=env,
     )
-    assert res.exit_code == 1, res.output          # the gate still decides the exit code
+    assert res.exit_code == 1, res.output  # the gate still decides the exit code
     assert "Alert sent: telegram" in res.output and "Alert sent: webhook" in res.output
     paths = [p for _, p, _ in hook.requests]
     assert paths == [f"/bot{TOKEN}/sendMessage", "/hook"]
@@ -308,7 +341,8 @@ def test_failed_alert_is_only_a_warning(leaky_repo, tmp_path: Path) -> None:
         s.bind(("127.0.0.1", 0))
         dead = f"http://127.0.0.1:{s.getsockname()[1]}/secret-path"
     res = runner.invoke(
-        app, ["scan", str(repo), "--out", str(tmp_path / "out"), "--notify", "webhook"],
+        app,
+        ["scan", str(repo), "--out", str(tmp_path / "out"), "--notify", "webhook"],
         env={"LEAKLENS_WEBHOOK_URL": dead},
     )
     assert res.exit_code == 1, res.output
@@ -317,30 +351,40 @@ def test_failed_alert_is_only_a_warning(leaky_repo, tmp_path: Path) -> None:
 
 
 @requires_git
-def test_notify_command_from_report_and_test_mode(leaky_repo, hook, tmp_path: Path,
-                                                  monkeypatch) -> None:
+def test_notify_command_from_report_and_test_mode(
+    leaky_repo, hook, tmp_path: Path, monkeypatch
+) -> None:
     repo, _ = leaky_repo
     out = tmp_path / "out"
     runner.invoke(app, ["scan", str(repo), "--out", str(out), "--format", "json", "-q"])
     report = out / "leaky.json"
     env = {**TG_ENV, "TELEGRAM_API_URL": hook.url}
 
-    res = runner.invoke(app, ["notify", str(report), "--to", "telegram", "--link",
-                              "DefectDojo=http://dd.local/test/9"], env=env)
+    res = runner.invoke(
+        app,
+        ["notify", str(report), "--to", "telegram", "--link", "DefectDojo=http://dd.local/test/9"],
+        env=env,
+    )
     assert res.exit_code == 0, res.output
     assert "http://dd.local/test/9" in json.loads(hook.requests[-1][2])["text"]
 
     # --notify-on fail only alerts when the gate fails; a disabled gate never fails
     sent = len(hook.requests)
-    res = runner.invoke(app, ["notify", str(report), "--to", "telegram", "--fail-on",
-                              "none", "--notify-on", "fail"], env=env)
+    res = runner.invoke(
+        app,
+        ["notify", str(report), "--to", "telegram", "--fail-on", "none", "--notify-on", "fail"],
+        env=env,
+    )
     assert res.exit_code == 0 and "alert skipped" in res.output
     assert len(hook.requests) == sent
 
     # --test without a chat id lists the chats that wrote to the bot
     monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
-    res = runner.invoke(app, ["notify", "--test", "--to", "telegram"],
-                        env={"TELEGRAM_BOT_TOKEN": TOKEN, "TELEGRAM_API_URL": hook.url})
+    res = runner.invoke(
+        app,
+        ["notify", "--test", "--to", "telegram"],
+        env={"TELEGRAM_BOT_TOKEN": TOKEN, "TELEGRAM_API_URL": hook.url},
+    )
     assert "777 (Ali)" in res.output and res.exit_code == 2
     res = runner.invoke(app, ["notify", "--test", "--to", "telegram"], env=env)
     assert res.exit_code == 0 and "Test alert sent: telegram" in res.output

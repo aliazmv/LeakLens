@@ -116,17 +116,60 @@ def test_cli_rules_list_and_version() -> None:
 
 #: fields DefectDojo's "Generic Findings Import" parser accepts (dojo/tools/generic/json_parser.py)
 DEFECTDOJO_ALLOWED = {
-    "title", "severity", "description", "date", "cwe", "cve", "epss_score", "epss_percentile",
-    "cvssv3", "cvssv3_score", "cvssv4", "cvssv4_score", "mitigation", "impact",
-    "steps_to_reproduce", "severity_justification", "references", "active", "verified",
-    "false_p", "out_of_scope", "risk_accepted", "under_review", "is_mitigated", "thread_id",
-    "mitigated", "numerical_severity", "param", "payload", "line", "file_path",
-    "component_name", "component_version", "static_finding", "dynamic_finding",
-    "scanner_confidence", "unique_id_from_tool", "vuln_id_from_tool", "sast_source_object",
-    "sast_sink_object", "sast_source_line", "sast_source_file_path", "nb_occurences",
-    "publish_date", "service", "planned_remediation_date", "planned_remediation_version",
-    "effort_for_fixing", "tags", "kev_date", "known_exploited", "ransomware_used",
-    "fix_available", "fix_version",
+    "title",
+    "severity",
+    "description",
+    "date",
+    "cwe",
+    "cve",
+    "epss_score",
+    "epss_percentile",
+    "cvssv3",
+    "cvssv3_score",
+    "cvssv4",
+    "cvssv4_score",
+    "mitigation",
+    "impact",
+    "steps_to_reproduce",
+    "severity_justification",
+    "references",
+    "active",
+    "verified",
+    "false_p",
+    "out_of_scope",
+    "risk_accepted",
+    "under_review",
+    "is_mitigated",
+    "thread_id",
+    "mitigated",
+    "numerical_severity",
+    "param",
+    "payload",
+    "line",
+    "file_path",
+    "component_name",
+    "component_version",
+    "static_finding",
+    "dynamic_finding",
+    "scanner_confidence",
+    "unique_id_from_tool",
+    "vuln_id_from_tool",
+    "sast_source_object",
+    "sast_sink_object",
+    "sast_source_line",
+    "sast_source_file_path",
+    "nb_occurences",
+    "publish_date",
+    "service",
+    "planned_remediation_date",
+    "planned_remediation_version",
+    "effort_for_fixing",
+    "tags",
+    "kev_date",
+    "known_exploited",
+    "ransomware_used",
+    "fix_available",
+    "fix_version",
 }
 
 
@@ -187,8 +230,9 @@ def test_defectdojo_upload_request_and_errors(tmp_path: Path) -> None:
         seen["url"] = str(request.url)
         seen["auth"] = request.headers["Authorization"]
         seen["body"] = request.content.decode("utf-8", "replace")
-        return httpx.Response(201, json={"product_id": 7, "statistics": {"after": {
-            "total": {"total": 3}}}})
+        return httpx.Response(
+            201, json={"product_id": 7, "statistics": {"after": {"total": {"total": 3}}}}
+        )
 
     with httpx.Client(transport=httpx.MockTransport(ok)) as client:
         resp = upload_defectdojo(report, "http://dd.local/", key, "my-repo", client=client)
@@ -215,12 +259,18 @@ def test_defectdojo_upload_cli_prints_link(tmp_path: Path, monkeypatch) -> None:
     report = tmp_path / "repo.defectdojo.json"
     report.write_text('{"findings": []}', encoding="utf-8")
     monkeypatch.setattr(
-        defectdojo, "upload_defectdojo",
-        lambda *a, **k: {"product_id": 3, "engagement_id": 4, "test_id": 9,
-                         "statistics": {"after": {"total": {"total": 5}}}},
+        defectdojo,
+        "upload_defectdojo",
+        lambda *a, **k: {
+            "product_id": 3,
+            "engagement_id": 4,
+            "test_id": 9,
+            "statistics": {"after": {"total": {"total": 5}}},
+        },
     )
     res = runner.invoke(
-        app, ["defectdojo-upload", str(report), "--product", "repo"],
+        app,
+        ["defectdojo-upload", str(report), "--product", "repo"],
         env={"DD_URL": "http://dd.local/", "DD_API_KEY": "k" + "ey"},
     )
     assert res.exit_code == 0, res.output
@@ -246,8 +296,12 @@ def test_scan_with_defectdojo_and_open(leaky_repo, tmp_path: Path, monkeypatch) 
 
     def fake_upload(report, url, key, product, *a, **k):
         sent.update(report=report, product=product, text=report.read_text(encoding="utf-8"))
-        return {"product_id": 1, "engagement_id": 1, "test_id": 42,
-                "statistics": {"after": {"total": {"total": 2}}}}
+        return {
+            "product_id": 1,
+            "engagement_id": 1,
+            "test_id": 42,
+            "statistics": {"after": {"total": {"total": 2}}},
+        }
 
     opened: list[str] = []
     monkeypatch.setattr(defectdojo, "upload_defectdojo", fake_upload)
@@ -257,7 +311,7 @@ def test_scan_with_defectdojo_and_open(leaky_repo, tmp_path: Path, monkeypatch) 
         ["scan", str(repo), "--out", str(out), "-f", "json,html", "--defectdojo", "--open"],
         env={"DD_URL": "http://dd.local", "DD_API_KEY": "k" + "ey"},
     )
-    assert res.exit_code == 1, res.output          # the gate still decides the exit code
+    assert res.exit_code == 1, res.output  # the gate still decides the exit code
     assert sent["product"] == "leaky" and sent["report"].name == "leaky.defectdojo.json"
     for s in secrets:
         assert_no_leak(sent["text"], s)
@@ -281,6 +335,8 @@ def test_same_secret_in_two_files_counts_once_as_unique(make_repo) -> None:
     print_summary(result, console)
     text = console.export_text()
     fp = result.findings[0].fingerprint[:6]
-    assert text.count(f"#{fp}") == 2              # same id on both rows = same secret
+    # Each finding row appears once overall and once in its per-branch table,
+    # so the same secret id shows up on both rows (2 rows x 2 tables = 4).
+    assert text.count(f"#{fp}") == 4  # same id on both rows = same secret
     assert "2 findings = 1 unique secrets" in text
     assert_no_leak(text, gh)
