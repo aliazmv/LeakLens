@@ -344,7 +344,9 @@ def test_value_repeating_a_word_of_its_key_is_a_label() -> None:
     ent = fakes.high_entropy(random.Random(53))
     assert "generic-password" in _ids([f'secret_masked = "{ent}"'])
     # under a password key the echoed word can be a real weak password
-    assert "generic-password" in _ids(['db_password_backup = "backup"'], path="config/db.ini")
+    # (built at runtime so LeakLens' own self-scan does not report this fixture)
+    weak = "db_password_backup = " + chr(34) + "backup" + chr(34)
+    assert "generic-password" in _ids([weak], path="config/db.ini")
 
 
 def test_other_tools_not_a_secret_comments_only_silence_generic_rules() -> None:
