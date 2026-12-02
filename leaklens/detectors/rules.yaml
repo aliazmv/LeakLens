@@ -76,6 +76,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: Acts as the user on GitHub within the token scopes, typically read/write to all their private repositories, which enables source theft and supply-chain tampering.
 
   - id: github-fine-grained-pat
@@ -98,6 +99,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: OAuth token acting as a user for an OAuth app, with the scopes that user granted.
 
   - id: github-app-token
@@ -109,6 +111,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: Installation or user token of a GitHub App; grants the App's repository and organization permissions until it expires.
 
   - id: github-refresh-token
@@ -120,6 +123,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: Can mint new GitHub App user access tokens.
 
   - id: gitlab-pat
@@ -142,6 +146,7 @@ rules:
     confidence: 0.9
     priority: 100
     remediation_key: package-registry
+    checksum: github
     impact: Can publish malicious versions of every npm package the owner maintains (supply-chain attack).
 
   - id: pypi-token
@@ -445,3 +450,135 @@ rules:
     priority: 0
     remediation_key: generic-api-key
     impact: A random-looking value assigned near a secret-like name; likely an API key, token or signing secret for an unrecognized provider.
+
+  - id: vault-token
+    name: HashiCorp Vault Token
+    category: cloud-credential
+    regex: '\b(?P<secret>hv[bsr]\.[A-Za-z0-9_-]{24,})(?![A-Za-z0-9_-])'
+    keywords: [hvs., hvb., hvr.]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: vault
+    impact: >-
+      Authenticates to HashiCorp Vault and uses the policies attached to the token,
+      potentially exposing secrets, dynamic credentials and privileged operations.
+
+  - id: doppler-token
+    name: Doppler Token
+    category: cloud-credential
+    regex: '\b(?P<secret>dp\.(?:pt|st|sa)(?:\.[A-Za-z0-9_-]+)*\.[A-Za-z0-9_-]{20,128})(?![A-Za-z0-9_-])'
+    keywords: [dp.pt., dp.st., dp.sa.]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: doppler
+    impact: >-
+      Authenticates to Doppler and grants access to secrets in the project and config
+      associated with the token.
+
+  - id: digitalocean-token
+    name: DigitalOcean Token
+    category: cloud-credential
+    regex: '\b(?P<secret>d(?:op|oo|or)_v1_[0-9A-Fa-f]{64})(?![0-9A-Za-z_-])'
+    keywords: [dop_v1_, doo_v1_, dor_v1_]
+    base_severity: high
+    confidence: 0.85
+    priority: 100
+    remediation_key: digitalocean
+    impact: >-
+      Authenticates to the DigitalOcean API and grants the account resources and scopes
+      selected for the personal or OAuth access token.
+
+  - id: huggingface-token
+    name: Hugging Face User Token
+    category: api-key
+    regex: '\b(?P<secret>hf_[A-Za-z]{34,64})(?![A-Za-z0-9_-])'
+    keywords: [hf_]
+    base_severity: high
+    confidence: 0.85
+    priority: 100
+    remediation_key: huggingface
+    impact: >-
+      Grants access to the Hugging Face account and repositories allowed by the token role,
+      including private repository reads or writes depending on the token scope.
+
+  - id: mailgun-api-key
+    name: Mailgun API Key (legacy private key)
+    category: api-key
+    regex: '\b(?P<secret>key-[0-9a-fA-F]{32})(?![0-9A-Za-z_-])'
+    keywords: [key-, mailgun]
+    base_severity: high
+    confidence: 0.8
+    priority: 100
+    remediation_key: mailgun
+    impact: >-
+      Provides access to Mailgun account APIs and can send email or modify account domains,
+      routes, webhooks and mailing configuration according to the key role.
+
+  - id: datadog-api-key
+    name: Datadog API Key
+    category: api-key
+    regex: '\b(?P<secret>[0-9a-fA-F]{32})(?![0-9A-Za-z])'
+    keywords: [datadog, dd_api_key]
+    context: [datadog, dd_api_key]
+    base_severity: medium
+    confidence: 0.4
+    priority: 100
+    remediation_key: datadog
+    impact: >-
+      Allows submission and API access to Datadog data according to the organization's
+      API-key permissions and may expose monitoring data or enable telemetry abuse.
+
+  - id: heroku-token
+    name: Heroku Platform API Token
+    category: cloud-credential
+    regex: '\b(?P<secret>HRKU-[A-Za-z0-9_-]{40,80})(?![A-Za-z0-9_-])'
+    keywords: [hrku-]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: heroku
+    impact: >-
+      Authenticates to the Heroku Platform API and can manage applications, config variables,
+      add-ons and account resources allowed by the authorization scope.
+
+  - id: sentry-org-auth-token
+    name: Sentry Organization Auth Token
+    category: api-key
+    regex: >-
+      \b(?P<secret>sntrys_[A-Za-z0-9+/=]{20,220}_[A-Za-z0-9+/]{43})(?![A-Za-z0-9+/])
+    keywords: [sntrys_]
+    base_severity: high
+    confidence: 0.95
+    priority: 100
+    remediation_key: sentry
+    impact: >-
+      Authenticates to Sentry for organization-scoped API operations and CI workflows
+      according to the organization token's limited permissions.
+
+  - id: cloudflare-api-token
+    name: Cloudflare API Credential
+    category: cloud-credential
+    regex: '\b(?P<secret>cf(?:k|ut|at)_[A-Za-z0-9]{40,80})(?![A-Za-z0-9])'
+    keywords: [cfk_, cfut_, cfat_]
+    base_severity: high
+    confidence: 0.9
+    priority: 100
+    remediation_key: cloudflare
+    impact: >-
+      Grants access to Cloudflare account or zone resources according to the credential's
+      account ownership or API-token permissions.
+
+  - id: atlassian-api-token
+    name: Atlassian API Token
+    category: api-key
+    regex: '\b(?P<secret>ATATT3[A-Za-z0-9_=-]{40,250})(?![A-Za-z0-9_=.-])'
+    keywords: [atatt3]
+    base_severity: high
+    confidence: 0.7
+    priority: 100
+    remediation_key: atlassian
+    impact: >-
+      Authenticates to Atlassian Cloud APIs and can access Jira or Confluence resources
+      according to the API token's account identity and scopes.

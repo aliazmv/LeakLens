@@ -34,6 +34,17 @@ PLACEHOLDER_SUBSTRINGS: tuple[str, ...] = (
     "toreplace",
     "sizin", "senin", "acar", "numune", "ornek",
 )
+_SHORT_PLACEHOLDER_WORDS = frozenset(
+    marker
+    for marker in PLACEHOLDER_SUBSTRINGS
+    if marker.isalnum() and len(marker) <= 5
+) | {"numune"}
+_LONG_OR_SYMBOL_PLACEHOLDERS = tuple(
+    marker
+    for marker in PLACEHOLDER_SUBSTRINGS
+    if marker not in _SHORT_PLACEHOLDER_WORDS and marker not in {"<", ">"}
+)
+_ANGLE_PLACEHOLDER = re.compile(r"<[^<>]+>")
 PLACEHOLDER_EXACT: frozenset[str] = frozenset(
     {
         "password", "passwd", "secret", "changeme", "none", "null", "nil", "true", "false",
@@ -190,7 +201,9 @@ def is_placeholder(secret: str) -> bool:
     low = s.lower()
     if low in PLACEHOLDER_EXACT:
         return True
-    if any(p in low for p in PLACEHOLDER_SUBSTRINGS):
+    if any(p in low for p in _LONG_OR_SYMBOL_PLACEHOLDERS) or _ANGLE_PLACEHOLDER.search(s):
+        return True
+    if any(token in _SHORT_PLACEHOLDER_WORDS for token in re.findall(r"[a-z0-9]+", low)):
         return True
     if _INTERPOLATION.search(s):
         return True
@@ -307,6 +320,15 @@ def non_secret_value(
     is a name only when it contains a credential noun (``reposure-registry-secrets``).
     """
     v = value
+    # secret_masked="masked", token_type="type": the value repeats a word of its own key,
+    # so it labels the field instead of filling it. Not under password keys, where
+    # root_password="root" is a real (weak) credential.
+    if (
+        re.fullmatch(r"[a-z]{3,}", v.lower())
+        and v.lower() in re.split(r"[_.\-]+", key_name)
+        and not _PASSWORD_KEY.search(key_name)
+    ):
+        return "key-echo-value"
     if any(m in v for m in _TEMPLATE_MARKERS) or _PAIRED_TEMPLATE.search(v):
         return "template-expression"
     if _ENV_REFERENCE.match(v):
@@ -384,6 +406,10 @@ class FindingFilter:
             return FilterDecision(False, "inline-ignore")
         if rule.id in _GENERIC_RULES and _FOREIGN_IGNORE.search(match.line):
             return FilterDecision(False, "inline-ignore-other-tool")
+        if rule.id == "generic-high-entropy" and re.match(
+            r"\s*Private-MAC\s*:", match.line, re.IGNORECASE
+        ):
+            return FilterDecision(False, "private-mac-metadata")
         if rule.id in self._allow_rules:
             return FilterDecision(False, "allowlist-rule")
         if fingerprint in self._allow_fp:

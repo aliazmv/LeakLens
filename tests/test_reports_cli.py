@@ -62,7 +62,7 @@ def test_policy_gate(leaky_repo) -> None:
     result = scan_target(str(leaky_repo[0]))
     assert evaluate_gate(result, "critical").violated  # active PAT -> critical
     assert not evaluate_gate(result, "none").violated
-    assert not evaluate_gate(result, "high", min_confidence=0.99).violated
+    assert not evaluate_gate(result, "high", min_confidence=1.0).violated  # above the cap
     with pytest.raises(ValueError):
         evaluate_gate(result, "severe")
 

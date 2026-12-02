@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from leaklens.config import LeakLensConfig
+from leaklens.detectors.checksums import github_checksum_status
 from leaklens.detectors.entropy import EntropyDetector, shannon_entropy
 from leaklens.detectors.filters import FindingFilter
 from leaklens.detectors.regex import RawMatch, Rule, RuleEngine, default_rules
@@ -90,7 +91,22 @@ class DetectionPipeline:
                 self.rejected[decision.reason] = self.rejected.get(decision.reason, 0) + 1
                 continue
             confidence = max(0.05, min(1.0, m.rule.confidence + decision.confidence_delta))
-            if confidence < self.config.min_confidence:
+            tags = list(decision.tags)
+
+            # Provider checksum (GitHub/npm CRC32): a valid one proves the token format is real,
+            # an invalid one marks a look-alike that is kept for review but never gates CI.
+            checksum_ok = (
+                github_checksum_status(m.secret) if m.rule.checksum == "github" else None
+            )
+            if checksum_ok is True:
+                # raise the rule's base to 0.99; path adjustments (tests/, docs/) still apply
+                confidence = max(0.05, min(0.99, 0.99 + decision.confidence_delta))
+                tags.append("checksum-valid")
+            elif checksum_ok is False:
+                confidence = 0.3
+                tags.append("checksum-invalid")
+
+            if checksum_ok is not False and confidence < self.config.min_confidence:
                 self.rejected["min-confidence"] = self.rejected.get("min-confidence", 0) + 1
                 continue
             if m.rule.detector == "pem":
@@ -106,7 +122,7 @@ class DetectionPipeline:
                     snippet=snippet,
                     entropy=round(ent, 3),
                     confidence=round(confidence, 2),
-                    tags=decision.tags,
+                    tags=tags,
                 )
             )
         return out

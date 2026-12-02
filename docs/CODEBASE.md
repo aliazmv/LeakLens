@@ -35,7 +35,7 @@ LeakLens/
 │   │                            and validated .leaklens.yml configuration
 │   ├── scanner.py, multi.py     single- and multi-repository scan orchestration
 │   ├── git/                     history.py (streaming git log parser), exposure.py (active/archived)
-│   ├── detectors/               rules.yaml (37 rules), regex.py, entropy.py, filters.py, pipeline.py
+│   ├── detectors/               rules.yaml (47 rules), regex.py, entropy.py, filters.py, pipeline.py
 │   ├── scoring/                 severity policy and impact radius
 │   ├── intel/                   breach.py (HIBP k-anonymity), osv.py, verify.py (opt-in)
 │   ├── reporting/               JSON, HTML, SARIF, DefectDojo, Markdown, policy gate

@@ -6,10 +6,12 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 from __future__ import annotations
 
 import random
+import string
 
 import pytest
 
 from leaklens import fakes
+from leaklens.detectors.pipeline import DetectionPipeline
 from leaklens.detectors.regex import RuleEngine, load_rules
 
 ENGINE = RuleEngine()
@@ -36,7 +38,9 @@ def test_rules_load_and_validate() -> None:
 @pytest.mark.parametrize("rule_id", sorted(fakes.FACTORIES))
 def test_each_fake_secret_detected_by_its_rule(rule_id: str) -> None:
     secret = fakes.make(rule_id)
-    line = f'value = "{secret}"'
+    rule = ENGINE.rule(rule_id)
+    context = " " + rule.context[0] if rule and rule.context else ""
+    line = f'value = "{secret}"{context}'
     matches = ENGINE.scan_line(line, 3)
     hit = [m for m in matches if m.rule.id == rule_id]
     assert hit, f"rule {rule_id} did not fire"
@@ -74,6 +78,41 @@ def test_overlap_prefers_specific_rule() -> None:
     assert ids == ["github-pat"]
     uri = fakes.database_uri(random.Random(4))
     assert _ids(f"DATABASE_URL={uri}") == ["database-uri"]
+
+
+def test_node_conditional_mongodb_uri_requires_credentials() -> None:
+    rng = random.Random(44)
+    alphabet = string.ascii_lowercase + string.digits
+    username = "benchuser_" + "".join(rng.choices(alphabet, k=10))
+    password = fakes.password(random.Random(45))
+    host = "mongo-" + "".join(rng.choices(alphabet, k=10)) + ".local"
+    port = str(rng.randint(20000, 60000))
+    line = (
+        f'db = cond ? "mongodb://localhost:27017/app" : '
+        f'"mongodb://{username}:{password}@{host}:{port}/app"'
+    )
+    pipeline = DetectionPipeline()
+    lines = [(1, line)]
+    raw_rule_ids = [match.rule.id for match in pipeline.raw_matches(lines)]
+    findings = pipeline.scan("src/config.js", lines)
+    finding_rule_ids = [finding.rule.id for finding in findings]
+    if "database-uri" not in raw_rule_ids:
+        pytest.fail(
+            "database-uri regex did not match the credentialed URI "
+            "(DetectionPipeline.raw_matches -> RuleEngine.scan_line)"
+        )
+    if "database-uri" not in finding_rule_ids:
+        pytest.fail(
+            "database-uri was filtered after regex matching; "
+            f"FindingFilter.evaluate rejection reasons: {sorted(pipeline.rejected)}"
+        )
+
+    control_pipeline = DetectionPipeline()
+    control_findings = control_pipeline.scan(
+        "src/config.js",
+        [(1, 'db = "mongodb://localhost:27017/app"')],
+    )
+    assert control_findings == []
 
 
 def test_keyword_prefilter_skips_irrelevant_lines() -> None:
@@ -124,3 +163,105 @@ def test_provider_rules_and_context() -> None:
     pw = fakes.password(random.Random(5))
     assert "generic-password" in _ids(f'APP_KEY="{pw}"')
     assert "generic-password" in _ids(f'access_key: "{pw}"')
+
+
+def test_vault_token_variants() -> None:
+    token = fakes.make("vault-token")
+    prefix = "hv" + "s."
+    assert "vault-token" in _ids(f'VAULT_TOKEN="{token}"')
+    assert "vault-token" not in _ids(f"VAULT_TOKEN={prefix}xxxxx")
+    assert "vault-token" not in _ids(f"VAULT_TOKEN={prefix}short")
+
+
+def test_doppler_token_variants() -> None:
+    token = fakes.make("doppler-token")
+    rng = random.Random(7)
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    suffix = "".join(rng.choice(alphabet) for _ in range(24))
+    positive_pt = ".".join(("dp", "pt", "prd", suffix))
+    positive_sa = ".".join(("dp", "sa", "team", "prd", suffix))
+    short_pt = ".".join(("dp", "pt", "prd", "short"))
+    short_sa = ".".join(("dp", "sa", "team", "short"))
+    assert "doppler-token" in _ids(f'DOPPLER_TOKEN="{token}"')
+    assert "doppler-token" in _ids(f"DOPPLER_TOKEN={positive_pt}")
+    assert "doppler-token" in _ids(f"DOPPLER_TOKEN={positive_sa}")
+    assert "doppler-token" not in _ids(f"DOPPLER_TOKEN={short_pt}")
+    assert "doppler-token" not in _ids(f"DOPPLER_TOKEN={short_sa}")
+
+
+def test_digitalocean_token_variants() -> None:
+    token = fakes.make("digitalocean-token")
+    prefix = "dop_" + "v1_"
+    assert "digitalocean-token" in _ids(f'DIGITALOCEAN_ACCESS_TOKEN="{token}"')
+    assert "digitalocean-token" not in _ids(f"DIGITALOCEAN_ACCESS_TOKEN={prefix}xxxxx")
+    assert "digitalocean-token" not in _ids(f'DIGITALOCEAN_ACCESS_TOKEN={prefix}' + "0" * 63)
+
+
+def test_huggingface_token_variants() -> None:
+    token = fakes.make("huggingface-token")
+    prefix = "hf" + "_"
+    assert "huggingface-token" in _ids(f'HUGGINGFACE_TOKEN="{token}"')
+    assert "huggingface-token" not in _ids(f"HUGGINGFACE_TOKEN={prefix}normal_word")
+    assert "huggingface-token" not in _ids(f"HUGGINGFACE_TOKEN={prefix}xxxx")
+
+
+def test_mailgun_api_key_variants() -> None:
+    token = fakes.make("mailgun-api-key")
+    prefix = "key" + "-"
+    assert "mailgun-api-key" in _ids(f'MAILGUN_API_KEY="{token}"')
+    assert "mailgun-api-key" not in _ids(f"MAILGUN_API_KEY={prefix}xxxxx")
+    assert "mailgun-api-key" not in _ids(f"MAILGUN_API_KEY={prefix}" + "0" * 31)
+
+
+def test_heroku_token_variants() -> None:
+    token = fakes.make("heroku-token")
+    prefix = "HR" + "KU-"
+    assert "heroku-token" in _ids(f'HEROKU_API_KEY="{token}"')
+    assert "heroku-token" not in _ids(f"HEROKU_API_KEY={prefix}" + "A" * 39)
+    assert "heroku-token" not in _ids(f"HEROKU_API_KEY={prefix}" + "A" * 81)
+
+
+def test_sentry_org_auth_token_variants() -> None:
+    token = fakes.make("sentry-org-auth-token")
+    sentry_prefix = "snt" + "rys_"
+    assert "sentry-org-auth-token" in _ids(f'SENTRY_AUTH_TOKEN="{token}"')
+    assert "sentry-org-auth-token" not in _ids(
+        f"SENTRY_AUTH_TOKEN={sentry_prefix}payload_short"
+    )
+    assert "sentry-org-auth-token" not in _ids(
+        f"SENTRY_AUTH_TOKEN={sentry_prefix}" + "A" * 221 + "_" + "B" * 43
+    )
+
+
+def test_cloudflare_api_token_variants() -> None:
+    token = fakes.make("cloudflare-api-token")
+    cloudflare_prefix = "cf" + "ut_"
+    assert "cloudflare-api-token" in _ids(f'CLOUDFLARE_API_TOKEN="{token}"')
+    assert "cloudflare-api-token" not in _ids(
+        f"CLOUDFLARE_API_TOKEN={cloudflare_prefix}" + "A" * 39
+    )
+    assert "cloudflare-api-token" not in _ids(
+        f"CLOUDFLARE_API_TOKEN={cloudflare_prefix}" + "A" * 81
+    )
+
+
+def test_atlassian_api_token_variants() -> None:
+    token = fakes.make("atlassian-api-token")
+    assert "atlassian-api-token" in _ids(f'ATLASSIAN_API_TOKEN="{token}"')
+    atlassian_prefix = "ATAT" + "T3"
+    assert "atlassian-api-token" not in _ids(
+        f"ATLASSIAN_API_TOKEN={atlassian_prefix}" + "A" * 39
+    )
+    assert "atlassian-api-token" not in _ids(
+        f"ATLASSIAN_API_TOKEN={atlassian_prefix}" + "A" * 251
+    )
+
+
+def test_datadog_api_key_variants() -> None:
+    token = fakes.make("datadog-api-key")
+    md5_like = "".join(random.choice("0123456789abcdef") for _ in range(32))
+    assert "datadog-api-key" in _ids(f'DD_API_KEY="{token}"')
+    assert "datadog-api-key" in _ids(f'DATADOG_API_KEY="{token}"')
+    assert "datadog-api-key" not in _ids(f'checksum="{md5_like}"')
+    assert "datadog-api-key" not in _ids("DD_API_KEY=\"" + "0" * 31 + "\"")
+    assert "datadog-api-key" not in _ids("DD_API_KEY=\"" + "0" * 33 + "\"")
