@@ -11,6 +11,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from benchmark import metrics
 
 
@@ -121,6 +123,10 @@ def test_public_analysis_counts_all_venn_groups_and_exclusive_rules(
     assert analysis.location_venn_by_repo["tiny"] == expected_location_venn
     assert analysis.location_venn_total == expected_location_venn
     assert analysis.leaklens_only_by_rule["tiny"] == {"ll-only-rule": 1}
+    assert analysis.tool_only_by_rule["tiny"] == {
+        "gitleaks": {"g-only-rule": 2},
+        "trufflehog": {"t-only-rule": 2},
+    }
     assert analysis.finding_counts["tiny"] == {
         "leaklens": (4, 4),
         "gitleaks": (5, 5),
@@ -197,6 +203,9 @@ def test_synthetic_output_has_performance_and_redacted_false_negatives(
         "seconds_excluding_startup": None,
         "peak_memory_bytes": 1_048_576,
         "peak_memory_reason": None,
+        "peak_memory_method": "psutil_process_tree_rss",
+        "peak_memory_samples": 4,
+        "commit_count": 2,
         "tp": 1,
         "fp": 1,
         "fn": 1,
@@ -221,13 +230,170 @@ def test_synthetic_output_has_performance_and_redacted_false_negatives(
     )
 
     output = capsys.readouterr().out
-    assert "tiny-synthetic | LeakLens | 1.250 | null | 1.05 | 2" in output
+    assert (
+        "tiny-synthetic | LeakLens | 1.250 | null | 1.05 | 2 | "
+        "psutil_process_tree_rss | 4 | 2 | 1000.00 | 625.000"
+    ) in output
     assert (
         "tiny-no-memory | TruffleHog | 1.250 | null | "
         "null (test measurement reason) | 2"
     ) in output
     assert "tiny-synthetic | LeakLens | missing-rule | src/missed.py" in output
     assert "unsupported-rule" in output
+
+
+def test_history_recall_by_exposure_is_printed_per_tool(capsys: Any) -> None:
+    analysis = metrics.analyze_public_findings({})
+    summaries = [
+        {
+            "repo": "history",
+            "tool": tool,
+            "status": "completed",
+            "tp": 1,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 2 / 3,
+            "recall_by_exposure": {
+                "active": {"found": 2, "total": 3},
+                "archived": {"found": 1, "total": 2},
+                "branch_only": {"found": 0, "total": 1},
+            },
+        }
+        for tool in metrics.TOOLS
+    ]
+
+    metrics._print_analysis(analysis, summaries, [], [])
+
+    output = capsys.readouterr().out
+    assert "SYNTHETIC RECALL BY EXPOSURE (history: found/total)" in output
+    assert "LeakLens | 2/3 | 1/2 | 0/1" in output
+    assert "Gitleaks | 2/3 | 1/2 | 0/1" in output
+    assert "TruffleHog | 2/3 | 1/2 | 0/1" in output
+
+
+def test_triage_summary_joins_verdicts_and_prints_aggregate_only(
+    capsys: Any,
+    tmp_path: Path,
+) -> None:
+    candidate_path = tmp_path / "triage_candidates.csv"
+    triage_path = tmp_path / "triage.csv"
+    with candidate_path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=metrics.TRIAGE_CANDIDATE_COLUMNS)
+        writer.writeheader()
+        writer.writerows(
+            [
+                {
+                    "fingerprint12": "a" * 12,
+                    "tool": "gitleaks",
+                    "rule": "generic-api-key",
+                    "repo": "tiny",
+                    "file": "private/location.env",
+                    "line": "987",
+                    "venn_group": "Gitleaks only",
+                },
+                {
+                    "fingerprint12": "b" * 12,
+                    "tool": "gitleaks",
+                    "rule": "generic-api-key",
+                    "repo": "tiny",
+                    "file": "private/another.env",
+                    "line": "123",
+                    "venn_group": "Gitleaks only",
+                },
+                {
+                    "fingerprint12": "c" * 12,
+                    "tool": "trufflehog",
+                    "rule": "AWS",
+                    "repo": "tiny",
+                    "file": "private/aws.env",
+                    "line": "55",
+                    "venn_group": "TruffleHog only",
+                },
+            ]
+        )
+    with triage_path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=metrics.TRIAGE_COLUMNS)
+        writer.writeheader()
+        writer.writerows(
+            [
+                {
+                    "fingerprint12": "a" * 12,
+                    "tool": "gitleaks",
+                    "rule": "generic-api-key",
+                    "verdict": "TP",
+                    "reason": "reviewed",
+                },
+                {
+                    "fingerprint12": "b" * 12,
+                    "tool": "gitleaks",
+                    "rule": "generic-api-key",
+                    "verdict": "FP",
+                    "reason": "reviewed",
+                },
+            ]
+        )
+
+    aggregates = metrics.aggregate_triage_summary(candidate_path, triage_path)
+    metrics._print_triage_summary(aggregates)
+    output = capsys.readouterr().out
+    by_group = {(row.tool, row.venn_group, row.rule): row for row in aggregates}
+    reviewed = by_group[("gitleaks", "Gitleaks only", "generic-api-key")]
+    unreviewed = by_group[("trufflehog", "TruffleHog only", "AWS")]
+
+    assert (reviewed.reviewed, reviewed.tp, reviewed.fp, reviewed.unreviewed) == (2, 1, 1, 0)
+    assert reviewed.precision == 0.5
+    assert reviewed.precision_low == pytest.approx(0.0945, abs=0.001)
+    assert reviewed.precision_high == pytest.approx(0.9055, abs=0.001)
+    assert (unreviewed.reviewed, unreviewed.tp, unreviewed.fp, unreviewed.unreviewed) == (
+        0,
+        0,
+        0,
+        1,
+    )
+    assert "Gitleaks only | generic-api-key | 2 | 1 | 1 | 0 | 0.500" in output
+    assert "TruffleHog only | AWS | 0 | 0 | 0 | 1 | null" in output
+    assert "private/" not in output
+    assert "987" not in output and "123" not in output
+
+
+def test_metrics_cli_triage_summary_option_uses_saved_files(
+    capsys: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    output_dir = tmp_path / "out"
+    repo_dir = output_dir / "tiny"
+    repo_dir.mkdir(parents=True)
+    for tool, findings in _reports()["tiny"].items():
+        (repo_dir / f"{tool}.json").write_text(
+            json.dumps([asdict(finding) for finding in findings]),
+            encoding="utf-8",
+        )
+
+    triage_path = tmp_path / "triage.csv"
+    with triage_path.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=metrics.TRIAGE_COLUMNS)
+        writer.writeheader()
+        writer.writerow(
+            {
+                "fingerprint12": "f" * 12,
+                "tool": "gitleaks",
+                "rule": "g-only-rule",
+                "verdict": "TP",
+                "reason": "reviewed manually",
+            }
+        )
+    monkeypatch.setattr(metrics, "__file__", str(tmp_path / "metrics.py"))
+
+    assert metrics.main([str(output_dir), "--triage-summary"]) == 0
+
+    output = capsys.readouterr().out
+    assert "TRIAGE SUMMARY" in output
+    assert "Gitleaks | Gitleaks only | g-only-rule | 1 | 1 | 0 | 1" in output
+    assert "PUBLIC FINDINGS" not in output
+    assert "one.py" not in output
 
 
 def test_synthetic_ground_truth_summaries_are_loaded_from_output_root(

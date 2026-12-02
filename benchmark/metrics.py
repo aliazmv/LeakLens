@@ -106,6 +106,7 @@ class PublicAnalysis:
     location_venn_by_repo: dict[str, dict[frozenset[str], int]]
     location_venn_total: dict[frozenset[str], int]
     leaklens_only_by_rule: dict[str, Counter[str]]
+    tool_only_by_rule: dict[str, dict[str, Counter[str]]]
     nearby_counts: dict[str, dict[str, tuple[int, int]]]
     candidates: list[TriageCandidate]
 
@@ -297,6 +298,123 @@ def performance_metrics(
     }
 
 
+@dataclass(frozen=True)
+class TriageAggregate:
+    """Reviewed-triage counts and a Wilson interval, grouped without locations."""
+
+    tool: str
+    venn_group: str
+    rule: str
+    reviewed: int
+    tp: int
+    fp: int
+    unreviewed: int
+    precision: float | None
+    precision_low: float | None
+    precision_high: float | None
+
+
+def _wilson_interval(successes: int, total: int) -> tuple[float, float] | None:
+    """Return a two-sided 95% Wilson score interval for a binomial proportion."""
+    if total == 0:
+        return None
+    z = 1.959963984540054
+    proportion = successes / total
+    denominator = 1 + z**2 / total
+    center = (proportion + z**2 / (2 * total)) / denominator
+    half_width = (
+        z
+        * (proportion * (1 - proportion) / total + z**2 / (4 * total**2)) ** 0.5
+        / denominator
+    )
+    return center - half_width, center + half_width
+
+
+def aggregate_triage_summary(
+    candidate_path: Path,
+    triage_path: Path,
+) -> list[TriageAggregate]:
+    """Join candidate metadata to human verdicts and group counts without locations."""
+    with candidate_path.open("r", encoding="utf-8", newline="") as source:
+        candidate_reader = csv.DictReader(source)
+        required_candidates = {"fingerprint12", "tool", "rule", "venn_group"}
+        if not required_candidates.issubset(candidate_reader.fieldnames or ()):
+            raise ValueError(f"{candidate_path} is missing required triage candidate columns")
+        candidates = list(candidate_reader)
+
+    with triage_path.open("r", encoding="utf-8", newline="") as source:
+        triage_reader = csv.DictReader(source)
+        required_triage = {"fingerprint12", "tool", "verdict"}
+        if not required_triage.issubset(triage_reader.fieldnames or ()):
+            raise ValueError(f"{triage_path} is missing required triage columns")
+        decisions: dict[tuple[str, str], str] = {}
+        for row in triage_reader:
+            key = (row["tool"], row["fingerprint12"])
+            verdict = (row["verdict"] or "").strip().upper()
+            if verdict not in {"", "TP", "FP"}:
+                raise ValueError(f"{triage_path} contains unsupported verdict {verdict!r}")
+            previous = decisions.get(key)
+            if previous is not None and previous != verdict:
+                raise ValueError(f"{triage_path} has conflicting verdicts for one triage key")
+            decisions[key] = verdict
+
+    counts: dict[tuple[str, str, str], Counter[str]] = defaultdict(Counter)
+    for candidate in candidates:
+        key = (candidate["tool"], candidate["fingerprint12"])
+        group_key = (
+            candidate["tool"],
+            candidate["venn_group"],
+            candidate["rule"] or "<no rule>",
+        )
+        verdict = decisions.get(key, "")
+        if verdict:
+            counts[group_key]["reviewed"] += 1
+            counts[group_key][verdict.lower()] += 1
+        else:
+            counts[group_key]["unreviewed"] += 1
+
+    aggregates: list[TriageAggregate] = []
+    for (tool, venn_group, rule), group_counts in sorted(counts.items()):
+        tp = group_counts["tp"]
+        fp = group_counts["fp"]
+        reviewed = group_counts["reviewed"]
+        interval = _wilson_interval(tp, tp + fp)
+        aggregates.append(
+            TriageAggregate(
+                tool=tool,
+                venn_group=venn_group,
+                rule=rule,
+                reviewed=reviewed,
+                tp=tp,
+                fp=fp,
+                unreviewed=group_counts["unreviewed"],
+                precision=tp / (tp + fp) if tp + fp else None,
+                precision_low=interval[0] if interval else None,
+                precision_high=interval[1] if interval else None,
+            )
+        )
+    return aggregates
+
+
+def _print_triage_summary(aggregates: Sequence[TriageAggregate]) -> None:
+    """Print triage aggregates only; candidate file locations are never displayed."""
+    print("TRIAGE SUMMARY")
+    print("tool | venn_group | rule | reviewed | TP | FP | unreviewed | precision (95% Wilson)")
+    for row in aggregates:
+        precision = (
+            "null"
+            if row.precision is None
+            else (
+                f"{row.precision:.3f} "
+                f"[{row.precision_low:.3f}, {row.precision_high:.3f}]"
+            )
+        )
+        print(
+            f"{TOOL_LABELS.get(row.tool, row.tool)} | {row.venn_group} | {row.rule} | "
+            f"{row.reviewed} | {row.tp} | {row.fp} | {row.unreviewed} | {precision}"
+        )
+
+
 def _read_json(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -385,6 +503,7 @@ def analyze_public_findings(
     venn_by_repo: dict[str, dict[frozenset[str], int]] = {}
     location_venn_by_repo: dict[str, dict[frozenset[str], int]] = {}
     leaklens_only_by_rule: dict[str, Counter[str]] = {}
+    tool_only_by_rule: dict[str, dict[str, Counter[str]]] = {}
     nearby_counts: dict[str, dict[str, tuple[int, int]]] = {}
     candidates: list[TriageCandidate] = []
     all_findings_by_tool: dict[str, list[NormalizedFinding]] = {
@@ -428,6 +547,16 @@ def analyze_public_findings(
             if group == {"leaklens"}:
                 rule_counts[finding.rule or "<no rule>"] += 1
         leaklens_only_by_rule[repo] = rule_counts
+
+        tool_rule_counts: dict[str, Counter[str]] = {}
+        for tool in ("gitleaks", "trufflehog"):
+            exclusive: Counter[str] = Counter()
+            for finding in findings_by_tool[tool]:
+                group = tools_by_finding[(finding.repo, finding.fingerprint)]
+                if group == {tool}:
+                    exclusive[finding.rule or "<no rule>"] += 1
+            tool_rule_counts[tool] = exclusive
+        tool_only_by_rule[repo] = tool_rule_counts
 
         repo_candidates: list[TriageCandidate] = []
         for tool in TOOLS:
@@ -487,6 +616,7 @@ def analyze_public_findings(
         location_venn_by_repo=location_venn_by_repo,
         location_venn_total=location_venn_total,
         leaklens_only_by_rule=leaklens_only_by_rule,
+        tool_only_by_rule=tool_only_by_rule,
         nearby_counts=nearby_counts,
         candidates=sorted(
             candidates,
@@ -672,6 +802,15 @@ def _print_analysis(
     for rule, count in sorted(total_rules.items()):
         print(f"Total | {rule} | {count}")
 
+    print("\nTOOL-ONLY FINDINGS BY RULE")
+    for repo, tools in analysis.tool_only_by_rule.items():
+        for tool in ("gitleaks", "trufflehog"):
+            counts = tools[tool]
+            if not counts:
+                print(f"{repo} | {TOOL_LABELS[tool]} | no exclusive findings")
+            for rule, count in sorted(counts.items()):
+                print(f"{repo} | {TOOL_LABELS[tool]} | {rule} | {count}")
+
     print("\nTOOL-ONLY ITEMS WITH ANOTHER TOOL IN SAME FILE WITHIN +/-1 LINE")
     totals: dict[str, list[int]] = {tool: [0, 0] for tool in TOOLS}
     for repo, tool_counts in analysis.nearby_counts.items():
@@ -692,7 +831,8 @@ def _print_analysis(
     print("\nPERFORMANCE")
     print(
         "repo | tool | seconds | seconds_excluding_startup | "
-        "peak memory MB | findings"
+        "peak memory MB | findings | peak memory method | samples | commit_count | "
+        "findings_per_1k_commits | seconds_per_1k_commits"
     )
     for summary in performance:
         peak_memory = summary.get("peak_memory_bytes")
@@ -713,10 +853,29 @@ def _print_analysis(
             if isinstance(excluding_startup, (int, float))
             else "null"
         )
+        finding_count = summary.get("finding_count")
+        commit_count = summary.get("commit_count")
+        rates = (
+            performance_metrics(finding_count, commit_count, seconds)
+            if isinstance(finding_count, int)
+            and isinstance(commit_count, int)
+            and isinstance(seconds, (int, float))
+            else None
+        )
+        rate_findings = (
+            f"{rates['findings_per_1k_commits']:.2f}" if rates is not None else "null"
+        )
+        rate_seconds = (
+            f"{rates['seconds_per_1k_commits']:.3f}" if rates is not None else "null"
+        )
         print(
             f"{summary['repo']} | {TOOL_LABELS[summary['tool']]} | "
             f"{seconds_text} | {excluding_text} | {peak_text} | "
-            f"{summary.get('finding_count', 'null')}"
+            f"{finding_count if finding_count is not None else 'null'} | "
+            f"{summary.get('peak_memory_method') or 'null'} | "
+            f"{summary.get('peak_memory_samples', 'null')} | "
+            f"{commit_count if commit_count is not None else 'null'} | "
+            f"{rate_findings} | {rate_seconds}"
         )
 
     if synthetic:
@@ -739,6 +898,25 @@ def _print_analysis(
                 f"{summary['precision']:.3f} | {summary['recall']:.3f} | "
                 f"{summary['f1']:.3f}"
             )
+
+    history_summaries = [summary for summary in synthetic if summary.get("repo") == "history"]
+    if history_summaries:
+        print("\nSYNTHETIC RECALL BY EXPOSURE (history: found/total)")
+        print("tool | active | archived | branch_only")
+        for summary in history_summaries:
+            recalls = summary.get("recall_by_exposure")
+            cells: list[str] = []
+            for exposure in ("active", "archived", "branch_only"):
+                item = recalls.get(exposure) if isinstance(recalls, Mapping) else None
+                if (
+                    isinstance(item, Mapping)
+                    and isinstance(item.get("found"), int)
+                    and isinstance(item.get("total"), int)
+                ):
+                    cells.append(f"{item['found']}/{item['total']}")
+                else:
+                    cells.append("null")
+            print(f"{TOOL_LABELS[summary['tool']]} | " + " | ".join(cells))
 
     print("\nSYNTHETIC FALSE NEGATIVES (rule id | file path)")
     for summary in synthetic:
@@ -772,6 +950,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Aggregate saved normalized benchmark records and synthetic metrics."
     )
     parser.add_argument("output_dir", type=Path, help="benchmark output directory")
+    parser.add_argument(
+        "--triage-summary",
+        action="store_true",
+        help="print reviewed triage aggregates only, with Wilson precision intervals",
+    )
     args = parser.parse_args(argv)
     reports = load_public_findings(args.output_dir)
     analysis = analyze_public_findings(reports)
@@ -779,14 +962,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     performance = _load_performance_summaries(args.output_dir)
     from benchmark.synthetic import provider_rules_without_fake_generators
 
-    _print_analysis(
-        analysis,
-        synthetic,
-        performance,
-        provider_rules_without_fake_generators(),
-    )
     write_triage_candidates(args.output_dir / "triage_candidates.csv", analysis.candidates)
-    write_triage_skeleton(Path(__file__).with_name("triage.csv"), analysis.candidates)
+    triage_path = Path(__file__).with_name("triage.csv")
+    write_triage_skeleton(triage_path, analysis.candidates)
+    if args.triage_summary:
+        _print_triage_summary(
+            aggregate_triage_summary(
+                args.output_dir / "triage_candidates.csv",
+                triage_path,
+            )
+        )
+    else:
+        _print_analysis(
+            analysis,
+            synthetic,
+            performance,
+            provider_rules_without_fake_generators(),
+        )
     return 0
 
 

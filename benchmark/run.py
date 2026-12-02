@@ -6,6 +6,7 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -78,6 +79,8 @@ class ToolRun:
     commit_count: int = 0
     skipped_reason: str | None = None
     peak_memory_reason: str | None = None
+    peak_memory_method: str | None = None
+    peak_memory_samples: int = 0
     seconds_excluding_startup: float | None = None
     container_startup_baseline_seconds: float | None = None
     container_startup_baseline_samples: tuple[float, ...] = ()
@@ -104,6 +107,8 @@ class _DockerExecution:
     seconds: float
     peak_memory_bytes: int | None
     peak_memory_reason: str | None
+    peak_memory_method: str
+    peak_memory_samples: int
     stderr: str
 
 
@@ -239,15 +244,18 @@ def normalize_trufflehog(ndjson_text: str, repo: str) -> list[NormalizedFinding]
 
 
 class _PeakWorkingSet:
-    """Sample a LeakLens child process's Windows peak working set via psutil."""
+    """Sample the combined RSS of a LeakLens process and its recursive children."""
 
     def __init__(self, process_id: int) -> None:
         self.peak_bytes: int | None = None
         self.reason: str | None = None
+        self.method = "psutil_process_tree_rss"
+        self.samples = 0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._psutil: Any | None = None
-        self._process: Any | None = None
+        self._root: Any | None = None
+        self._processes: dict[tuple[int, float], Any] = {}
         try:
             import psutil
         except ImportError:
@@ -255,32 +263,49 @@ class _PeakWorkingSet:
         else:
             self._psutil = psutil
             try:
-                self._process = psutil.Process(process_id)
+                self._root = psutil.Process(process_id)
             except psutil.Error as exc:
                 self.reason = f"psutil could not open the LeakLens process ({type(exc).__name__})"
 
     def _sample(self) -> None:
-        if self._process is None or self._psutil is None or self.reason is not None:
+        if self._root is None or self._psutil is None or self.reason is not None:
             return
         try:
-            info = self._process.memory_info()
-        except self._psutil.NoSuchProcess:
-            if self.peak_bytes is None:
-                self.reason = "LeakLens exited before psutil captured peak_wset"
-            return
-        except self._psutil.Error as exc:
-            self.reason = f"psutil could not read peak_wset ({type(exc).__name__})"
-            return
+            discovered: dict[tuple[int, float], Any] = {}
+            ancestors = [self._root, *self._processes.values()]
+            for ancestor in ancestors:
+                try:
+                    descendants = ancestor.children(recursive=True)
+                except self._psutil.NoSuchProcess:
+                    continue
+                for process in [ancestor, *descendants]:
+                    try:
+                        identity = (process.pid, process.create_time())
+                    except self._psutil.NoSuchProcess:
+                        continue
+                    discovered[identity] = process
+            self._processes.update(discovered)
 
-        peak_wset = getattr(info, "peak_wset", None)
-        if not isinstance(peak_wset, int):
-            self.reason = "psutil memory_info does not expose peak_wset on this platform"
-            return
-        self.peak_bytes = max(self.peak_bytes or 0, peak_wset)
+            total_rss = 0
+            readable_processes = 0
+            for process in self._processes.values():
+                try:
+                    total_rss += process.memory_info().rss
+                except self._psutil.NoSuchProcess:
+                    continue
+                readable_processes += 1
+            if readable_processes:
+                self.samples += 1
+                self.peak_bytes = max(self.peak_bytes or 0, total_rss)
+        except self._psutil.Error as exc:
+            self.reason = (
+                "psutil could not sample the LeakLens process tree "
+                f"({type(exc).__name__})"
+            )
 
     def __enter__(self) -> _PeakWorkingSet:
         self._sample()
-        if self._process is not None and self.reason is None:
+        if self._root is not None and self.reason is None:
             self._thread = threading.Thread(target=self._sample_until_stopped, daemon=True)
             self._thread.start()
         return self
@@ -296,7 +321,7 @@ class _PeakWorkingSet:
             self._thread.join()
             self._sample()
         if self.peak_bytes is None and self.reason is None:
-            self.reason = "psutil did not capture a peak_wset sample"
+            self.reason = "psutil did not capture a process-tree RSS sample"
         if self.reason is not None:
             self.peak_bytes = None
 
@@ -330,7 +355,12 @@ def _parse_docker_memory_usage(value: str) -> int:
 
 def _docker_container_missing(stderr: str) -> bool:
     lowered = stderr.casefold()
-    return "no such container" in lowered or "no such object" in lowered
+    return (
+        "no such container" in lowered
+        or "no such object" in lowered
+        or "is not running" in lowered
+        or "not running" in lowered
+    )
 
 
 class _DockerPeakMemory:
@@ -343,6 +373,12 @@ class _DockerPeakMemory:
         self._samples: list[int] = []
         self._errors: list[str] = []
         self._last_startup_error: str | None = None
+        self.method = "docker_stats_polling"
+
+    @property
+    def samples(self) -> int:
+        """Number of successful Docker memory samples."""
+        return len(self._samples)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._poll, daemon=True)
@@ -519,6 +555,8 @@ def run_leaklens(repo_path: Path) -> ToolRun:
         peak_memory_bytes=memory.peak_bytes,
         commit_count=_commit_count(path),
         peak_memory_reason=memory.reason,
+        peak_memory_method=memory.method,
+        peak_memory_samples=memory.samples,
     )
 
 
@@ -549,20 +587,22 @@ def _run_named_docker(
     timeout: float | None,
     stdout_file: Any | None = None,
 ) -> _DockerExecution:
-    """Run one named container and capture its peak sampled memory and wall time."""
+    """Run a detached named container and sample memory before it exits."""
     monitor = _DockerPeakMemory(container_name)
     started = time.perf_counter()
+    if len(command) < 4 or command[:3] != ["docker", "run", "--rm"]:
+        raise ValueError("benchmark Docker commands must start with docker run --rm")
+    detached_command = [*command[:2], "-d", *command[3:]]
     process = subprocess.Popen(
-        command,
-        stdout=subprocess.PIPE if stdout_file is None else stdout_file,
+        detached_command,
+        stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
-    monitor.start()
     try:
+        _container_id, launch_stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
         try:
-            _stdout, stderr = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
             try:
                 subprocess.run(
                     ["docker", "stop", "--time", "2", container_name],
@@ -571,7 +611,7 @@ def _run_named_docker(
                     text=True,
                     timeout=10,
                 )
-            except subprocess.TimeoutExpired:
+            except (OSError, subprocess.TimeoutExpired):
                 try:
                     subprocess.run(
                         ["docker", "kill", container_name],
@@ -580,23 +620,120 @@ def _run_named_docker(
                         text=True,
                         timeout=10,
                     )
-                except subprocess.TimeoutExpired:
+                except (OSError, subprocess.TimeoutExpired):
                     process.kill()
+        finally:
             try:
                 process.communicate(timeout=10)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.communicate()
-            raise RuntimeError(f"{tool} Docker run timed out after {timeout} seconds") from exc
-    finally:
-        peak_memory_bytes, peak_memory_reason = monitor.stop()
+        raise RuntimeError(f"{tool} Docker startup timed out after {timeout} seconds") from exc
+
+    if process.returncode:
+        return _DockerExecution(
+            returncode=process.returncode,
+            seconds=time.perf_counter() - started,
+            peak_memory_bytes=None,
+            peak_memory_reason=f"docker run -d exited with code {process.returncode}",
+            peak_memory_method=monitor.method,
+            peak_memory_samples=0,
+            stderr=launch_stderr or "",
+        )
+
+    # Start polling as soon as Docker returns the detached container ID.
+    monitor.start()
+    remaining = None if timeout is None else max(
+        0.001, timeout - (time.perf_counter() - started)
+    )
+    timed_out = False
+    try:
+        wait_result = subprocess.run(
+            ["docker", "wait", container_name],
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=remaining,
+        )
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            stopped = subprocess.run(
+                ["docker", "stop", "--time", "2", container_name],
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            stopped = subprocess.CompletedProcess([], 1, "", "")
+        if stopped.returncode:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                subprocess.run(
+                    ["docker", "kill", container_name],
+                    capture_output=True,
+                    check=False,
+                    text=True,
+                    timeout=10,
+                )
+        try:
+            wait_result = subprocess.run(
+                ["docker", "wait", container_name],
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            monitor.stop()
+            raise RuntimeError(f"unable to stop timed-out {tool} container") from exc
+
+    peak_memory_bytes, peak_memory_reason = monitor.stop()
+    logs = subprocess.run(
+        ["docker", "logs", container_name],
+        capture_output=True,
+        check=False,
+        text=True,
+        timeout=10,
+    )
+    if logs.returncode:
+        log_error = logs.stderr.strip() or f"docker logs exited with code {logs.returncode}"
+        tool_stderr = "\n".join(part for part in (launch_stderr, log_error) if part)
+    else:
+        tool_stderr = "\n".join(part for part in (launch_stderr, logs.stderr) if part)
+        if stdout_file is not None:
+            stdout_file.write(logs.stdout)
+
+    removal = subprocess.run(
+        ["docker", "rm", "-f", container_name],
+        capture_output=True,
+        check=False,
+        text=True,
+        timeout=10,
+    )
+    if removal.returncode and not _docker_container_missing(removal.stderr):
+        raise RuntimeError(
+            f"unable to remove {tool} container (docker rm exit code {removal.returncode})"
+        )
+    if timed_out:
+        raise RuntimeError(f"{tool} Docker run timed out after {timeout} seconds")
+    if wait_result.returncode:
+        raise RuntimeError(
+            f"docker wait failed for {tool} (exit code {wait_result.returncode})"
+        )
+    try:
+        tool_returncode = int(wait_result.stdout.strip())
+    except ValueError as exc:
+        raise RuntimeError(f"docker wait returned an invalid exit code for {tool}") from exc
 
     return _DockerExecution(
-        returncode=process.returncode,
+        returncode=tool_returncode,
         seconds=time.perf_counter() - started,
         peak_memory_bytes=peak_memory_bytes,
         peak_memory_reason=peak_memory_reason,
-        stderr=stderr or "",
+        peak_memory_method=monitor.method,
+        peak_memory_samples=monitor.samples,
+        stderr=tool_stderr,
     )
 
 
@@ -707,6 +844,8 @@ def _docker_tool_run(
         peak_memory_bytes=execution.peak_memory_bytes,
         commit_count=_commit_count(path),
         peak_memory_reason=execution.peak_memory_reason,
+        peak_memory_method=execution.peak_memory_method,
+        peak_memory_samples=execution.peak_memory_samples,
         seconds_excluding_startup=seconds_excluding_startup,
         container_startup_baseline_seconds=baseline.median_seconds,
         container_startup_baseline_samples=baseline.samples_seconds,
@@ -926,6 +1065,8 @@ def _write_run(
         "seconds_excluding_startup": run.seconds_excluding_startup,
         "peak_memory_bytes": run.peak_memory_bytes,
         "peak_memory_reason": run.peak_memory_reason,
+        "peak_memory_method": run.peak_memory_method,
+        "peak_memory_samples": run.peak_memory_samples,
         "container_startup_baseline_seconds": run.container_startup_baseline_seconds,
         "container_startup_baseline_samples_seconds": list(
             run.container_startup_baseline_samples
@@ -953,7 +1094,7 @@ def _write_run(
                     for item in match.unmatched_truth
                 ],
                 "performance": performance_metrics(
-                    len({finding.fingerprint for finding in run.findings}),
+                    len(run.findings),
                     run.commit_count,
                     run.seconds,
                 ),
@@ -981,6 +1122,14 @@ def _write_public_run(output_dir: Path, run: ToolRun) -> tuple[Path, Path]:
         "seconds_excluding_startup": run.seconds_excluding_startup,
         "peak_memory_bytes": run.peak_memory_bytes,
         "peak_memory_reason": run.peak_memory_reason,
+        "peak_memory_method": run.peak_memory_method,
+        "peak_memory_samples": run.peak_memory_samples,
+        "commit_count": run.commit_count,
+        "performance": performance_metrics(
+            len(run.findings),
+            run.commit_count,
+            run.seconds,
+        ),
         "container_startup_baseline_seconds": run.container_startup_baseline_seconds,
         "container_startup_baseline_samples_seconds": list(
             run.container_startup_baseline_samples

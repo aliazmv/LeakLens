@@ -5,8 +5,10 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
+import sys
 import threading
 from dataclasses import asdict
 from pathlib import Path
@@ -47,6 +49,8 @@ def test_leaklens_runner_uses_cli_subprocess_and_peak_wset(
     class FakePeakWorkingSet:
         peak_bytes = 9876
         reason = None
+        method = "psutil_process_tree_rss"
+        samples = 1
 
         def __init__(self, process_id: int) -> None:
             assert process_id == 1234
@@ -94,6 +98,39 @@ def test_leaklens_runner_uses_cli_subprocess_and_peak_wset(
     assert result.findings[0].rule == "test-rule"
     assert result.peak_memory_bytes == 9876
     assert result.peak_memory_reason is None
+    assert result.peak_memory_method == "psutil_process_tree_rss"
+    assert result.peak_memory_samples == 1
+
+
+def test_peak_working_set_sums_rss_for_process_and_child() -> None:
+    pytest.importorskip("psutil")
+    child_code = (
+        "import time; block=bytearray(32 * 1024 * 1024); "
+        "[(block.__setitem__(i, 1)) for i in range(0, len(block), 4096)]; "
+        "time.sleep(0.6)"
+    )
+    parent_code = (
+        "import subprocess,sys,time; "
+        "block=bytearray(24 * 1024 * 1024); "
+        "[(block.__setitem__(i, 1)) for i in range(0, len(block), 4096)]; "
+        f"child=subprocess.Popen([sys.executable, '-c', {child_code!r}]); "
+        "time.sleep(0.6); child.wait()"
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", parent_code],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+    with run._PeakWorkingSet(process.pid) as memory:
+        process.communicate(timeout=10)
+
+    assert process.returncode == 0
+    assert memory.peak_bytes is not None
+    assert memory.peak_bytes > 48 * 1024 * 1024
+    assert memory.method == "psutil_process_tree_rss"
+    assert memory.samples > 0
 
 
 def test_synthetic_summary_persists_only_false_negative_rule_and_file(
@@ -183,6 +220,69 @@ def test_docker_stats_container_removal_keeps_captured_peak(
     monitor._poll()
 
     assert monitor.stop() == (5 * 1024**2, None)
+    assert monitor.method == "docker_stats_polling"
+    assert monitor.samples == 1
+
+
+def test_named_docker_run_detaches_and_captures_logs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commands: list[list[str]] = []
+    launched: list[list[str]] = []
+
+    class FakeProcess:
+        returncode = 0
+
+        def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+            return "container-id\n", ""
+
+    class FakeMonitor:
+        method = "docker_stats_polling"
+        samples = 3
+
+        def __init__(self, _container_name: str) -> None:
+            pass
+
+        def start(self) -> None:
+            return None
+
+        def stop(self) -> tuple[int, None]:
+            return 4096, None
+
+    def fake_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(args)
+        if args[1] == "wait":
+            return subprocess.CompletedProcess(args, 0, "0\n", "")
+        if args[1] == "logs":
+            return subprocess.CompletedProcess(args, 0, "tool output\n", "")
+        return subprocess.CompletedProcess(args, 0, "container-id\n", "")
+
+    def fake_popen(args: list[str], **kwargs: Any) -> FakeProcess:
+        launched.append(args)
+        return FakeProcess()
+
+    monkeypatch.setattr(run.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(run.subprocess, "run", fake_run)
+    monkeypatch.setattr(run, "_DockerPeakMemory", FakeMonitor)
+    output = io.StringIO()
+
+    result = run._run_named_docker(
+        ["docker", "run", "--rm", "--name", "scan-123", "image", "git", "/repo"],
+        "scan-123",
+        "gitleaks",
+        timeout=30,
+        stdout_file=output,
+    )
+
+    assert launched == [
+        ["docker", "run", "-d", "--name", "scan-123", "image", "git", "/repo"]
+    ]
+    assert [command[1] for command in commands] == ["wait", "logs", "rm"]
+    assert output.getvalue() == "tool output\n"
+    assert result.returncode == 0
+    assert result.peak_memory_bytes == 4096
+    assert result.peak_memory_method == "docker_stats_polling"
+    assert result.peak_memory_samples == 3
 
 
 def test_normalize_leaklens_uses_existing_fingerprint() -> None:

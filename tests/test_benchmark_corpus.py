@@ -124,6 +124,9 @@ def test_public_findings_and_metrics_use_separate_outputs(tmp_path: Path) -> Non
         seconds=1.25,
         peak_memory_bytes=None,
         peak_memory_reason="docker stats returned an unparsable MemUsage value",
+        peak_memory_method="docker_stats_polling",
+        peak_memory_samples=0,
+        commit_count=5,
         seconds_excluding_startup=0.75,
         container_startup_baseline_seconds=0.5,
         container_startup_baseline_samples=(0.4, 0.5, 0.6),
@@ -146,6 +149,13 @@ def test_public_findings_and_metrics_use_separate_outputs(tmp_path: Path) -> Non
     assert summary["seconds_excluding_startup"] == 0.75
     assert summary["peak_memory_bytes"] is None
     assert summary["peak_memory_reason"] == "docker stats returned an unparsable MemUsage value"
+    assert summary["peak_memory_method"] == "docker_stats_polling"
+    assert summary["peak_memory_samples"] == 0
+    assert summary["commit_count"] == 5
+    assert summary["performance"] == {
+        "findings_per_1k_commits": 200.0,
+        "seconds_per_1k_commits": 250.0,
+    }
     assert summary["container_startup_baseline_seconds"] == 0.5
     assert summary["container_startup_baseline_samples_seconds"] == [0.4, 0.5, 0.6]
 
