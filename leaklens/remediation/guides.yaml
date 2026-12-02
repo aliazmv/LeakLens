@@ -167,3 +167,83 @@ guides:
     steps:
       - "Revoke or rotate the secret at its issuer and review access logs."
     references: []
+  vault:
+    title: Revoke the HashiCorp Vault token
+    steps:
+      - "Use `vault token revoke` or Vault UI/API to revoke the leaked token and any child tokens it created."
+      - "Review Vault audit-device logs for authentication and secret access since the first-seen date."
+      - "Rotate dynamic or static secrets accessed by the token and replace CI credentials with short-lived, least-privilege tokens or AppRole/JWT/OIDC authentication."
+    references:
+      - https://developer.hashicorp.com/vault/docs/concepts/tokens
+  doppler:
+    title: Revoke the Doppler token
+    steps:
+      - "In Doppler, revoke the leaked personal, service-account or service token from the relevant dashboard scope and create a replacement."
+      - "Review Doppler audit logs for config reads and changes made with the token since the first-seen date."
+      - "Use a scoped service token for the target config or Doppler OIDC where supported instead of a long-lived personal token."
+    references:
+      - https://docs.doppler.com/docs/service-tokens
+  digitalocean:
+    title: Revoke the DigitalOcean API token
+    steps:
+      - "In the DigitalOcean Control Panel, open API > Tokens and delete or revoke the leaked personal access token."
+      - "Review account audit logs and API activity for unexpected resource, billing or access-key changes since the first-seen date."
+      - "Create a replacement token with the narrowest custom scopes and a short expiration, and store it in a secrets manager."
+    references:
+      - https://docs.digitalocean.com/reference/api/create-personal-access-token/
+  huggingface:
+    title: Revoke the Hugging Face token
+    steps:
+      - "Open Hugging Face Settings -> Access Tokens, delete the exposed token and refresh or create a replacement token."
+      - "Audit private repository and organization activity for unexpected reads or writes since the first-seen date."
+      - "Use a fine-grained token with the least repository and permission scope required."
+    references:
+      - https://huggingface.co/docs/hub/en/security-tokens
+  mailgun:
+    title: Rotate the Mailgun API key
+    steps:
+      - "In the Mailgun Control Panel, open API Security and revoke or delete the leaked Account or Domain API key."
+      - "Review Mailgun message activity and domain, route and webhook changes since the first-seen date."
+      - "Create a replacement key with the narrowest role or domain scope and store it in a secrets manager."
+    references:
+      - https://help.mailgun.com/hc/en-us/articles/203380100-Where-can-I-find-my-API-keys-and-SMTP-credentials
+  datadog:
+    title: Revoke the Datadog API key
+    steps:
+      - "Open Datadog Organization Settings -> API Keys, revoke the leaked key and create a replacement key."
+      - "Review Audit Trail and API activity for unexpected role, team or resource changes since the first-seen date."
+      - "Store the replacement key in a secrets manager and prefer scoped application or service credentials where appropriate."
+    references:
+      - https://docs.datadoghq.com/account_management/api-app-keys/
+  heroku:
+    title: Revoke the Heroku API token
+    steps:
+      - "Revoke the leaked authorization and create a replacement token through the Heroku CLI or account authorization settings."
+      - "Review Heroku audit logs and application activity for unexpected deployments, config-variable changes or add-on activity."
+      - "Use short-lived credentials or least-privilege authorizations where possible and store replacements in a secrets manager."
+    references:
+      - https://devcenter.heroku.com/articles/platform-api-quickstart
+  sentry:
+    title: Revoke the Sentry auth token
+    steps:
+      - "Open Sentry Developer Settings -> Auth Tokens, revoke the leaked organization or personal token and create a replacement."
+      - "Review Sentry organization audit logs and API activity for unexpected project, release or source-map operations."
+      - "Use a separate, least-privilege organization token for each CI workflow and store it in a secrets manager."
+    references:
+      - https://docs.sentry.io/security-legal-pii/security/token-formats/
+  cloudflare:
+    title: Roll the Cloudflare API credential
+    steps:
+      - "Open Cloudflare My Profile -> API Tokens or Manage Account -> API Tokens and revoke or roll the leaked credential."
+      - "Review Cloudflare Audit Logs for account, zone, DNS or firewall changes since the first-seen date."
+      - "Create a replacement with the least account or zone permissions, IP restrictions and an expiration where possible."
+    references:
+      - https://developers.cloudflare.com/fundamentals/api/get-started/create-token/
+  atlassian:
+    title: Revoke the Atlassian API token
+    steps:
+      - "Sign in to Atlassian Account Security and revoke the leaked API token from id.atlassian.com/manage-profile/security/api-tokens."
+      - "Review Atlassian account, Jira and Confluence audit activity for unexpected access since the first-seen date."
+      - "Create a replacement token with an appropriate expiration and scoped access, and store it in a secrets manager."
+    references:
+      - https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/

@@ -5,7 +5,9 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 
 from __future__ import annotations
 
+import base64
 import random
+import textwrap
 
 import pytest
 
@@ -60,6 +62,23 @@ def test_real_looking_values_are_not_placeholders() -> None:
     assert not is_placeholder(fakes.password(random.Random(9)))
 
 
+def test_short_placeholder_markers_match_whole_tokens() -> None:
+    for placeholder in (
+        "acar",
+        "sizin-key-burada",
+        "senin-token",
+        "numune",
+        "ornek",
+    ):
+        assert is_placeholder(placeholder)
+
+    token = fakes.make("gitlab-pat", seed=2026)
+    token = token[:10] + "acar" + token[14:]
+    assert "acar" in token.lower()
+    findings = _scan([f'GITLAB_TOKEN="{token}"'])
+    assert [finding.rule.id for finding in findings] == ["gitlab-pat"]
+
+
 def test_code_reference_and_helpers() -> None:
     assert looks_like_code_reference("os.environ['X']")
     assert looks_like_code_reference("self.password")
@@ -86,6 +105,75 @@ def test_masking_never_reveals_full_secret() -> None:
 
 def _scan(lines: list[str], path: str = "app/settings.py", cfg: LeakLensConfig | None = None):
     return DetectionPipeline(cfg).scan(path, list(enumerate(lines, start=1)))
+
+
+def _generated_putty_key() -> tuple[list[str], range, int]:
+    rng = random.Random(20261202)
+
+    def fake_b64(size: int) -> str:
+        return base64.b64encode(
+            bytes(rng.getrandbits(8) for _ in range(size))
+        ).decode("ascii")
+
+    public = fake_b64(32)
+    private = textwrap.wrap(fake_b64(96), width=64)
+    mac = bytes(rng.getrandbits(8) for _ in range(32)).hex()
+    lines = [
+        "PuTTY-User-Key-File-2: ssh-rsa",
+        "Encryption: none",
+        "Comment: runtime-generated fixture",
+        "Public-Lines: 1",
+        public,
+        f"Private-Lines: {len(private)}",
+        *private,
+        f"Private-MAC: {mac}",
+    ]
+    private_start = 6
+    mac_line = len(lines)
+    return lines, range(private_start, mac_line), mac_line
+
+
+def test_putty_private_lines_detected_without_private_mac_entropy() -> None:
+    lines, private_block, mac_line = _generated_putty_key()
+    pipeline = DetectionPipeline()
+    numbered_lines = list(enumerate(lines, start=1))
+    raw_matches = pipeline.raw_matches(numbered_lines)
+    findings = pipeline.scan("keys/generated.ppk", numbered_lines)
+    private_key_found = any(
+        finding.rule.id == "private-key" and finding.line_no in private_block
+        for finding in findings
+    )
+    private_mac_entropy_found = any(
+        finding.rule.id == "generic-high-entropy" and finding.line_no == mac_line
+        for finding in findings
+    )
+    failures = []
+    if not private_key_found:
+        failures.append("Private-Lines block was not reported as private-key")
+    if private_mac_entropy_found:
+        failures.append("Private-MAC was reported as generic-high-entropy")
+    if failures:
+        raw_rules = [
+            (match.rule.id, match.line_no)
+            for match in raw_matches
+            if match.line_no in private_block or match.line_no == mac_line
+        ]
+        pytest.fail(
+            f"{'; '.join(failures)}; raw rule/line pairs={raw_rules}; "
+            f"filter rejection reasons={sorted(pipeline.rejected)}"
+        )
+
+
+def test_private_mac_alone_is_not_generic_high_entropy() -> None:
+    rng = random.Random(20261203)
+    mac = bytes(rng.getrandbits(8) for _ in range(32)).hex()
+    pipeline = DetectionPipeline()
+    findings = pipeline.scan("keys/generated.ppk", [(1, f"Private-MAC: {mac}")])
+    rule_ids = [finding.rule.id for finding in findings]
+    assert "generic-high-entropy" not in rule_ids, (
+        "Private-MAC-only line was reported as generic-high-entropy; "
+        f"observed rules={rule_ids}, rejection reasons={sorted(pipeline.rejected)}"
+    )
 
 
 def test_pipeline_finds_and_filters() -> None:
@@ -145,7 +233,7 @@ def test_allowlist_and_excludes() -> None:
     cfg2 = LeakLensConfig(allowlist=AllowlistSettings(rules=["github-pat"]))
     assert _scan([f'T = "{gh}"'], cfg=cfg2) == []
     assert _scan([f'T = "{gh}"'], path="node_modules/x/index.js") == []
-    cfg3 = LeakLensConfig(min_confidence=0.99)
+    cfg3 = LeakLensConfig(min_confidence=1.0)  # above the 0.99 cap
     assert _scan([f'T = "{gh}"'], cfg=cfg3) == []
 
 
@@ -334,6 +422,20 @@ def test_names_paths_templates_and_code_are_not_secrets() -> None:
     ]
     for line in negatives:
         assert _ids([line], path="deploy/values.yaml") == [], line
+
+
+def test_value_repeating_a_word_of_its_key_is_a_label() -> None:
+    # test fixtures: the value names the field it fills
+    assert _ids(['    secret_masked="masked",'], path="tests/test_risk.py") == []
+    assert _ids(["api_key_status: status"], path="deploy/values.yaml") == []
+    # a random value under the same key is still a secret
+    ent = fakes.high_entropy(random.Random(53))
+    assert "generic-password" in _ids([f'secret_masked = "{ent}"'])
+    # under a password key the echoed word can be a real weak password
+    # (built at runtime so LeakLens' own self-scan does not report this fixture)
+    word = "back" + "up"
+    weak = f"db_password_{word} = {chr(34)}{word}{chr(34)}"
+    assert "generic-password" in _ids([weak], path="config/db.ini")
 
 
 def test_other_tools_not_a_secret_comments_only_silence_generic_rules() -> None:

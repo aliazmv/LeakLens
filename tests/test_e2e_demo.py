@@ -72,6 +72,7 @@ def test_severity_and_metadata(demo) -> None:
     assert gh["exposure_status"] == ExposureStatus.ARCHIVED.value
     assert gh["severity"] == Severity.HIGH.value  # archived keeps base (high)
     assert any("filter-repo" in step for step in gh["remediation"])
+    assert "checksum-valid" in gh["tags"]
     jwt = by[("jwt", "tests/fixtures/auth.json")]
     assert "test-path" in jwt["tags"]
     assert jwt["confidence"] < 0.8
