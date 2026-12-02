@@ -76,6 +76,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: Acts as the user on GitHub within the token scopes, typically read/write to all their private repositories, which enables source theft and supply-chain tampering.
 
   - id: github-fine-grained-pat
@@ -98,6 +99,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: OAuth token acting as a user for an OAuth app, with the scopes that user granted.
 
   - id: github-app-token
@@ -109,6 +111,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: Installation or user token of a GitHub App; grants the App's repository and organization permissions until it expires.
 
   - id: github-refresh-token
@@ -120,6 +123,7 @@ rules:
     confidence: 0.95
     priority: 100
     remediation_key: github
+    checksum: github
     impact: Can mint new GitHub App user access tokens.
 
   - id: gitlab-pat
@@ -142,6 +146,7 @@ rules:
     confidence: 0.9
     priority: 100
     remediation_key: package-registry
+    checksum: github
     impact: Can publish malicious versions of every npm package the owner maintains (supply-chain attack).
 
   - id: pypi-token

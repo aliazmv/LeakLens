@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from leaklens.config import LeakLensConfig
+from leaklens.detectors.checksums import github_checksum_status
 from leaklens.detectors.entropy import EntropyDetector, shannon_entropy
 from leaklens.detectors.filters import FindingFilter
 from leaklens.detectors.regex import RawMatch, Rule, RuleEngine, default_rules
@@ -90,7 +91,9 @@ class DetectionPipeline:
                 self.rejected[decision.reason] = self.rejected.get(decision.reason, 0) + 1
                 continue
             confidence = max(0.05, min(1.0, m.rule.confidence + decision.confidence_delta))
-            if confidence < self.config.min_confidence:
+
+            is_checksum_invalid = "checksum-invalid" in decision.tags
+            if not is_checksum_invalid and confidence < self.config.min_confidence:
                 self.rejected["min-confidence"] = self.rejected.get("min-confidence", 0) + 1
                 continue
             if m.rule.detector == "pem":

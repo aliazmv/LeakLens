@@ -14,6 +14,8 @@ import random
 import string
 from collections.abc import Callable
 
+from leaklens.detectors.checksums import github_crc32_base62
+
 ALNUM = string.ascii_letters + string.digits
 B64 = ALNUM + "+/"
 URLSAFE = ALNUM + "-_"
@@ -46,8 +48,17 @@ def aws_secret_access_key(rng: random.Random) -> str:
 
 
 def github_pat(rng: random.Random) -> str:
-    """Fake classic GitHub personal access token."""
-    return "gh" + "p_" + _mixed(rng, ALNUM, 36)
+    """Fake classic GitHub personal access token with a valid checksum."""
+    entropy = _mixed(rng, ALNUM, 30)
+    return "gh" + "p_" + entropy + github_crc32_base62(entropy)
+
+
+def github_pat_invalid_checksum(rng: random.Random) -> str:
+    """Fake classic GitHub PAT with one changed final checksum character."""
+    entropy = _mixed(rng, ALNUM, 30)
+    checksum = github_crc32_base62(entropy)
+    replacement = "0" if checksum[-1] != "0" else "1"
+    return "gh" + "p_" + entropy + checksum[:-1] + replacement
 
 
 def github_fine_grained(rng: random.Random) -> str:
@@ -116,8 +127,9 @@ def anthropic_key(rng: random.Random) -> str:
 
 
 def npm_token(rng: random.Random) -> str:
-    """Fake npm token."""
-    return "np" + "m_" + _mixed(rng, ALNUM, 36)
+    """Fake npm access token with a valid checksum."""
+    entropy = _mixed(rng, ALNUM, 30)
+    return "np" + "m_" + entropy + github_crc32_base62(entropy)
 
 
 def jwt(rng: random.Random) -> str:
