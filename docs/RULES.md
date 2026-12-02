@@ -24,6 +24,7 @@ leaklens rules list --category vcs-token
   base_severity: high                  # low | medium | high | critical
   confidence: 0.95                     # prior that a match is real (0..1)
   entropy_min: 3.5                     # optional: discard matches below this entropy
+  checksum: github                     # optional: validate the GitHub/npm CRC32 checksum
   priority: 100                        # overlap resolution; provider rules 100, generic 10
   remediation_key: github              # key in leaklens/remediation/guides.yaml
   impact: Acts as the user on GitHub ...   # what an attacker can do
@@ -156,11 +157,97 @@ four-project false-positive benchmark stays at 70 findings. Still out of scope b
 password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
 (`.pgpass`, positional `login(user, pass)` calls, bare `master.key` files).
 
-## Current rule set (37)
+## Checksum validation
+
+Some providers build a checksum into every token, so a scanner can tell a real token format
+from a look-alike without calling the provider's API (offline, no network, no rate limit).
+
+**Rules with `checksum: github`:** `github-pat`, `github-oauth-token`, `github-app-token`,
+`github-refresh-token`, `npm-token`.
+
+**Format:** `<prefix>` + 30 random characters + 6-character checksum. The checksum is the
+CRC32 of the 30 random characters, encoded in Base62 (`0-9A-Za-z`) and left-padded with `0` to
+six characters. Implementation: `leaklens/detectors/checksums.py`.
+
+**What LeakLens does with the result** (`leaklens/detectors/pipeline.py`):
+
+| Checksum | Confidence | Tag | Severity | CI gate |
+|---|---|---|---|---|
+| valid | raised to 0.99 (path adjustments for `tests/`, `docs/` still apply) | `checksum-valid` | normal policy | can fail the gate |
+| invalid | 0.3 | `checksum-invalid` | `low` | never fails `--fail-on medium` or `high` |
+| not applicable (other prefix or length) | unchanged | none | normal policy | unchanged |
+
+An invalid checksum means the provider never issued this value: it is a test fixture, a
+truncated copy or a typo. It is still reported (and kept even below `min_confidence`) so a
+reviewer can see it, but at `low` severity it does not block a merge. The gate in
+`leaklens/reporting/policy.py` is unchanged; the effect comes from the severity policy in
+`leaklens/scoring/severity.py`. If the same value is found in a breach corpus or verified live,
+it is `critical` regardless of the checksum.
+
+**Sources:**
+- GitHub: the token prefixes and the presence of a 32-bit checksum are documented in
+  "Behind GitHub's new authentication token formats" (GitHub Blog, 2021):
+  https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/
+- npm: the `npm_` token format with the same checksum design is announced in
+  "npm has a new access token format" (GitHub Changelog, 2021):
+  https://github.blog/changelog/2021-09-23-npm-has-a-new-access-token-format/
+- Neither post publishes the exact encoding (CRC32, Base62, six characters). That construction
+  is the one other secret scanners use. The unit tests in `tests/test_checksums.py` check that
+  the implementation is consistent (padding, length, a changed last character fails), but they
+  build their tokens with the same function, so they do not prove it matches GitHub. **To do:**
+  confirm with one real, already-revoked GitHub PAT that `github_checksum_status()` returns
+  `True`, and record the result here (never commit the token itself).
+
+## Official provider format sources
+
+- **HashiCorp Vault token:** service, batch and recovery tokens use `hvs.`, `hvb.` and
+  `hvr.` prefixes followed by at least 24 randomly generated characters.
+  Official source: https://developer.hashicorp.com/vault/docs/concepts/tokens
+- **Doppler token:** Official docs confirm the `dp.st.` service-token prefix and show
+  `dp.st.<config>.<token>`-style values. The exact `dp.pt.` and `dp.sa.` formats,
+  suffix lengths and character constraints were not confirmed in the official pages
+  inspected here, so they use an additional conservative 20–128 character suffix range.
+  Official source: https://docs.doppler.com/docs/service-tokens
+- **DigitalOcean token:** Format confidence is low for exact prefixes. Official DigitalOcean
+  documentation confirms personal API/OAuth access tokens and links to token management, but
+  the inspected official pages do not publish the `dop_v1_`, `doo_v1_`, or `dor_v1_` prefixes
+  or a 64-character hexadecimal suffix. Official source for token creation and management:
+  https://docs.digitalocean.com/reference/api/create-personal-access-token/
+- **Hugging Face token:** Official docs confirm the `hf_` prefix for user/OAuth access tokens
+  and recommend revoking or refreshing exposed tokens. They do not publish a fixed suffix
+  length or alphabet; the common 34-character length is therefore represented with a
+  conservative 34–64 alphabetic-character range rather than being presented as official.
+  Official source: https://huggingface.co/docs/hub/en/security-tokens
+- **Datadog API key:** Format confidence is low. The official page confirms Datadog API
+  keys and their management, but does not publish a 32-hex-character format. This rule therefore
+  requires a nearby `datadog` or `dd_api_key` context and uses the existing context mechanism.
+  Official source: https://docs.datadoghq.com/account_management/api-app-keys/
+- **Heroku token:** Format confidence is medium. The official page confirms the `HRKU-`
+  prefix and provides an example token, but does not publish an exact suffix length or a
+  formal allowed-character set. The rule uses a conservative 40–80 character suffix range.
+  Official source: https://devcenter.heroku.com/articles/platform-api-quickstart
+- **Sentry organization auth token:** Format confidence is high for the documented prefix and
+  structure. The official format is `sntrys_` plus a base64 payload, an underscore, and a
+  43-character base64 secret. It also states that organization tokens run about 180–250 characters
+  and that payload length varies, so the payload is bounded to 20–220 characters to avoid
+  over-matching while covering the documented full-token range. Official source:
+  https://docs.sentry.io/security-legal-pii/security/token-formats/
+- **Cloudflare API credential:** Format confidence is medium-high for the official prefixes,
+  and medium for the total suffix length. The official page confirms `cfk_`, `cfut_`, and
+  `cfat_`, plus a structure of 40 characters followed by a checksum. It does not publish the
+  checksum length or checksum character set, so the rule uses a conservative 40–80 character
+  suffix range after the prefix. Official source:
+  https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/
+- **Atlassian API token:** Format confidence is low. Atlassian's official documentation says
+  API token length varies, but does not publish the `ATATT3` prefix. The prefix is widely observed
+  rather than officially documented. The rule uses a bounded 40–250 character suffix and allows `=`.
+  Official source: https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/
+
+## Current rule set (47)
 
 AWS access key id, AWS secret access key, Azure storage connection string, Google API key,
 GitHub PAT / fine-grained PAT / OAuth / App / refresh tokens, GitLab PAT, npm token, PyPI
-token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
+token, HashiCorp Vault token, Doppler token, DigitalOcean token, Hugging Face token, Mailgun API key, Datadog API key, Heroku token, Sentry organization auth token, Cloudflare API credential and Atlassian API token, Stripe live / restricted / test keys, Slack token, Slack webhook, Discord webhook,
 Telegram bot token, Twilio API key / auth token, SendGrid key, Square access token and
 OAuth secret, Shopify tokens, OpenAI key (current, legacy and `sk-` with OpenAI context),
 Anthropic key, JWT, PEM private keys (RSA/EC/DSA/OPENSSH/ENCRYPTED/PGP), database
@@ -168,3 +255,8 @@ URIs with credentials, credentials in other URLs (`https://user:pass@host`, git 
 store), npm `_auth` / `_authToken` in `.npmrc`, passwords in XML elements (FileZilla,
 IDE configs), generic password/secret assignments, and the generic high-entropy
 detector.
+
+- **Mailgun API key:** Format confidence is low for the exact legacy format. The official
+  page confirms Mailgun Account and Domain API keys and key creation/revocation, but it does
+  not publish the `key-` plus 32-hex-character pattern in the inspected page. Official source:
+  https://help.mailgun.com/hc/en-us/articles/203380100-Where-can-I-find-my-API-keys-and-SMTP-credentials

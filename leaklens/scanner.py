@@ -310,7 +310,11 @@ class Scanner:
                     commit_date=o.first_date,
                     entropy=o.cand.entropy,
                     confidence=o.cand.confidence,
-                    severity=compute_severity(rule.base_severity, exposure),
+                    severity=compute_severity(
+                        rule.base_severity,
+                        exposure,
+                        checksum_invalid="checksum-invalid" in o.cand.tags,
+                    ),
                     exposure_status=exposure,
                     impact=describe_impact(
                         rule.impact, exposure, radius, o.first_sha, head_locs,
@@ -402,7 +406,11 @@ class Scanner:
         rule = self.pipeline.engine.rule(finding.rule_id)
         base = rule.base_severity if rule else finding.severity
         finding.severity = compute_severity(
-            base, finding.exposure_status, finding.breach_status, finding.verification
+            base,
+            finding.exposure_status,
+            finding.breach_status,
+            finding.verification,
+            checksum_invalid="checksum-invalid" in finding.tags,
         )
         finding.impact = describe_impact(
             rule.impact if rule else "",

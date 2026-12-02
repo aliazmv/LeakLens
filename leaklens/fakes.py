@@ -14,6 +14,8 @@ import random
 import string
 from collections.abc import Callable
 
+from leaklens.detectors.checksums import github_crc32_base62
+
 ALNUM = string.ascii_letters + string.digits
 B64 = ALNUM + "+/"
 URLSAFE = ALNUM + "-_"
@@ -46,8 +48,17 @@ def aws_secret_access_key(rng: random.Random) -> str:
 
 
 def github_pat(rng: random.Random) -> str:
-    """Fake classic GitHub personal access token."""
-    return "gh" + "p_" + _mixed(rng, ALNUM, 36)
+    """Fake classic GitHub personal access token with a valid checksum."""
+    entropy = _mixed(rng, ALNUM, 30)
+    return "gh" + "p_" + entropy + github_crc32_base62(entropy)
+
+
+def github_pat_invalid_checksum(rng: random.Random) -> str:
+    """Fake classic GitHub PAT with one changed final checksum character."""
+    entropy = _mixed(rng, ALNUM, 30)
+    checksum = github_crc32_base62(entropy)
+    replacement = "0" if checksum[-1] != "0" else "1"
+    return "gh" + "p_" + entropy + checksum[:-1] + replacement
 
 
 def github_fine_grained(rng: random.Random) -> str:
@@ -116,8 +127,9 @@ def anthropic_key(rng: random.Random) -> str:
 
 
 def npm_token(rng: random.Random) -> str:
-    """Fake npm token."""
-    return "np" + "m_" + _mixed(rng, ALNUM, 36)
+    """Fake npm access token with a valid checksum."""
+    entropy = _mixed(rng, ALNUM, 30)
+    return "np" + "m_" + entropy + github_crc32_base62(entropy)
 
 
 def jwt(rng: random.Random) -> str:
@@ -174,6 +186,59 @@ def openai_context_key(rng: random.Random) -> str:
     return "s" + "k-" + _mixed(rng, ALNUM, 48)
 
 
+def vault_token(rng: random.Random) -> str:
+    """Fake HashiCorp Vault service token."""
+    return "hv" + "s." + _mixed(rng, URLSAFE, 24)
+
+
+def doppler_token(rng: random.Random) -> str:
+    """Fake Doppler token with a config-name and token segment."""
+    return "dp" + ".st" + ".prd" + "." + _mixed(rng, URLSAFE, 32)
+
+
+def digitalocean_token(rng: random.Random) -> str:
+    """Fake DigitalOcean prefixed API token."""
+    return "dop" + "_v1_" + _rand(rng, HEX, 64)
+
+
+def huggingface_token(rng: random.Random) -> str:
+    """Fake Hugging Face user token with a runtime-generated suffix."""
+    return "hf" + "_" + _rand(rng, string.ascii_letters, 34)
+
+
+def mailgun_api_key(rng: random.Random) -> str:
+    """Fake legacy Mailgun private API key."""
+    return "key" + "-" + _rand(rng, HEX, 32)
+
+
+def datadog_api_key(rng: random.Random) -> str:
+    """Fake Datadog API key with a runtime-generated 32-hex suffix."""
+    return _rand(rng, HEX, 32)
+
+
+def heroku_token(rng: random.Random) -> str:
+    """Fake Heroku Platform API token."""
+    return "H" + "RKU-" + _mixed(rng, URLSAFE, 64)
+
+
+def sentry_org_auth_token(rng: random.Random) -> str:
+    """Fake Sentry organization auth token."""
+    payload = _rand(rng, B64, 120)
+    secret = _rand(rng, B64, 43)
+    return "sntr" + "ys_" + payload + "_" + secret
+
+
+def cloudflare_api_token(rng: random.Random) -> str:
+    """Fake Cloudflare scannable API credential."""
+    return "cf" + "ut_" + _rand(rng, ALNUM, 48)
+
+
+def atlassian_api_token(rng: random.Random) -> str:
+    """Fake Atlassian API token with a split prefix."""
+    suffix = _mixed(rng, ALNUM, 64) + "="
+    return "ATAT" + "T3" + suffix
+
+
 FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "aws-access-key-id": aws_access_key_id,
     "github-pat": github_pat,
@@ -196,6 +261,16 @@ FACTORIES: dict[str, Callable[[random.Random], str]] = {
     "npm-token": npm_token,
     "jwt": jwt,
     "database-uri": database_uri,
+    "vault-token": vault_token,
+    "doppler-token": doppler_token,
+    "digitalocean-token": digitalocean_token,
+    "huggingface-token": huggingface_token,
+    "mailgun-api-key": mailgun_api_key,
+    "datadog-api-key": datadog_api_key,
+    "heroku-token": heroku_token,
+    "sentry-org-auth-token": sentry_org_auth_token,
+    "cloudflare-api-token": cloudflare_api_token,
+    "atlassian-api-token": atlassian_api_token,
 }
 
 

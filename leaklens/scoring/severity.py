@@ -10,6 +10,9 @@ Severity policy
 3. **Archived** (history only): at least ``medium``, because the history is
    still public to anyone with a clone.
 4. Found in a public breach corpus, or verified live: ``critical``.
+5. Provider checksum does not match (``checksum-invalid``): ``low``. The value has the
+   token's shape but the provider would never have issued it, so it is reported for review
+   and never fails a ``--fail-on medium/high`` gate. Rule 4 still wins.
 """
 
 from __future__ import annotations
@@ -30,10 +33,13 @@ def compute_severity(
     exposure: ExposureStatus,
     breach: BreachStatus = BreachStatus.UNKNOWN,
     verification: VerificationStatus = VerificationStatus.NOT_CHECKED,
+    checksum_invalid: bool = False,
 ) -> Severity:
     """Apply the LeakLens severity policy (see module docstring)."""
     if breach == BreachStatus.FOUND or verification == VerificationStatus.LIVE:
         return Severity.CRITICAL
+    if checksum_invalid:
+        return Severity.LOW
     if exposure == ExposureStatus.ACTIVE:
         return base.raised(1)
     return base.at_least(Severity.MEDIUM)

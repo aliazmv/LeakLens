@@ -55,6 +55,7 @@ class Rule:
     #: platform words; when set, one must also occur in the line (cuts dummy look-alikes)
     context: tuple[str, ...] = ()
     detector: str = "regex"
+    checksum: str | None = None
     confidence: float = 0.8
     entropy_min: float | None = None
     priority: int = 50
@@ -110,6 +111,7 @@ def _rule_from_dict(d: dict[str, Any]) -> Rule:
         remediation_key=str(d.get("remediation_key", "generic")),
         impact=str(d.get("impact", "")).strip(),
         compiled=compiled,
+        checksum=str(d["checksum"]) if d.get("checksum") is not None else None,
     )
 
 
