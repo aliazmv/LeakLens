@@ -118,6 +118,8 @@ def _parse_public(value: Any) -> tuple[PublicRepo, ...]:
         context = f"public[{index}]"
         entry = _as_mapping(raw_entry, context)
         name = _required_string(entry, "name", context)
+        if "/" in name or "\\" in name or ".." in name:
+            raise ValueError(f"{context}.name must not contain path separators or '..'")
         if _NAME_PATTERN.fullmatch(name) is None:
             raise ValueError(f"{context}.name must be a filesystem-safe name")
         url = _required_string(entry, "url", context)

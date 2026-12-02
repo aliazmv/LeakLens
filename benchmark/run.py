@@ -452,6 +452,20 @@ def _delete_other_refs(repo_path: Path) -> None:
             _run_git(["-C", str(repo_path), "update-ref", "-d", ref], "deleting repository ref")
 
 
+def _safe_rmtree(path: Path) -> None:
+    resolved_path = Path(path).resolve()
+    allowed_root = _PUBLIC_REPOS_DIR.resolve()
+    try:
+        relative_path = resolved_path.relative_to(allowed_root)
+    except ValueError as exc:
+        raise ValueError(
+            f"refusing to remove path outside benchmark/out/repos: {resolved_path}"
+        ) from exc
+    if not relative_path.parts:
+        raise ValueError("refusing to remove benchmark/out/repos itself")
+    shutil.rmtree(resolved_path)
+
+
 def fetch_public_repo(entry: PublicRepo, dest: Path) -> Path:
     """Fetch a public repository at its pinned commit with only the `bench` branch."""
     destination = Path(dest).resolve()
@@ -482,7 +496,7 @@ def fetch_public_repo(entry: PublicRepo, dest: Path) -> Path:
             f"{entry.name}: fetch-by-SHA was refused; retrying with a full clone "
             f"and pinned checkout."
         )
-        shutil.rmtree(destination)
+        _safe_rmtree(destination)
         clone = subprocess.run(
             ["git", "clone", "--no-checkout", entry.url, str(destination)],
             capture_output=True,
@@ -714,7 +728,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if repo_path.exists():
             if repo_path.is_symlink() or not repo_path.is_dir():
                 raise RuntimeError(f"refusing to replace unsafe repository path: {repo_path}")
-            shutil.rmtree(repo_path)
+            _safe_rmtree(repo_path)
         fetch_public_repo(entry, repo_path)
         for tool in args.tools:
             run = _run_tool(tool, repo_path, timeouts.get(tool))

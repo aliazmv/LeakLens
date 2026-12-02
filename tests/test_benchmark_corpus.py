@@ -91,6 +91,15 @@ def test_loader_rejects_duplicate_repository_names(tmp_path: Path) -> None:
         load_corpus(_write_corpus(tmp_path, document))
 
 
+@pytest.mark.parametrize("bad_name", ["", "../repo", "repo/name", r"repo\name", "two..dots"])
+def test_loader_rejects_unsafe_public_names(tmp_path: Path, bad_name: str) -> None:
+    document = _copy_corpus()
+    document["public"][0]["name"] = bad_name
+
+    with pytest.raises(ValueError):
+        load_corpus(_write_corpus(tmp_path, document))
+
+
 def test_loader_rejects_invalid_repo_digest(tmp_path: Path) -> None:
     document = _copy_corpus()
     document["tools"]["trufflehog"]["repo_digest"] = "trufflesecurity/trufflehog@sha512:abcd"
@@ -162,7 +171,9 @@ def test_fetch_public_repo_checks_out_full_history_on_bench(
     refuse_sha_fetch: bool,
 ) -> None:
     remote, sha = _make_local_remote(tmp_path)
-    destination = tmp_path / "checkout"
+    repo_root = tmp_path / "repos"
+    destination = repo_root / "checkout"
+    monkeypatch.setattr(run_module, "_PUBLIC_REPOS_DIR", repo_root)
     entry = PublicRepo("local-fixture", str(remote), "text", sha, "local test remote")
     original_run = subprocess.run
 
@@ -208,3 +219,32 @@ def test_fetch_public_repo_checks_out_full_history_on_bench(
     )
     if refuse_sha_fetch:
         assert "fetch-by-SHA was refused" in capsys.readouterr().out
+
+
+def test_safe_rmtree_refuses_paths_outside_public_repo_root(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside-repos"
+    outside.mkdir()
+    marker = outside / "keep.txt"
+    marker.write_text("preserve\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="outside benchmark/out/repos"):
+        run_module._safe_rmtree(outside)
+
+    assert outside.is_dir()
+    assert marker.read_text(encoding="utf-8") == "preserve\n"
+
+
+def test_safe_rmtree_refuses_public_repo_root_itself(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marker = tmp_path / "keep.txt"
+    marker.write_text("preserve\n", encoding="utf-8")
+    monkeypatch.setattr(run_module, "_PUBLIC_REPOS_DIR", tmp_path)
+
+    with pytest.raises(ValueError, match="itself"):
+        run_module._safe_rmtree(tmp_path)
+
+    assert marker.read_text(encoding="utf-8") == "preserve\n"
