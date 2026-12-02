@@ -5,7 +5,9 @@ Author/Owner: Khayyam Sharbatli (Entropy & Quality Engineer)
 
 from __future__ import annotations
 
+import base64
 import random
+import textwrap
 
 import pytest
 
@@ -86,6 +88,89 @@ def test_masking_never_reveals_full_secret() -> None:
 
 def _scan(lines: list[str], path: str = "app/settings.py", cfg: LeakLensConfig | None = None):
     return DetectionPipeline(cfg).scan(path, list(enumerate(lines, start=1)))
+
+
+def _generated_putty_key() -> tuple[list[str], range, int]:
+    rng = random.Random(20261202)
+
+    def fake_b64(size: int) -> str:
+        return base64.b64encode(
+            bytes(rng.getrandbits(8) for _ in range(size))
+        ).decode("ascii")
+
+    public = fake_b64(32)
+    private = textwrap.wrap(fake_b64(96), width=64)
+    mac = bytes(rng.getrandbits(8) for _ in range(32)).hex()
+    lines = [
+        "PuTTY-User-Key-File-2: ssh-rsa",
+        "Encryption: none",
+        "Comment: runtime-generated fixture",
+        "Public-Lines: 1",
+        public,
+        f"Private-Lines: {len(private)}",
+        *private,
+        f"Private-MAC: {mac}",
+    ]
+    private_start = 7
+    mac_line = len(lines)
+    return lines, range(private_start, mac_line), mac_line
+
+
+@pytest.mark.xfail(
+    reason=(
+        "PuTTY keys are not in the PEM-only private-key rule list; Private-MAC is "
+        "accepted as generic entropy by FindingFilter.evaluate (filters.py:538)"
+    ),
+    strict=True,
+)
+def test_putty_private_lines_detected_without_private_mac_entropy() -> None:
+    lines, private_block, mac_line = _generated_putty_key()
+    pipeline = DetectionPipeline()
+    numbered_lines = list(enumerate(lines, start=1))
+    raw_matches = pipeline.raw_matches(numbered_lines)
+    findings = pipeline.scan("keys/generated.ppk", numbered_lines)
+    private_key_found = any(
+        finding.rule.id == "private-key" and finding.line_no in private_block
+        for finding in findings
+    )
+    private_mac_entropy_found = any(
+        finding.rule.id == "generic-high-entropy" and finding.line_no == mac_line
+        for finding in findings
+    )
+    failures = []
+    if not private_key_found:
+        failures.append("Private-Lines block was not reported as private-key")
+    if private_mac_entropy_found:
+        failures.append("Private-MAC was reported as generic-high-entropy")
+    if failures:
+        raw_rules = [
+            (match.rule.id, match.line_no)
+            for match in raw_matches
+            if match.line_no in private_block or match.line_no == mac_line
+        ]
+        pytest.fail(
+            f"{'; '.join(failures)}; raw rule/line pairs={raw_rules}; "
+            f"filter rejection reasons={sorted(pipeline.rejected)}"
+        )
+
+
+@pytest.mark.xfail(
+    reason=(
+        "Private-MAC is emitted as generic entropy and accepted by "
+        "FindingFilter.evaluate (filters.py:538)"
+    ),
+    strict=True,
+)
+def test_private_mac_alone_is_not_generic_high_entropy() -> None:
+    rng = random.Random(20261203)
+    mac = bytes(rng.getrandbits(8) for _ in range(32)).hex()
+    pipeline = DetectionPipeline()
+    findings = pipeline.scan("keys/generated.ppk", [(1, f"Private-MAC: {mac}")])
+    rule_ids = [finding.rule.id for finding in findings]
+    assert "generic-high-entropy" not in rule_ids, (
+        "Private-MAC-only line was reported as generic-high-entropy; "
+        f"observed rules={rule_ids}, rejection reasons={sorted(pipeline.rejected)}"
+    )
 
 
 def test_pipeline_finds_and_filters() -> None:
