@@ -62,6 +62,23 @@ def test_real_looking_values_are_not_placeholders() -> None:
     assert not is_placeholder(fakes.password(random.Random(9)))
 
 
+def test_short_placeholder_markers_match_whole_tokens() -> None:
+    for placeholder in (
+        "acar",
+        "sizin-key-burada",
+        "senin-token",
+        "numune",
+        "ornek",
+    ):
+        assert is_placeholder(placeholder)
+
+    token = fakes.make("gitlab-pat", seed=2026)
+    token = token[:10] + "acar" + token[14:]
+    assert "acar" in token.lower()
+    findings = _scan([f'GITLAB_TOKEN="{token}"'])
+    assert [finding.rule.id for finding in findings] == ["gitlab-pat"]
+
+
 def test_code_reference_and_helpers() -> None:
     assert looks_like_code_reference("os.environ['X']")
     assert looks_like_code_reference("self.password")
@@ -111,18 +128,11 @@ def _generated_putty_key() -> tuple[list[str], range, int]:
         *private,
         f"Private-MAC: {mac}",
     ]
-    private_start = 7
+    private_start = 6
     mac_line = len(lines)
     return lines, range(private_start, mac_line), mac_line
 
 
-@pytest.mark.xfail(
-    reason=(
-        "PuTTY keys are not in the PEM-only private-key rule list; Private-MAC is "
-        "accepted as generic entropy by FindingFilter.evaluate (filters.py:538)"
-    ),
-    strict=True,
-)
 def test_putty_private_lines_detected_without_private_mac_entropy() -> None:
     lines, private_block, mac_line = _generated_putty_key()
     pipeline = DetectionPipeline()
@@ -154,13 +164,6 @@ def test_putty_private_lines_detected_without_private_mac_entropy() -> None:
         )
 
 
-@pytest.mark.xfail(
-    reason=(
-        "Private-MAC is emitted as generic entropy and accepted by "
-        "FindingFilter.evaluate (filters.py:538)"
-    ),
-    strict=True,
-)
 def test_private_mac_alone_is_not_generic_high_entropy() -> None:
     rng = random.Random(20261203)
     mac = bytes(rng.getrandbits(8) for _ in range(32)).hex()
