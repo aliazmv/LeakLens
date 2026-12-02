@@ -17,7 +17,7 @@ visible on GitHub plus reproducible tests or CI. Local, unpushed teammate work i
 | Ali Azimzada | UX/dashboard/docs originally; README later recorded Core Architect | Breach Intelligence v2, architecture and integration | `feat/breach-intel` | Heydar; Lala M. for shared model/scanner changes |
 | Lala Aliyeva | Detection Rules | Detection Rules v2 and token validation | `feat/rules-v2` | Khayyam |
 | Khayyam Sharbatli | Entropy, quality, tests and demo | Benchmarking and detection evaluation | `feat/benchmark` | Lala Aliyeva |
-| Heydar Ibrahimov | Risk and threat intelligence | Risk scoring and risk-based policy | `feature/severity-scoring` | Fizuli, Lala M., Ali for shared files |
+| Heydar Ibrahimov | Risk and threat intelligence | Risk scoring and risk-based policy | `feat/risk-score` (PR #12); older duplicate PR #3 remains open | Fizuli, Lala M., Ali for shared files |
 | Fizuli Gasimov | Reporting and CI/CD | CI/CD Integrations v2, Code Quality/JUnit, GitLab, GitHub Action, PR reporting and release engineering | `feat/ci-integrations` | Ali and Lala M. |
 
 The README role swap in `2c5d10e` changed the public role table but did not rewrite earlier module headers,
@@ -26,16 +26,16 @@ ownership is the table above; it does not claim authorship of hackathon commits.
 
 ## 2. Verified repository state
 
-Verified on 2026-12-01 after `git fetch origin`:
+Verified on 2026-12-02 after `git fetch origin` and branch CI reruns:
 
 | Area | Evidence-backed status |
 |---|---|
-| `main` | `ff8f2fc`; PR #1 branch exposure and PR #2 Fizuli task brief are merged |
-| Lala M. | Five engineering milestones and Milestone 5 documentation pushed; draft PR #4 is mergeable; Python 3.11–3.13 CI passes, but shared self-scan/Docker checks are blocked by another branch's fixture |
+| `main` | `f6e5cc1`; benchmark PR #10 and Rules v2 PR #11 are merged; main CI and Docker checks pass |
+| Lala M. | Five engineering milestones and Milestone 5 documentation pushed; draft PR #4 is mergeable; Python 3.11–3.13, self-scan and Docker checks pass after merging current `main` |
 | Ali | `feat/breach-intel` has no implementation commit beyond its base; local work may exist but is NOT VERIFIED |
-| Lala A. | `feat/rules-v2` has no implementation commit beyond its base; local work may exist but is NOT VERIFIED |
-| Heydar | PR #3 is open from `feature/severity-scoring`; substantial risk code exists, but all Python jobs and image job fail |
-| Khayyam | `feat/benchmark` contains metrics, synthetic corpus/ground truth and a three-tool runner; no PR/CI acceptance yet |
+| Lala A. | Rules v2, checksum validation, 47 rules and regression coverage merged through PR #11 with green CI |
+| Heydar | PR #12 (`feat/risk-score`) and older PR #3 are both open; both are red and require consolidation/repair before integration |
+| Khayyam | Benchmark corpus, metrics, runner and evaluation merged through PR #10 with green CI; final all-feature rerun remains |
 | Fizuli | `feat/ci-integrations` contains the merged task-brief commit only; no verified v2 implementation |
 | Releases | Hackathon releases `v0.2.0` through `v0.7.1` exist; no capstone release is authorized |
 
@@ -55,7 +55,7 @@ are routing summaries, not replacements for those briefs.
 5. SARIF, DefectDojo, HTML and dashboard baseline state.
 6. README, demo, changelog, DefectDojo note, acceptance runbook, screenshots, CI and PR review.
 
-**Implemented:** engineering items 1–5. **Remaining:** item 6, CI/review and merge.
+**Implemented:** engineering items 1–5 and item 6 documentation/acceptance runbook. **Remaining:** browser screenshots, reviews and explicit merge approval; CI is green.
 **Files:** `leaklens/{baseline,hooks,scanner,models,config,cli}.py`, `leaklens/git/history.py`,
 `leaklens/reporting/`, `leaklens/dashboard/`, hook examples and baseline/pre-commit tests.
 **Demo:** blocked fake-secret commit → baseline `New: 0` → second fake secret `New: 1` → dashboard filters.
@@ -89,7 +89,7 @@ exist; Ali and Fizuli review; PR is ready for an explicit merge decision.
 4. GitHub/npm checksum or token validation described in the original brief.
 5. RULES/README/CHANGELOG updates and false-positive review.
 
-**Implemented:** no verified v2 code.
+**Implemented and merged:** provider rules, runtime fake coverage, checksum validation, documentation and regression tests through PR #11. A final integrated false-positive review remains part of release acceptance.
 **Files:** `rules.yaml`, `regex.py`, optional `checksums.py`, `fakes.py`, guides and rule tests.
 **Dependencies:** none to start; coordinate final rule ids with Khayyam before benchmark acceptance.
 **Demo:** valid runtime fakes match; invalid/checksum-broken values do not.
@@ -105,7 +105,7 @@ exist; Ali and Fizuli review; PR is ready for an explicit merge decision.
 4. Regression tests that do not require Docker/network.
 5. Final merged-product run and `docs/EVALUATION.md`, including limitations and reproducibility.
 
-**Implemented candidate:** items 1–3 exist on the branch; acceptance is pending PR/CI and source inspection.
+**Implemented and merged:** deterministic corpus, metrics, runner, tests and evaluation documentation through PR #10. The final merged-product benchmark rerun remains pending until all capstone features are integrated.
 **Files:** top-level `benchmark/`, benchmark tests and `docs/EVALUATION.md`.
 **Dependencies:** run last after rules/risk/breach/CI integration; never persist raw competitor output.
 **Demo:** one corpus, three tools, normalized results and P/R/F1 without displaying secrets.
@@ -121,8 +121,8 @@ exist; Ali and Fizuli review; PR is ready for an explicit merge decision.
 4. Terminal, HTML, dashboard, SARIF, DefectDojo and notification integration.
 5. Stable DefectDojo identity, README/CHANGELOG and `docs/RISK.md` with examples.
 
-**Implemented candidate:** substantial work exists in PR #3. **Not accepted:** CI is red and the PR contains
-scope/history anomalies that require review.
+**Implemented candidate:** substantial work exists in PRs #3/#12. **Not accepted:** CI is red, the PRs overlap
+and their scope/history require consolidation and review.
 **Files:** `leaklens/scoring/risk.py`, shared models/scanner/config/CLI/policy/reporters/dashboard and tests.
 **Dependencies:** update onto the baseline-aware model and resolve shared-file conflicts without dropping fields.
 **Demo:** score breakdown for contrasting findings and risk thresholds 90/101.
@@ -197,11 +197,11 @@ Current snapshot after local PR #4 verification:
 | Metric | Result | Calculation / evidence |
 |---|---:|---|
 | Hackathon MVP | **100%** | v0.7.1 released with its documented MVP suite |
-| Capstone P0 verified | **26%** | 10/39 groups: Lala’s five engineering milestones plus Milestone 5 documentation; 243 tests pass |
-| Capstone candidate implementation | **46%** | 18/39: verified groups plus risk and benchmark candidates; not acceptance credit |
-| Capstone integrated | **0%** | 0/39 current assignment groups merged; branch-exposure prerequisite is merged separately |
+| Capstone P0 verified | **49%** | 19/39 groups: Lala 10, Rules v2 5, benchmark 4; the benchmark final integrated rerun is still pending |
+| Capstone candidate implementation | **62%** | 24/39: verified groups plus five risk-scoring candidate groups; red/duplicate risk PRs are not acceptance credit |
+| Capstone integrated | **23%** | 9/39 groups merged: Rules v2 5 and benchmark 4; Lala's verified branch remains unmerged |
 | Team-plan documentation | **ready** | central plan, reconciliation and six team briefs aligned; scope proposals remain explicit |
-| CI readiness | **blocked** | PR #4 Python 3.11–3.13 jobs pass; Docker and self-scan detect `feature/severity-scoring` commit `58f54408` because the workflows fetch all refs; SARIF upload also lacks integration permission; PR #3 is red and benchmark has no PR |
+| CI readiness | **partial** | `main`, PR #4 and PR #5 branch reruns pass Python 3.11–3.13 and self-scan; PR #4 Docker passes. Risk PRs #3/#12 remain red; SARIF upload emits a non-blocking integration-permission annotation |
 | Demo readiness | **local pass** | synthetic hook/baseline runbook passed; browser screenshots remain manual |
 | Release readiness | **not ready** | features unmerged, release workflow absent, distribution-name decision open |
 
@@ -211,12 +211,12 @@ Update these figures only when acceptance groups meet their evidence rule.
 
 | Member | Completed | Remaining | Current blocker | Immediate next task |
 |---|---|---|---|---|
-| Lala Maharramli | Five engineering milestones, Milestone 5 docs, local acceptance and green Python CI | Screenshots, reviews and shared CI blocker resolution | All-ref scan sees `58f54408`; SARIF upload permission fails | Capture screenshots and obtain Ali/Fizuli reviews; coordinate CI correction without weakening scanning |
+| Lala Maharramli | Five engineering milestones, Milestone 5 docs, local acceptance, full green branch CI and Docker | Screenshots, reviews and explicit merge approval | No code/CI blocker; PR #4 remains draft pending evidence/review | Capture screenshots and obtain Ali/Fizuli reviews |
 | Ali Azimzada | Hackathon/core integration history; current brief prepared | Full Breach Intelligence v2 | No verified feature commit; shared model dependency | Synchronize branch and implement rule flag/count + tests first |
-| Lala Aliyeva | Original rule engine ownership; current brief prepared | Rules v2 + checksum + tests/docs | No verified feature commit | Implement one provider end-to-end, then repeat |
-| Khayyam Sharbatli | Metrics, synthetic corpus and runner candidates | PR/CI, review, evaluation doc, final rerun | Must measure final integrated product | Open focused PR, verify unit tests, document current gaps |
-| Heydar Ibrahimov | Risk implementation candidate in PR #3 | Repair CI/scope, replace or safely construct the flagged synthetic fixture, sync shared files, review/docs | PR #3 CI red; commit `58f54408` breaks all-ref scans across unrelated PRs | Fix the fixture and Ruff failures without weakening detection; re-run all checks |
-| Fizuli Gasimov | Hackathon reporting/CI foundation; v2 brief | Full v2 implementation and shared workflow repair | All-ref checkout contaminates PR scans; SARIF upload lacks permission; package name later | Fix CI ref scope/permissions, then start Code Quality/JUnit reporters and security tests |
+| Lala Aliyeva | Rules v2, checksum validation, provider coverage, tests and docs merged in PR #11 | Final integrated false-positive review | No current implementation blocker | Review final integrated benchmark/rule results before release |
+| Khayyam Sharbatli | Benchmark corpus, metrics, runner, tests and evaluation merged in PR #10 | Final rerun against the fully integrated product | Remaining feature branches are not merged | Preserve the merged benchmark and schedule the final measurement last |
+| Heydar Ibrahimov | Risk implementation candidate in PRs #3/#12 | Consolidate duplicate PRs, repair CI/scope, sync shared files, review/docs | Both risk PRs are red and overlap | Choose the canonical PR with the team lead, update from main, fix tests/Ruff and rerun all checks |
+| Fizuli Gasimov | Hackathon reporting/CI foundation; v2 brief | Full v2 implementation and SARIF warning cleanup | Final feature interfaces are still settling; SARIF upload emits a permission annotation; package name later | Add required safe permissions/Action upgrade in a focused CI change, then implement Code Quality/JUnit reporters |
 
 ## 8. Final quality gates and future backlog
 

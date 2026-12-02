@@ -107,7 +107,7 @@ yeni `leaklens/baseline.py`, yeni `leaklens/hooks.py`, `leaklens/git/history.py`
 - [x] Demo repo-da baseline create, sonra scan: `New: 0`, gate PASSED, exit 0
 - [x] Demo repo-ya yeni fake secret commit edib scan: `New: 1`, gate FAILED
 - [ ] Dashboard-da "New only" filtri və **branch exposure detail-i brauzerdə** yoxlanıb (screenshot PR-a əlavə olunub)
-- [x] README, DEMO.md, CHANGELOG yenilənib; branch-isolated self-scan PASSED
+- [x] README, DEMO.md, CHANGELOG yenilənib; branch-isolated və GitHub self-scan PASSED
 
 ### Verification record (2026-12-01)
 
@@ -117,8 +117,8 @@ yeni `leaklens/baseline.py`, yeni `leaklens/hooks.py`, `leaklens/git/history.py`
 - Synthetic acceptance: blocked commit exit 1 and HEAD unchanged; baseline `New: 0` exit 0;
   second finding `New: 1` exit 1.
 - Single-branch clone self-scan: PASSED at `--fail-on high`.
-- All-ref local self-scan: blocked by `feature/severity-scoring` commit `58f54408`, which contains a
-  high-severity password-like test value. This is Heydar's branch and is not allowlisted or modified here.
+- 2026-12-02 `main` sync-dən sonra GitHub Python 3.11–3.13, self-scan və Docker smoke check-ləri PASSED;
+  əvvəlki `58f54408` false-positive blocker-i `main`-dəki düzəlişlə aradan qalxıb.
 - `pre-commit try-repo` reached the hook but Windows Application Control blocked its generated launcher
   (`WinError 4551`). Direct installed-hook execution through `python -m leaklens` passed.
 - Browser screenshots remain manual; exact capture steps are in `docs/DEMO.md` §6A.
