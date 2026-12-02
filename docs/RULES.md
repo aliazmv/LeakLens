@@ -24,6 +24,7 @@ leaklens rules list --category vcs-token
   base_severity: high                  # low | medium | high | critical
   confidence: 0.95                     # prior that a match is real (0..1)
   entropy_min: 3.5                     # optional: discard matches below this entropy
+  checksum: github                     # optional: validate the GitHub/npm CRC32 checksum
   priority: 100                        # overlap resolution; provider rules 100, generic 10
   remediation_key: github              # key in leaklens/remediation/guides.yaml
   impact: Acts as the user on GitHub ...   # what an attacker can do
@@ -155,6 +156,47 @@ Result: files found **22 -> 28 of 43 (51% -> 65%)**, false positives **1 -> 0**,
 four-project false-positive benchmark stays at 70 findings. Still out of scope by design:
 password hashes (`/etc/shadow`, `.htpasswd`), and formats without a key name
 (`.pgpass`, positional `login(user, pass)` calls, bare `master.key` files).
+
+## Checksum validation
+
+Some providers build a checksum into every token, so a scanner can tell a real token format
+from a look-alike without calling the provider's API (offline, no network, no rate limit).
+
+**Rules with `checksum: github`:** `github-pat`, `github-oauth-token`, `github-app-token`,
+`github-refresh-token`, `npm-token`.
+
+**Format:** `<prefix>` + 30 random characters + 6-character checksum. The checksum is the
+CRC32 of the 30 random characters, encoded in Base62 (`0-9A-Za-z`) and left-padded with `0` to
+six characters. Implementation: `leaklens/detectors/checksums.py`.
+
+**What LeakLens does with the result** (`leaklens/detectors/pipeline.py`):
+
+| Checksum | Confidence | Tag | Severity | CI gate |
+|---|---|---|---|---|
+| valid | raised to 0.99 (path adjustments for `tests/`, `docs/` still apply) | `checksum-valid` | normal policy | can fail the gate |
+| invalid | 0.3 | `checksum-invalid` | `low` | never fails `--fail-on medium` or `high` |
+| not applicable (other prefix or length) | unchanged | none | normal policy | unchanged |
+
+An invalid checksum means the provider never issued this value: it is a test fixture, a
+truncated copy or a typo. It is still reported (and kept even below `min_confidence`) so a
+reviewer can see it, but at `low` severity it does not block a merge. The gate in
+`leaklens/reporting/policy.py` is unchanged; the effect comes from the severity policy in
+`leaklens/scoring/severity.py`. If the same value is found in a breach corpus or verified live,
+it is `critical` regardless of the checksum.
+
+**Sources:**
+- GitHub: the token prefixes and the presence of a 32-bit checksum are documented in
+  "Behind GitHub's new authentication token formats" (GitHub Blog, 2021):
+  https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/
+- npm: the `npm_` token format with the same checksum design is announced in
+  "npm has a new access token format" (GitHub Changelog, 2021):
+  https://github.blog/changelog/2021-09-23-npm-has-a-new-access-token-format/
+- Neither post publishes the exact encoding (CRC32, Base62, six characters). That construction
+  is the one other secret scanners use. The unit tests in `tests/test_checksums.py` check that
+  the implementation is consistent (padding, length, a changed last character fails), but they
+  build their tokens with the same function, so they do not prove it matches GitHub. **To do:**
+  confirm with one real, already-revoked GitHub PAT that `github_checksum_status()` returns
+  `True`, and record the result here (never commit the token itself).
 
 ## Official provider format sources
 
