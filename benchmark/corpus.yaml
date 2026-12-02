@@ -1,0 +1,69 @@
+tools:
+  gitleaks:
+    image: zricethezav/gitleaks:v8.30.1
+    version: v8.30.1
+    repo_digest: zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  trufflehog:
+    image: trufflesecurity/trufflehog:3.100.1
+    version: 3.100.1
+    repo_digest: trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
+synthetic:
+  - name: demo
+    seed: 2026
+  - name: noisy
+    seed: 0
+  - name: history
+    seed: 0
+  - name: providers
+    seed: 0
+public:
+  - name: leaky-repo
+    url: https://github.com/Plazmaz/leaky-repo.git
+    language: Python
+    sha: 2e951359cac53addbee56437da3ffb546e3dfe24
+    note: Purpose-built secret-scanning benchmark fixture (positive control).
+  - name: test_keys
+    url: https://github.com/trufflesecurity/test_keys.git
+    language: fixtures
+    sha: 0416560b1330d8ac42045813251d85c688717eaf
+    note: TruffleHog key test corpus (positive control).
+  - name: sample_secrets
+    url: https://github.com/GitGuardian/sample_secrets.git
+    language: Python/JavaScript
+    sha: da09702283c7c14d2048eddfb448f19ea6a3da08
+    note: GitGuardian sample-secret fixtures (positive control).
+  - name: NodeGoat
+    url: https://github.com/OWASP/NodeGoat.git
+    language: JavaScript
+    sha: c5cb68a7084e4ae7dcc60e6a98768720a81841e8
+    note: Intentionally vulnerable Node.js training application.
+  - name: railsgoat
+    url: https://github.com/OWASP/railsgoat.git
+    language: Ruby
+    sha: f5951f13089d85c979de09e7da3c8c0fb982f94a
+    note: Intentionally vulnerable Rails training application.
+  - name: flask
+    url: https://github.com/pallets/flask.git
+    language: Python
+    sha: 49943b5a94413a530761350f04e896f76e8d620e
+    note: Active BSD-3-Clause framework source and tests; not a secret fixture.
+  - name: gson
+    url: https://github.com/google/gson.git
+    language: Java
+    sha: ed271aa1fd9948f24e0b68f0db2cf9ed7fa52400
+    note: Active Apache-2.0 Java library; ordinary source and test corpus.
+  - name: gin
+    url: https://github.com/gin-gonic/gin.git
+    language: Go
+    sha: eb4d4b52e5a0cf794e915ac2a62f0b0e3c631fa8
+    note: Active MIT Go web framework with a medium-sized source and test corpus.
+  - name: express
+    url: https://github.com/expressjs/express.git
+    language: JavaScript
+    sha: 43fca52d28a422c8be48fd489cbd4f2d6152bab6
+    note: Active MIT JavaScript framework source and tests; not a secret fixture.
+  - name: symfony-console
+    url: https://github.com/symfony/console.git
+    language: PHP
+    sha: f5124484620fd8e9a1456ff4f5b1d10e006084f6
+    note: Active MIT PHP component with source and tests; not a secret fixture.

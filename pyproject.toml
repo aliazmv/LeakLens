@@ -34,6 +34,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dashboard = ["fastapi>=0.110", "uvicorn>=0.29"]
+benchmark = ["psutil>=5.9"]
 dev = ["pytest>=8.0", "ruff>=0.5", "fastapi>=0.110", "uvicorn>=0.29"]
 
 [project.scripts]
