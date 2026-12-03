@@ -85,8 +85,10 @@ The two rules are independent: the gate fails when **either** is broken, and the
 lists both (`Policy gate FAILED: 2 finding(s) at or above 'high'; 3 finding(s) with risk >= 80.`).
 `--fail-on-risk` on the command line overrides `fail_on_risk` from the config.
 `101` never fails, `0` fails on any finding. `--min-confidence` does not apply to the risk rule
-because the score already includes confidence. The GitHub Action has a matching
-`fail-on-risk` input.
+because the score already includes confidence. Findings accepted in a baseline
+(`--baseline`, `.leaklens-baseline.json`) are still scored and reported but never fail
+either rule. The GitHub Action has a matching `fail-on-risk` input. `scan --staged`
+(the pre-commit hook) scores staged findings too.
 
 On the demo repository `--fail-on none --fail-on-risk 80` fails (4 findings at 80 or above)
 and `--fail-on-risk 84` passes.

@@ -159,8 +159,9 @@ class Scanner:
             self._secrets.clear()
             self._multiline.clear()
         result.findings = self._build_staged_findings(result.repo, seen)
+        apply_risk(result.findings)
         result.findings.sort(
-            key=lambda f: (-f.severity.rank, -f.confidence, f.file, f.line)
+            key=lambda f: (-f.risk_score, -f.severity.rank, -f.confidence, f.file, f.line)
         )
         result.lines_scanned = stats.get("lines", 0)
         result.settings = {

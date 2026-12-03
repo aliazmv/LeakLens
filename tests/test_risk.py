@@ -334,3 +334,27 @@ def test_defectdojo_hashed_fields_ignore_the_risk() -> None:
         assert a[key] == b[key], key
     assert f"Risk: {old.risk_score}/100" in b["severity_justification"]
     assert json.dumps(a)  # still serialisable
+
+
+# ------------------------------------------------------------------ pre-commit and baselines
+def test_baselined_findings_never_fail_the_risk_gate() -> None:
+    result = _result(95, 40)
+    result.findings[0].baselined = True
+    gate = evaluate_gate(result, "none", fail_on_risk=90)
+    assert not gate.violated and gate.risk_violations == []
+
+
+@requires_git
+def test_staged_scan_is_scored(make_repo) -> None:
+    from leaklens.scanner import Scanner
+    from tests.conftest import git
+
+    repo = make_repo("staged-risk")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    gh = fakes.make("github-pat", seed=31)
+    (repo / "config.py").write_text(f'TOKEN = "{gh}"\n', encoding="utf-8")
+    git(repo, "add", "config.py")
+    [f] = Scanner().scan_staged(str(repo)).findings
+    # critical (active) 55 + in HEAD 20, a brand-new secret: no age, no spread
+    assert f.risk_factors["severity"] == 55 and f.risk_factors["exposure"] == 20
+    assert f.risk_score == sum(f.risk_factors.values()) > 0
