@@ -1,124 +1,81 @@
-# Capstone tapşırıqları: ümumi təlimat (hamı oxusun)
+# Capstone Tasks — Team Instructions
 
-Hackathon-dan sonra LeakLens-ə əlavə ediləcək yeniliklər **6 tapşırığa** bölünüb. Altı nəfərlik
-hazırkı bölgü komanda rəhbəri tərəfindən 2026-12-01 tarixində təsdiqlənib. Hər nəfərin öz branch-ı
-və öz təlimat faylı var. **Əvvəl bu faylı, sonra öz faylınızı oxuyun.**
+**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
 
-Ümumi prioritetlər, asılılıqlar və progress: [`../CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md).
-Sənəd dəyişiklikləri: [`../TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
+This directory contains the current task briefs for the six-member LeakLens capstone team. The briefs
+separate historical hackathon responsibilities from current capstone ownership. Hackathon commits used a
+shared account, so commit identity alone must not be treated as evidence of personal authorship.
 
-| Üzv | Aktiv branch | Tapşırıq | Fayl | Yoxlanılmış vəziyyət (2026-12-01) |
-|---|---|---|---|---|
-| Ali Azimzada | `feat/breach-intel` | Breach Intelligence v2, arxitektura və inteqrasiya | [ali-azimzada.md](ali-azimzada.md) | implementasiya commit-i yoxdur |
-| Heydar Ibrahimov | `feature/severity-scoring` | 0-100 risk skoru və risk-əsaslı gate | [heydar-ibrahimov.md](heydar-ibrahimov.md) | PR #3 açıqdır, CI qırmızıdır |
-| Lala Aliyeva | `feat/rules-v2` | Yeni provayder qaydaları + token checksum yoxlaması | [lala-aliyeva.md](lala-aliyeva.md) | implementasiya commit-i yoxdur |
-| Khayyam Sharbatli | `feat/benchmark` | gitleaks və TruffleHog ilə müqayisə (precision/recall) | [khayyam-sharbatli.md](khayyam-sharbatli.md) | corpus, metrics və runner commit olunub; PR yoxdur |
-| Lala Maharramli | `feat/precommit-baseline` | Pre-commit hook + baseline rejimi | [lala-maharramli.md](lala-maharramli.md) | 6 feature commit-i; draft PR #4 |
-| Fizuli Gasimov | `feat/ci-integrations` | CI/CD v2: Code Quality, JUnit, GitLab, PR şərhi və release | [fizuli-gasimov.md](fizuli-gasimov.md) | brief commit olunub; implementasiya yoxdur |
+The current plan and integration order are maintained in
+[`CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md). Historical disagreements are recorded in
+[`TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 
-> **Vəziyyət qaydası:** yalnız GitHub-da görünən kod və test nəticəsi təsdiqlənmiş sayılır. Bir üzvün
-> lokal kompüterində ola biləcək push olunmamış iş “yoxdur” kimi qəbul edilmir; sadəcə **NOT VERIFIED**-dir.
+## Team ownership
 
-Bütün branch-lar `feat/branch-exposure`-dan yaradılıb. Bu, hackathon-dan sonrakı ilk yenilikdir:
-secret HEAD-dən silinsə də başqa branch-da qalıbsa "active" sayılır. Yəni hər kəs ən son kodla
-başlayır. `feat/branch-exposure` PR #1 ilə `main`-ə merge olunub. Aktiv branch-lar inteqrasiyadan
-əvvəl ən son `origin/main` ilə sinxronlaşdırılmalıdır (aşağıda, “Merge qaydası”).
+| Member | Branch | Current responsibility | Verified state on 2026-12-03 |
+|---|---|---|---|
+| Lala Maharramli | `feat/precommit-baseline` | Staged scanning, pre-commit hook, baseline engine, baseline-aware reports/dashboard | Merged in PR #4; main CI is green |
+| Ali Azimzada | `feat/breach-intel` | Breach Intelligence v2, architecture and integration | No verified v2 implementation on the remote branch |
+| Lala Aliyeva | `feat/rules-v2` | Detection Rules v2 and token validation | Merged in PR #11 |
+| Khayyam Sharbatli | `feat/benchmark` | Benchmarking and detection evaluation | Merged in PR #10; final integrated rerun remains |
+| Heydar Ibrahimov | `feat/risk-score-v2` | Risk scoring and risk-based policy | Merged in PR #13 |
+| Fizuli Gasimov | `feat/ci-integrations` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Implementation commit `43d5723` exists; update from main, verify and open a PR |
 
----
+Only work visible on GitHub with reproducible tests or CI is considered verified. Local, unpushed work is
+**NOT VERIFIED**, not assumed absent.
 
-## 1. Quraşdırma (bir dəfə)
+## Required workflow
 
-```powershell
-git clone https://github.com/aliazmv/LeakLens.git
-cd LeakLens
-git checkout feat/<sizin-branch>          # məs. feat/risk-score
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe -m pytest       # branch-dakı bütün testlər keçməlidir
-.\.venv\Scripts\ruff.exe check .           # gözlənilən: All checks passed!
+1. Start from the latest `main`.
+2. Read this file, your individual brief, `docs/CODEBASE.md`, `docs/ARCHITECTURE.md`, and
+   `CONTRIBUTING.md`.
+3. Keep commits small and use English commit messages.
+4. Run focused tests after each meaningful change.
+5. Before opening a PR, run the full test suite, Ruff and LeakLens self-scan.
+6. Open a PR to `main` and request the reviewers named in your brief.
+7. Do not rebase, force-push, rewrite published history, delete branches, publish packages or create a
+   release without team-lead approval.
+
+For a shared remote branch, prefer a non-destructive merge of current `main`:
+
+```bash
+git fetch origin
+git switch <your-branch>
+git merge origin/main
 ```
 
-Linux/macOS: `.venv/bin/pip`, `.venv/bin/pytest`, `.venv/bin/ruff`.
+## Security rules
 
-İşə başlamazdan əvvəl bu iki əmr **yaşıl** olmalıdır. Olmursa, işə başlamayın, Ali-yə yazın.
+1. Never commit a real credential, including an expired one. Generate test values at runtime through
+   `leaklens/fakes.py`.
+2. Never print or persist a complete secret. Use `masking.mask_secret()` and
+   `masking.fingerprint()` where appropriate.
+3. Network features must be opt-in, have timeouts, and degrade to `unknown` without stopping a scan.
+4. Do not weaken an existing test merely to make a new implementation pass.
+5. Preserve stable report identities and backward compatibility.
+6. Treat forked pull requests as untrusted. Do not execute privileged code or expose repository secrets.
+7. All tracked repository documentation, code comments, PR descriptions and commit messages must be in
+   English. Personal Azerbaijani notes must stay outside the repository.
 
-## 2. AI ilə necə işləmək
-
-AI köməkçisinə (Claude Code, Cursor, Copilot, ChatGPT və s.) ilk mesajda bunları verin:
-
-1. Bu faylı (`docs/tasks/README.md`).
-2. Öz tapşırıq faylınızı (`docs/tasks/<ad>.md`).
-3. `docs/CODEBASE.md`, `docs/ARCHITECTURE.md` və `CONTRIBUTING.md`.
-
-Hər tapşırıq faylının sonunda **"AI-yə veriləcək başlanğıc prompt"** bölməsi var. Onu olduğu kimi
-kopyalayın. Claude Code istifadə edirsinizsə, repo qovluğunda `claude` işə salıb promptu yapışdırmaq kifayətdir.
-
-**AI ilə işləyərkən qaydalar:**
-- **Kiçik addımlarla irəliləyin.** Hər addımdan sonra `pytest` və `ruff check .` işlədin və commit edin.
-  AI-dən bir dəfəyə "hamısını yaz" istəməyin.
-- **AI-nin yazdığı kodu oxuyun.** Başa düşmədiyiniz sətri commit etməyin. Müdafiədə
-  "bu kod nə edir?" soruşulacaq.
-- **AI testləri "keçsin" deyə zəiflətməməlidir.** Köhnə testlərdən biri sınırsa, səbəbini anlayın.
-  Testi yalnız davranış qəsdən dəyişibsə dəyişin və bunu commit mesajında yazın.
-- **AI real secret yaratmamalıdır.** Test dəyərləri yalnız `leaklens/fakes.py` ilə generasiya olunur
-  (aşağıdakı qızıl qaydalara baxın).
-
-## 3. Qızıl qaydalar (pozulsa PR qəbul olunmur)
-
-1. **Heç vaxt real secret commit etməyin, hətta vaxtı keçmiş olanı da.** Test və demo dəyərlərini
-   `leaklens/fakes.py` generasiya edir. Yeni provayder üçün oraya generator əlavə edin.
-2. **Tam secret heç yerdə çap olunmamalı, log-a yazılmamalı və saxlanmamalıdır.**
-   `masking.mask_secret()` və `masking.fingerprint()` istifadə edin. Testlərdə
-   `assert secret in text` yazmayın, `tests/conftest.py`-dəki `assert_no_leak()` funksiyasından istifadə edin.
-3. **Şəbəkə funksiyaları opt-in olmalıdır** (bayraqla aktivləşir), timeout-u olmalıdır və şəbəkə
-   olmayanda `unknown` vəziyyətinə keçib scan-ı dayandırmamalıdır.
-4. **Testlərdə real şəbəkəyə müraciət olmur.** `httpx.MockTransport` istifadə edin
-   (`tests/test_intel.py`-də nümunə var).
-5. Hər yeni Python modulu docstring ilə başlayır və orada `Author/Owner: <ad> (<rol>)` sətri olur.
-6. `ruff check .` təmiz olmalıdır (sətir uzunluğu 100).
-7. `.leaklens.yml`-a yeni açar əlavə edirsinizsə, `LeakLensConfig`-ə sahə və validator əlavə edin.
-   Naməlum açarlar rədd edilir.
-
-## 4. Commit və PR
-
-- Commit mesajı [Conventional Commits](https://www.conventionalcommits.org/) formatında olur:
-  `feat(risk): ...`, `fix(rules): ...`, `test: ...`, `docs: ...`
-- Hər məntiqi addım ayrıca commit-dir. Bir nəhəng "final" commit olmamalıdır.
-- `CHANGELOG.md`-də `## [Unreleased]` altına öz bölmənizi əlavə edin.
-- Öz bölmənizi `README.md`-də yeniləyin: istifadə, konfiqurasiya və test sayı.
-- İş bitəndə GitHub-da **`main`-ə Pull Request** açın, reviewer olaraq Ali-ni əlavə edin.
-  PR təsvirinə tapşırıq faylındakı **"Yoxlama siyahısı"**nı köçürüb hər bəndi işarələyin.
-- CI (lint, 3 Python versiyasında testlər, demo scan, self-scan) yaşıl olmalıdır.
-
-## 5. Merge qaydası
-
-1. `feat/branch-exposure` artıq PR #1 ilə `main`-ə merge olunub.
-2. Sonra hər kəs öz branch-ını yeniləyir. Paylaşılmış/push olunmuş branch üçün non-destructive merge
-   üstün tutulur; rebase və force-push yalnız team-lead təsdiqi ilə edilir:
-   ```powershell
-   git fetch origin
-   git merge origin/main
-   git push
-   ```
-3. Konflikt ehtimalı olan yerlər: `models.py` (`Finding`-ə yeni sahələr), `cli.py` (yeni bayraqlar),
-   `CHANGELOG.md`, `README.md`. Konflikt olanda **hər iki tərəfin** dəyişikliyini saxlayın.
-   Başqasının sahəsini silməyin.
-4. Cari merge sırası: precommit-baseline, rules-v2, risk-score, breach-intel,
-   ci-integrations, benchmark. Benchmark ən sonda merge olunur ki, son vəziyyəti ölçsün;
-   ci-integrations risk/baseline/breach interfeyslərini istehlak etdiyinə görə onlardan sonra gəlir.
-5. `leaklens/reporting/`-ə toxunan PR-lara Ali ilə yanaşı Fizuli reviewer əlavə olunur.
-
-## 6. Hamı üçün ümumi yoxlama (öz yoxlama siyahınızdan əlavə)
+## Common verification
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest                       # branch-dakı bütün testlər keçməlidir
-.\.venv\Scripts\ruff.exe check .                           # təmiz
-.\.venv\Scripts\python.exe -m leaklens.demo demo-repo --force
-.\.venv\Scripts\leaklens.exe scan demo-repo --out reports\check
-#   gözlənilən: 14 finding (rules-v2 yeni demo secret əlavə etməyibsə), "Policy gate FAILED", exit 1
-.\.venv\Scripts\leaklens.exe scan . --fail-on high         # LeakLens-in öz tarixçəsi: PASSED olmalıdır
-git diff origin/main --stat                                # yalnız öz sahənizin faylları dəyişməlidir
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\python.exe -c "from leaklens.cli import app; app()" scan . --fail-on high -q
 ```
 
-Self-scan **FAILED** verirsə, deməli kodunuza və ya testinizə real görünüşlü secret yazılıb.
-Onu `fakes.py` ilə runtime-da generasiya olunan dəyərlə əvəz edin.
+The self-scan must pass. If it reports a test fixture, construct the synthetic value at runtime instead of
+adding a broad allowlist.
+
+## Integration order
+
+The baseline, rules, benchmark and risk milestones are already merged. The remaining functional sequence is:
+
+1. Breach Intelligence v2.
+2. CI/CD Integrations v2 after synchronizing with the merged baseline and risk interfaces.
+3. Final benchmark rerun against the complete product.
+4. Final report, presentation, release-readiness review, and only then an explicitly approved release.
+
+Every member must be able to demonstrate their own feature, explain the relevant files and security choices,
+and show the tests that prove acceptance.

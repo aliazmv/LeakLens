@@ -18,8 +18,8 @@ Legend: **UNCHANGED** · **CLEANED UP** (non-substantive) · **PROPOSED** (needs
 
 | Change | Type | Detail |
 |---|---|---|
-| Added a “VƏZİYYƏT (2026-12-01)” block to the five existing briefs | **CLEANED UP** | States the verified remote-branch status, the reviewer, the dependency, and links to the final plan. No requirement was edited. |
-| `docs/tasks/README.md` index | **CLEANED UP** | “5 tapşırığa” → “6 tapşırığa (altıncısı təklifdir)”, added Fizuli's row and a status column. The five existing rows are unchanged. |
+| Added a “STATUS (2026-12-01)” block to the five existing briefs | **CLEANED UP** | States the verified remote-branch status, the reviewer, the dependency, and links to the final plan. No requirement was edited. |
+| `docs/tasks/README.md` index | **CLEANED UP** | “5 tasks” → “6 tasks (the sixth was proposed)”, added Fizuli's row and a status column. The five existing rows are unchanged. |
 | `docs/tasks/fizuli-gasimov.md` | **PROPOSED** (new file) | New sixth brief, built from the supplied DOCX/Markdown. Marked PROPOSED pending team confirmation. |
 | `docs/CAPSTONE_FINAL_PLAN.md` | **PROPOSED** (new file) | Central plan, priorities, dependencies, progress dashboard. |
 | `docs/ROADMAP.md` header banner | **CLEANED UP** | Adds a “historical plan” notice + links. **No roadmap item, owner or reviewer text was altered.** |
@@ -147,7 +147,7 @@ trusted publishing, docs/CI.md + docs/RELEASE.md, reviewer role for `reporting/`
 | `build` and `twine` are not in `[dev]` extras; the release workflow must install them | `pyproject.toml` `[project.optional-dependencies]` |
 | Day 13 (release) is **jointly** Lala Maharramli + Fizuli in the roadmap, not Fizuli alone | `docs/ROADMAP.md:77` |
 
-A claim-by-claim verification table (“Sənədin iddiaları kodla yoxlanıldı”) was added to the brief; eight of the
+A claim-by-claim verification table (“Document claims verified against the code”) was added to the brief; eight of the
 nine other claims were confirmed correct, including the central one — `action.yml` has never been exercised on
 the “finding → exit 1” path (`self-scan` runs `uses: ./` against this repository's own clean history).
 

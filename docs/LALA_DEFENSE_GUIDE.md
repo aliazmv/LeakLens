@@ -1,184 +1,158 @@
-# Lala Maharramli — Müdafiə bələdçisi
+# Lala Maharramli — Capstone Defense Guide
 
-Bu sənəd `feat/precommit-baseline` branch-ında Lala Maharramlinin cari capstone assignment-ını
-izah edir. Məqsəd kodu əzbərləmək deyil; problemin nə olduğunu, feature-lərin necə işlədiyini,
-security qərarlarını və demo nəticəsini başa düşməkdir.
+**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
 
-## 1. Mənim cari contribution-ım nədir?
+This guide explains Lala Maharramli's verified capstone contribution. It is intended for the final defense:
+understand the problem, design, implementation, tests and limitations instead of memorizing source code.
 
-Mənim assignment-ım beş engineering milestone və onların sənədləşdirilməsidir:
+## 1. Actual contribution
 
-1. **Staged Scanning** — commit olunacaq əlavə sətirləri tarixçəyə düşməzdən əvvəl scan edir.
-2. **Pre-commit Hook** — staged scan-ı hər `git commit` zamanı avtomatik işlədir.
-3. **Baseline Engine** — əvvəl review edilmiş finding-ləri saxlayır; gate yalnız yeni risklərdə sınır.
-4. **Reporting Integration** — terminal, HTML, SARIF və DefectDojo baseline state-i göstərir.
-5. **Dashboard Integration** — New/Baselined counters, filter və detail state verir.
+Lala owns five engineering milestones:
 
-Bu feature-lər branch-da implementasiya və test olunub. PR #4 merge olunmayıb; buna görə müdafiədə
-“final məhsula merge olunub” yox, “branch-da hazırdır, PR/CI inteqrasiyası gedir” demək düzgündür.
-Hackathon commit-ləri shared account ilə yazıldığı üçün onların şəxsi müəllifliyini commit adından çıxarmaq olmaz.
+1. **Staged Scanning** — scans added staged lines before they enter Git history.
+2. **Pre-commit Hook** — installs a safe repository hook that calls staged scanning.
+3. **Baseline Engine** — records reviewed findings so the gate blocks only new risk.
+4. **Reporting Integration** — exposes baseline state in terminal, HTML, SARIF and DefectDojo.
+5. **Dashboard Integration** — provides New/Baselined counters, filters and finding detail state.
 
-## 2. Staged Scanning necə işləyir?
+These features were implemented and tested on `feat/precommit-baseline` and merged through PR #4. Hackathon
+commits used a shared account, so this guide does not infer personal authorship from historical commit names.
 
-Əsas axın:
+## 2. Staged Scanning
 
-```text
-git index → git diff --cached → shared diff parser → detector pipeline → policy gate
-```
+### Problem
 
-- `leaklens/git/history.py::iter_staged_diffs()` `git diff --cached --unified=0` oxuyur.
-- `_DiffParser` həm history scan, həm staged scan üçün eyni parser-dir; iki fərqli davranış yaranmır.
-- `--no-ext-diff` və `--no-textconv` repository-defined helper-lərin icrasını bloklayır.
-- Yalnız `+` sətirlər scan olunur; silinən sətir yeni exposure deyil.
-- `leaklens/scanner.py::Scanner.scan_staged()` detection pipeline və allowlist-ləri reuse edir.
-- Finding `commit_sha="STAGED"`, exposure `active` olur.
-- Exit code `0` pass, `1` policy violation, `2` execution/config error deməkdir.
+A full-history scan is useful in CI, but a developer needs fast feedback about the exact content of the next
+commit. Scanning unstaged or unrelated history would be noisy and slow.
 
-**Niyə vacibdir?** History scanner secret commit olunandan sonra tapır. Staged scan secret-in Git
-history-yə daxil olmasının qarşısını alır.
+### Design
 
-## 3. Pre-commit Hook necə işləyir?
+- `leaklens/git/history.py` invokes `git diff --cached -U0 --no-color` with external diff/text-conversion
+  helpers disabled.
+- The shared `_DiffParser` interprets added lines and preserves their file/line positions.
+- `leaklens/scanner.py::Scanner.scan_staged()` sends those lines through the same detection pipeline and
+  allowlists as a history scan.
+- `leaklens/cli.py` exposes `leaklens scan --staged` with normal masking and policy exit codes.
 
-Əsas funksiyalar `leaklens/hooks.py`-dədir:
+### Security decisions
 
-- `hook_path()` `git rev-parse --git-path hooks` istifadə edir; worktree və `core.hooksPath` işləyir.
-- `script()` POSIX `sh` script-i yaradır və installing Python interpreter-i çağırır.
-- `install()` foreign hook-u icazəsiz overwrite etmir.
-- `--force` istifadə edilərsə əvvəlki hook `.bak`, `.bak.1` və s. kimi saxlanılır.
-- `uninstall()` yalnız `# leaklens-hook` marker-i olan hook-u silir.
+Disabling repository-defined diff helpers avoids unexpected executable behavior. Reusing the normal detector,
+masking and policy logic prevents a weaker hook-only security path.
 
-Hook `leaklens scan --staged` çağırır. Ayrı rule engine və ya ayrıca security policy yoxdur.
-Beləliklə CLI və hook eyni nəticəni verir.
+## 3. Pre-commit Hook
 
-**Security qərarı:** LeakLens executable tapılmasa hook “pass” etmir; recovery instruction ilə
-fail-closed olur. Səssiz pass security control-u mənasız edərdi.
+`leaklens/hooks.py` resolves Git's hook directory, writes a POSIX shell hook and calls
+`leaklens scan --staged` through the installing Python environment.
 
-## 4. Baseline Engine necə işləyir?
+- An existing foreign hook is never overwritten by default.
+- `--force` preserves it as `.bak`, `.bak.1`, and so on.
+- Uninstall removes only a LeakLens-managed hook.
+- `.pre-commit-hooks.yaml` supports the pre-commit framework.
+- `examples/hooks/` documents direct and Docker-oriented use.
 
-`leaklens/baseline.py` schema `leaklens-baseline/1` istifadə edir. Entry yalnız bunları saxlayır:
+Expected demonstration: stage a runtime-generated fake credential, attempt a commit, show exit code 1 and
+prove that HEAD did not change.
 
-- id və SHA-256 fingerprint;
-- rule id və file path;
-- qəbul edilən exposure state;
-- created time və optional reason.
+## 4. Baseline Engine
 
-Raw secret, masked secret, source snippet və plaintext value saxlanmır.
+`leaklens/baseline.py` implements strict baseline loading, saving, matching, creation, update and discovery.
+A record contains an ID/fingerprint, rule ID, file path, accepted exposure state, creation time and optional
+reason. It never contains raw secret text, a masked secret or a source snippet.
 
-Əsas funksiyalar:
+Important semantics:
 
-- `from_findings()` cari finding-lərdən baseline yaradır;
-- `load()` schema və təhlükəli/naməlum secret sahələrini yoxlayır;
-- `save()` temporary file + atomic replace ilə yazır;
-- `matches()` `fingerprint + file` identity-sini yoxlayır;
-- `apply_baseline()` matching finding-ə `baselined=True` verir;
-- `update()` stale entry-ləri silir, yeni riskləri default olaraq qəbul etmir;
-- `resolve()` CLI, config və auto-discovery sırasını idarə edir.
+- Matching uses both fingerprint and file identity; copying the same value to another file is new risk.
+- An accepted archived finding that becomes active again is new risk.
+- `create` records the current reviewed state.
+- `show` displays safe metadata.
+- `update` removes stale entries but does not silently accept new findings.
+- Resolution follows CLI option, configuration and repository discovery in a predictable order.
 
-İki kritik qayda:
+`reporting/policy.py` still evaluates severity and confidence, but a matched baselined finding does not block
+the gate. It remains visible for auditability.
 
-1. Eyni secret başqa file-a kopyalanıbsa **new finding**-dir.
-2. Archived qəbul edilmiş secret yenidən active olarsa baseline match etmir; bu **new risk**-dir.
+## 5. Reporting and dashboard integration
 
-`reporting/policy.py::evaluate_gate()` finding-i yalnız severity/confidence həddini keçəndə və
-`baselined=False` olanda gate violation kimi sayır.
+- Terminal output shows New and Baselined counts; reviewed findings can be displayed explicitly.
+- HTML includes counters, badges and filtering.
+- SARIF writes `baselineState: "new"` or `"unchanged"`.
+- DefectDojo uses `risk_accepted`, not `false_p`, and keeps deduplication identity stable.
+- The dashboard API/UI provides overview counts, a New-only filter and baseline state in finding details.
+- Old JSON without the new field loads with `baselined=False`, preserving backward compatibility.
 
-## 5. Reporting və dashboard inteqrasiyası
+## 6. Relevant tests
 
-- Terminal `New` və `Baselined` saylarını göstərir; accepted finding default gizlidir,
-  `--show-baselined` ilə görünür.
-- HTML report New/Baselined cards, badge və filter verir.
-- SARIF `baselineState: "new"` və ya `"unchanged"` yazır.
-- DefectDojo `risk_accepted: true` istifadə edir; `false_p` istifadə etmir, çünki finding realdır.
-- Dashboard `/api/overview`-da `new`/`baselined`, `/api/findings?baselined=false|true` filter-i verir.
-- Köhnə JSON report-larda field yoxdursa model default `baselined=False` qəbul edir.
+- `tests/test_precommit.py` — staged line/file mapping, rename/binary handling, hook lifecycle, real commit
+  blocking and shell behavior.
+- `tests/test_baseline.py` — schema, persistence, matching, archived-to-active behavior, CLI and gate logic.
+- `tests/test_baseline_reporting.py` — SARIF and DefectDojo semantics/identity.
+- `tests/test_baseline_html.py` — counters, filters and output safety.
+- `tests/test_baseline_dashboard.py` — API filters, counters and branch-exposure composition.
+- `tests/conftest.py::assert_no_leak()` — rejects complete secrets in outputs and reports.
 
-**Niyə vacibdir?** Böyük legacy repository yüzlərlə köhnə finding verə bilər. Hamısını hər PR-da
-gate violation etmək komandanı control-u söndürməyə məcbur edir. Baseline köhnə riskləri görünən saxlayır,
-amma yalnız yeni exposure-u bloklayır.
+After integration with Rules v2 and Risk Scoring, the branch passed the expanded local suite, Ruff,
+full-history self-scan, Python 3.11–3.13 GitHub jobs and Docker smoke scan before merge.
 
-## 6. Test strategiyası və verification
+## 7. Demonstration runbook
 
-Əsas test faylları:
+Use synthetic values only. The complete PowerShell procedure is in [`DEMO.md`](DEMO.md), section 6A.
 
-- `tests/test_precommit.py` — index-only behavior, conflict guard, hook install/backup/uninstall,
-  real `git commit` block və Git Bash syntax.
-- `tests/test_baseline.py` — schema, load/save, matching, archived→active, CLI, gate və backward compatibility.
-- `tests/test_baseline_reporting.py` — SARIF və DefectDojo semantics/identity.
-- `tests/test_baseline_html.py` — counters, filters və secret safety.
-- `tests/test_baseline_dashboard.py` — API filters, counters, composition və branch exposure detail.
+Thirty-second narrative:
 
-Test secret-ləri literal deyil; `leaklens/fakes.py` runtime-da synthetic dəyər yaradır.
-`tests/conftest.py::assert_no_leak()` çıxış və report-larda full secret olmadığını yoxlayır.
+1. A runtime fake is staged and the hook blocks the commit.
+2. A reviewed finding is baselined: `New: 0`, policy passes.
+3. A second fake is added: `New: 1`, policy fails.
+4. The HTML report and dashboard show the same New/Baselined state.
 
-Final nəticələri yalnız bu komandalar real olaraq keçəndən sonra demək olar:
+Capture English-captioned screenshots of each result for the final report and presentation.
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\ruff.exe check .
-.\.venv\Scripts\leaklens.exe scan . --fail-on high
-```
+## 8. Known limitations
 
-GitHub CI Python 3.11, 3.12, 3.13, self-scan və Docker check-lərini ayrıca yoxlamalıdır.
+- A baseline accepts known risk; it does not rotate a credential or remove it from Git history.
+- Baseline identity is file-sensitive; rename-safe identity is future work.
+- Staged scanning covers the Git index, not unstaged/untracked content that is not part of the commit.
+- A directly installed hook passed, while `pre-commit try-repo` was blocked locally by managed Windows
+  Application Control (`WinError 4551`).
+- DefectDojo reimport behavior may preserve an existing UI disposition for a previously matched item.
+- SARIF upload can emit a non-blocking repository-permission/deprecation annotation that belongs to CI
+  maintenance, not the baseline engine.
 
-## 7. Demo runbook
+## 9. Likely examiner questions
 
-Tam təhlükəsiz PowerShell runbook və screenshot siyahısı [`DEMO.md`](DEMO.md) bölmə 6A-dadır.
-30 saniyəlik nəticə:
+**Why scan staged content rather than the working tree?**
 
-1. Runtime fake secret stage edilir və hook commit-i bloklayır.
-2. Review edilmiş synthetic finding üçün baseline yaradılır: `New: 0`, gate pass.
-3. İkinci fake secret commit edilir: `New: 1`, gate fail.
-4. Dashboard New/Baselined filter-ləri göstərilir.
+The hook must evaluate the exact content of the next commit. Unstaged content is not part of that commit.
 
-Demo zamanı full secret-i terminalda göstərməyin. `cat`/`Get-Content` ilə synthetic secret file-ı
-ekrana çıxarmaq lazım deyil; LeakLens-in masked çıxışı kifayətdir.
+**Why reuse the history diff parser?**
 
-## 8. Məlum məhdudiyyətlər
+It provides consistent semantics, avoids duplicate parsing logic and already has regression coverage.
 
-- Baseline credential-i təhlükəsiz etmir və rotation/history cleanup-u əvəz etmir.
-- Identity `fingerprint + file` olduğuna görə file rename yeni finding kimi görünə bilər.
-- Staged scan yalnız Git index-i scan edir; untracked/unstaged dəyişikliklər commit olunmayacağı üçün daxil deyil.
-- Hook `git commit --no-verify` ilə bypass edilə bilər; CI history scan ikinci müdafiə qatıdır.
-- Dashboard hazırda local loopback service-dir; public multi-user authentication sistemi deyil.
-- DefectDojo reimport matched finding-in əvvəlki UI status-unu saxlaya bilər.
-- PR #4 merge və CI acceptance tamamlanmadan feature final integrated sayılmır.
+**Does the baseline store the secret or its masked value?**
 
-## 9. Ehtimal olunan examiner sualları
+No. It stores a fingerprint plus review metadata, and the loader rejects secret/value/snippet-style fields.
 
-**Niyə yalnız staged sətirlər?**
-Çünki hook növbəti commit-in exact content-ini yoxlamalıdır; unstaged code commit-ə daxil deyil.
+**Why is archived-to-active treated as new?**
 
-**Niyə history parser reuse olunur?**
-Eyni diff semantics, az duplication və artıq test olunmuş parser.
+The credential has returned to deployable code, so exposure risk has increased.
 
-**Baseline allowlist-dən nə ilə fərqlənir?**
-Allowlist finding-i report-dan tam çıxara bilər. Baseline finding-i report-da saxlayır, sadəcə gate-dən çıxarır.
+**Why is a baselined DefectDojo item `risk_accepted` rather than `false_p`?**
 
-**Baseline file secret saxlayır?**
-Xeyr. Yalnız fingerprint və metadata; loader secret/value/snippet tipli sahələri rədd edir.
+The finding is real; the team reviewed and accepted the risk. It is not a false detection.
 
-**Niyə archived→active match deyil?**
-Çünki əvvəl yalnız history-də olan credential yenidən deploy edilə bilən code-a qayıdıb; risk artıb.
+**How is backward compatibility preserved?**
 
-**Niyə DefectDojo `false_p` deyil?**
-Finding doğrudur; komanda riski qəbul edib. Düz status `risk_accepted`-dir.
+New fields are additive and old JSON defaults to `baselined=False`.
 
-**Hook bypass edilə bilər?**
-Bəli, Git hook-ları local control-dur. CI scan müstəqil ikinci qat olmalıdır.
+## 10. Team-lead responsibilities
 
-**Backward compatibility necə qorunur?**
-Yeni model/report fields additive-dir və field olmayan köhnə JSON `baselined=False` kimi load olunur.
+- Keep current ownership and integration order unambiguous.
+- Require English repository documentation, acceptance evidence, reviewers and green CI.
+- Protect historical contributions without inferring authorship from the shared hackathon account.
+- Reject real credentials, unsafe workflow permissions and unsupported performance claims.
+- Delay tags, package publication and releases until every P0 feature is integrated and explicitly approved.
 
-## 10. Team Lead kimi məsuliyyətim
+Accurate defense statement:
 
-- Cari capstone ownership və merge order-i aydın saxlamaq.
-- Başqasının scope-unu razılıqsız dəyişməmək.
-- Hər PR üçün reviewer, acceptance checklist və yaşıl CI tələb etmək.
-- Shared file conflict-lərində hər feature-in valid field/behavior-unu qorumaq.
-- Real secret, unsafe workflow və şişirdilmiş measurement claim-lərini qəbul etməmək.
-- Benchmark final integrated məhsul üzərində yenidən işlədilmədən müqayisə üstünlüyü iddia etməmək.
-- Release/tag/publish işlərini yalnız bütün P0 və explicit approval-dan sonra etmək.
-
-Müdafiədə ən doğru cümlə: *“Mən pre-commit və baseline assignment-ının branch-dakı implementation,
-test, documentation və integration hazırlığına cavabdehəm; hackathon tarixçəsini və komanda üzvlərinin
-ayrı contribution-larını öz adıma yazmıram.”*
+> I implemented and prepared the staged scanning, pre-commit, baseline, reporting and dashboard milestones,
+> verified their security and integration behavior, and coordinated the team plan. I do not claim personal
+> authorship of shared-account hackathon commits or other members' capstone work.
