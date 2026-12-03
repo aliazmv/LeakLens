@@ -139,6 +139,43 @@ def test_comment_body_is_masked_and_has_marker(tmp_path: Path) -> None:
     assert fingerprint(secret) not in bodies[0]  # secret SHA-256 must not leak
 
 
+def _capture_body(tmp_path: Path, report: Path, **kwargs) -> str:
+    bodies: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=[])
+        bodies.append(json.loads(request.content)["body"])
+        return httpx.Response(201, json={"id": 1})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        post_pr_comment(report, client=client, env=_env(tmp_path, PR_EVENT), **kwargs)
+    return bodies[0]
+
+
+def _risk_report(tmp_path: Path, settings: dict, baselined: bool = False) -> Path:
+    f = _finding(fakes.make("github-pat", seed=5)).model_copy(
+        update={"severity": Severity.LOW, "risk_score": 85, "baselined": baselined}
+    )
+    path = tmp_path / "risk.json"
+    result = ScanResult(repo="demo", findings=[f], settings=settings)
+    path.write_text(result.model_dump_json(), encoding="utf-8")
+    return path
+
+
+def test_comment_gate_uses_risk_threshold_from_report(tmp_path: Path) -> None:
+    report = _risk_report(tmp_path, {"fail_on": "high", "fail_on_risk": 80})
+    assert "FAILED" in _capture_body(tmp_path, report)
+
+
+def test_comment_gate_risk_override_and_baseline(tmp_path: Path) -> None:
+    report = _risk_report(tmp_path, {"fail_on": "high"})
+    assert "PASSED" in _capture_body(tmp_path, report)
+    assert "FAILED" in _capture_body(tmp_path, report, fail_on_risk=80)
+    accepted = _risk_report(tmp_path, {"fail_on": "high", "fail_on_risk": 80}, baselined=True)
+    assert "PASSED" in _capture_body(tmp_path, accepted)
+
+
 def test_fork_403_returns_warning_status(tmp_path: Path) -> None:
     report, _ = _report(tmp_path)
 

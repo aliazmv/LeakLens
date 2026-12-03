@@ -157,6 +157,7 @@ def upsert_comment(
 def post_pr_comment(
     report_file: Path,
     fail_on: str | None = None,
+    fail_on_risk: int | None = None,
     *,
     env: Any = None,
     client: httpx.Client | None = None,
@@ -179,7 +180,9 @@ def post_pr_comment(
 
     result = load_json(report_file)
     threshold = fail_on if fail_on is not None else result.settings.get("fail_on", "high")
-    gate = evaluate_gate(result, threshold)
+    risk = fail_on_risk if fail_on_risk is not None else result.settings.get("fail_on_risk")
+    min_conf = result.settings.get("min_confidence", 0.0)
+    gate = evaluate_gate(result, threshold, min_conf, risk)
     body = render_comment(result, gate)
 
     own = client is None

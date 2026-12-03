@@ -41,15 +41,20 @@ def _date(f: Finding) -> str | None:
 def description(f: Finding) -> str:
     """Human-readable, one-line description: rule, exposure, first commit.
 
-    Archived findings lead with ``ARCHIVED (history only)``. No masked value and
-    no secret hash are ever included.
+    Archived findings lead with ``ARCHIVED (history only)``; findings accepted in
+    a baseline end with ``accepted in baseline``. The 0-100 risk score is always
+    shown. No masked value and no secret hash are ever included.
     """
     date = _date(f) or "unknown date"
     sha = (f.first_seen_commit or f.commit_sha)[:8]
-    when = f"first committed {date} ({sha})"
+    when = f"first committed {date} ({sha}), risk {f.risk_score}/100"
     if f.exposure_status == ExposureStatus.ARCHIVED:
-        return f"ARCHIVED (history only): {f.rule_name}, {when}"
-    return f"{f.rule_name}: ACTIVE secret, {when}"
+        text = f"ARCHIVED (history only): {f.rule_name}, {when}"
+    else:
+        text = f"{f.rule_name}: ACTIVE secret, {when}"
+    if f.baselined:
+        text += ", accepted in baseline"
+    return text
 
 
 def to_codequality(f: Finding) -> dict[str, Any]:

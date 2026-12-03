@@ -28,7 +28,7 @@ Follows the [Code Quality report format](https://docs.gitlab.com/ee/ci/testing/c
 
 | Field | Value |
 |---|---|
-| `description` | Rule name, exposure and first commit, e.g. `Anthropic API Key: ACTIVE secret, first committed 2025-01-28 (15d3edcb)` |
+| `description` | Rule name, exposure, first commit and 0-100 risk score, e.g. `Anthropic API Key: ACTIVE secret, first committed 2025-01-28 (15d3edcb), risk 74/100`; findings accepted in a baseline end with `, accepted in baseline` |
 | `check_name` | `rule_id` |
 | `fingerprint` | `Finding.id` (`LL-…`, stable) — **not** the secret's SHA-256 |
 | `severity` | critical → `blocker`, high → `critical`, medium → `major`, low → `minor` |
@@ -49,8 +49,12 @@ writes one.
 
 One `<testsuite name="LeakLens">` with a `<testcase>` per finding: `classname` = `rule_id`,
 `name` = `<file>:<line> (<id>)`. A finding that violates the policy gate (severity at or
-above `--fail-on` **and** confidence at or above `--min-confidence`) becomes a `<failure>`;
-everything else becomes `<skipped>`. With no findings a single passing testcase
+above `--fail-on` **and** confidence at or above `--min-confidence`, or risk score at or
+above `--fail-on-risk` when set) becomes a `<failure>`; everything else becomes
+`<skipped>`, including findings accepted in a baseline (their message ends with
+`accepted in baseline`). Every message carries the finding's `risk N/100`. The scan
+records the effective `fail_on` / `fail_on_risk` in the JSON report's `settings`, so
+`leaklens report` and `leaklens pr-comment` re-render the same verdict later. With no findings a single passing testcase
 (`LeakLens policy gate`) is emitted so a CI server never errors on an empty report. The XML
 is built with `xml.etree.ElementTree`, so file names containing `<`, `&` or `"` cannot
 break it. GitLab parses `testcase` `classname`/`name`/`file` and the `failure`/`skipped`

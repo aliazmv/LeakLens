@@ -34,12 +34,13 @@ def write_reports(
     formats: list[str],
     fail_on: str | None = None,
     min_confidence: float | None = None,
+    fail_on_risk: int | None = None,
 ) -> list[Path]:
     """Write the requested report formats to ``out_dir``; returns the written paths.
 
-    ``fail_on`` / ``min_confidence`` drive the JUnit failure/skip split and default
-    to the values recorded in ``result.settings`` (so a re-render from ``report``
-    matches the original scan's gate).
+    ``fail_on`` / ``min_confidence`` / ``fail_on_risk`` drive the JUnit
+    failure/skip split and default to the values recorded in ``result.settings``
+    (so a re-render from ``report`` matches the original scan's gate).
     """
     from leaklens.reporting.codequality import write_codequality
     from leaklens.reporting.defectdojo import write_defectdojo
@@ -54,6 +55,7 @@ def write_reports(
         if min_confidence is not None
         else result.settings.get("min_confidence", 0.0)
     )
+    risk = fail_on_risk if fail_on_risk is not None else result.settings.get("fail_on_risk")
     stem = safe_stem(result.repo)
     writers = {
         "json": (write_json, ".json"),
@@ -68,7 +70,9 @@ def write_reports(
         fn, ext = writers[fmt]
         path = out_dir / f"{stem}{ext}"
         if fmt == "junit":
-            written.append(fn(result, path, fail_on=threshold, min_confidence=min_conf))
+            written.append(fn(
+                    result, path, fail_on=threshold, min_confidence=min_conf, fail_on_risk=risk
+                ))
         else:
             written.append(fn(result, path))
     return written

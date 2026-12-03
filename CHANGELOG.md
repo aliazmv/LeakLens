@@ -43,7 +43,9 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
   Quality, shown in the merge request widget; the `fingerprint` is the stable finding id,
   never the secret's SHA-256) and `--format junit` (GitLab unit test reports, Jenkins
   `junit` step, Azure DevOps; gate-violating findings become `<failure>`, the rest
-  `<skipped>`). Both are masked-only.
+  `<skipped>`). Both are masked-only and carry the 0-100 risk score; JUnit failures and
+  the PR comment verdict honour `--fail-on-risk`, and baselined findings are labelled and
+  never fail.
 - `leaklens pr-comment <report.json>` and the GitHub Action `comment-on-pr` input: post or
   (via a hidden marker) update a pull-request comment with the gate verdict and the top 10
   masked findings. On a fork PR the read-only token degrades to a `::warning::`.

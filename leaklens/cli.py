@@ -234,8 +234,19 @@ def scan(
     except (GitError, FileNotFoundError, ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
 
+    # record the effective gate so reports re-rendered later (report, pr-comment,
+    # JUnit) judge findings exactly like this run did
+    result.settings["fail_on"] = threshold
+    result.settings["fail_on_risk"] = risk_threshold
     written = (
-        write_reports(result, out, formats, fail_on=threshold, min_confidence=cfg.min_confidence)
+        write_reports(
+            result,
+            out,
+            formats,
+            fail_on=threshold,
+            min_confidence=cfg.min_confidence,
+            fail_on_risk=risk_threshold,
+        )
         if formats
         else []
     )
@@ -394,7 +405,8 @@ def scan_multi(
         console.print(f"  {o.repo}: {status}")
 
     summary, results = scan_many(
-        targets, out, formats, options, shared_cfg, workers, done, fail_on=fail_on
+        targets, out, formats, options, shared_cfg, workers, done,
+        fail_on=fail_on, fail_on_risk=fail_on_risk,
     )
     gate = evaluate_gate(results, fail_on, fail_on_risk=fail_on_risk)
 
@@ -828,6 +840,9 @@ def pr_comment(
     fail_on: str | None = typer.Option(
         None, "--fail-on", help="Gate threshold (default: from the report)."
     ),
+    fail_on_risk: int | None = typer.Option(
+        None, "--fail-on-risk", help="Risk gate 0-101 (default: from the report)."
+    ),
 ) -> None:
     """Post or update the LeakLens report comment on the current pull request.
 
@@ -837,7 +852,7 @@ def pr_comment(
     """
     from leaklens.reporting.pr_comment import post_pr_comment
 
-    status = post_pr_comment(report_file, fail_on)
+    status = post_pr_comment(report_file, fail_on, fail_on_risk)
     if status == "created":
         console.print("PR comment written.")
     elif status == "updated":

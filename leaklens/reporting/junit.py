@@ -2,9 +2,10 @@
 
 Author/Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
 
-One ``<testcase>`` per finding. Findings that violate the policy gate become a
-``<failure>``; every other finding (below the threshold or below
-``min_confidence``) becomes ``<skipped>``. When there are no findings a single
+One ``<testcase>`` per finding. Findings that violate the policy gate (the
+severity threshold or, when set, ``--fail-on-risk``) become a ``<failure>``;
+every other finding (below the thresholds, below ``min_confidence``, or accepted
+in a baseline) becomes ``<skipped>``. When there are no findings a single
 passing testcase is emitted so CI never errors on an "empty report".
 
 The gate logic is *not* duplicated here: it comes from
@@ -37,18 +38,24 @@ def failure_message(f: Finding) -> str:
     """One-line, masked failure/skip text for a finding."""
     date = _date(f) or "unknown date"
     sha = (f.first_seen_commit or f.commit_sha)[:8]
-    return (
+    text = (
         f"{f.rule_name}: {f.exposure_status.value.upper()} secret, "
-        f"severity {f.severity.value}, first committed {date} ({sha})"
+        f"severity {f.severity.value}, risk {f.risk_score}/100, first committed {date} ({sha})"
     )
+    if f.baselined:
+        text += "; accepted in baseline (does not fail the gate)"
+    return text
 
 
 def build_junit(
-    result: ScanResult, fail_on: str = "high", min_confidence: float = 0.0
+    result: ScanResult,
+    fail_on: str = "high",
+    min_confidence: float = 0.0,
+    fail_on_risk: int | None = None,
 ) -> ET.Element:
     """Build the ``<testsuite name="LeakLens">`` element for one scan result."""
-    gate = evaluate_gate(result, fail_on, min_confidence)
-    failing = {f.id for f in gate.violations}
+    gate = evaluate_gate(result, fail_on, min_confidence, fail_on_risk)
+    failing = {f.id for f in gate.violations} | {f.id for f in gate.risk_violations}
 
     suite = ET.Element("testsuite", {"name": "LeakLens"})
     if result.findings:
@@ -73,7 +80,7 @@ def build_junit(
         )
 
     tests = len(result.findings) or 1
-    failures = len(gate.violations) if result.findings else 0
+    failures = sum(1 for f in result.findings if f.id in failing)
     skipped = len(result.findings) - failures
     suite.set("tests", str(tests))
     suite.set("failures", str(failures))
@@ -87,10 +94,11 @@ def write_junit(
     path: Path,
     fail_on: str = "high",
     min_confidence: float = 0.0,
+    fail_on_risk: int | None = None,
 ) -> Path:
     """Write the JUnit XML report to ``path`` and return it."""
     root = ET.Element("testsuites")
-    root.append(build_junit(result, fail_on, min_confidence))
+    root.append(build_junit(result, fail_on, min_confidence, fail_on_risk))
     ET.indent(root)
     body = ET.tostring(root, encoding="unicode")
     path.parent.mkdir(parents=True, exist_ok=True)

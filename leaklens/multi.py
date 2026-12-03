@@ -93,6 +93,7 @@ def scan_many(
     workers: int = 4,
     on_done: Callable[[RepoOutcome], None] | None = None,
     fail_on: str | None = None,
+    fail_on_risk: int | None = None,
 ) -> tuple[MultiScanSummary, list[ScanResult]]:
     """Scan ``targets`` in parallel and write per-repo reports + the summary file."""
     base = options or ScanOptions()
@@ -104,7 +105,12 @@ def scan_many(
             result = Scanner(config, opts).scan(target)
         except (GitError, FileNotFoundError, ValueError, OSError) as exc:
             return RepoOutcome(target=target, repo=name, ok=False, error=str(exc)), None
-        paths = write_reports(result, out_dir, formats, fail_on=fail_on)
+        if fail_on is not None:
+            result.settings["fail_on"] = fail_on
+        result.settings["fail_on_risk"] = fail_on_risk
+        paths = write_reports(
+            result, out_dir, formats, fail_on=fail_on, fail_on_risk=fail_on_risk
+        )
         return (
             RepoOutcome(
                 target=target,

@@ -238,6 +238,83 @@ def test_write_reports_junit_defaults_to_settings_gate(tmp_path: Path) -> None:
     assert suite is not None and suite.get("failures") == "0" and suite.get("skipped") == "1"
 
 
+# ------------------------------------------------------------------ risk score + baseline
+
+
+def test_junit_risk_gate_turns_low_severity_finding_into_failure() -> None:
+    risky = _finding(1, "low").model_copy(update={"risk_score": 85})
+    calm = _finding(2, "low").model_copy(update={"risk_score": 20})
+    suite = build_junit(
+        ScanResult(repo="repo", findings=[risky, calm]), fail_on="high", fail_on_risk=80
+    )
+    by_id = {c.get("name").split("(")[-1].rstrip(")"): c for c in _cases(suite)}
+    assert by_id[risky.id].find("failure") is not None
+    assert by_id[calm.id].find("skipped") is not None
+    assert suite.get("failures") == "1" and suite.get("skipped") == "1"
+
+
+def test_junit_finding_failing_both_gates_counts_once() -> None:
+    f = _finding(1, "critical").model_copy(update={"risk_score": 95})
+    suite = build_junit(ScanResult(repo="repo", findings=[f]), fail_on="high", fail_on_risk=80)
+    assert suite.get("failures") == "1" and suite.get("skipped") == "0"
+
+
+def test_junit_baselined_finding_is_skipped_and_labelled() -> None:
+    f = _finding(1, "critical").model_copy(update={"baselined": True, "risk_score": 90})
+    suite = build_junit(ScanResult(repo="repo", findings=[f]), fail_on="high", fail_on_risk=50)
+    (case,) = _cases(suite)
+    skipped = case.find("skipped")
+    assert skipped is not None and case.find("failure") is None
+    assert "accepted in baseline" in skipped.get("message")
+    assert "risk 90/100" in skipped.get("message")
+
+
+def test_codequality_description_has_risk_and_baseline() -> None:
+    active = _finding(1).model_copy(update={"risk_score": 72})
+    accepted = _finding(2, exposure="archived").model_copy(
+        update={"risk_score": 31, "baselined": True}
+    )
+    first, second = build_codequality(ScanResult(repo="repo", findings=[active, accepted]))
+    assert "risk 72/100" in first["description"]
+    assert "baseline" not in first["description"]
+    assert second["description"].startswith("ARCHIVED (history only)")
+    assert "risk 31/100" in second["description"]
+    assert second["description"].endswith("accepted in baseline")
+
+
+def test_write_reports_junit_uses_risk_gate_from_settings(tmp_path: Path) -> None:
+    result = ScanResult(
+        repo="my-repo",
+        findings=[_finding(1, "low").model_copy(update={"risk_score": 88})],
+        settings={"fail_on": "critical", "min_confidence": 0.0, "fail_on_risk": 80},
+    )
+    (path,) = write_reports(result, tmp_path, ["junit"])
+    suite = ET.parse(path).getroot().find("testsuite")
+    assert suite is not None and suite.get("failures") == "1"
+
+
+@requires_git
+def test_cli_scan_records_risk_gate_for_junit_and_json(make_repo, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from leaklens.cli import app
+
+    repo = make_repo("riskgate")
+    commit_file(repo, "app.py", f'TOKEN = "{fakes.make("github-pat", seed=4)}"\n', "token")
+    out = tmp_path / "out"
+    res = CliRunner().invoke(
+        app,
+        ["scan", str(repo), "-f", "json,junit", "-o", str(out), "--fail-on", "none",
+         "--fail-on-risk", "1", "-q"],
+    )
+    assert res.exit_code == 1, res.output
+    data = json.loads((out / "riskgate.json").read_text(encoding="utf-8"))
+    assert data["settings"]["fail_on"] == "none"
+    assert data["settings"]["fail_on_risk"] == 1
+    suite = ET.parse(out / "riskgate.junit.xml").getroot().find("testsuite")
+    assert suite is not None and int(suite.get("failures")) >= 1
+
+
 # ------------------------------------------------------------------ release helper
 
 
