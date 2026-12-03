@@ -41,7 +41,10 @@ def evaluate_gate(
     """Return the gate verdict for one or many scan results.
 
     A finding violates the policy when its severity >= ``fail_on`` and its
-    confidence >= ``min_confidence``.
+    confidence >= ``min_confidence``. Findings accepted in a baseline
+    (``Finding.baselined``) are reported but never block the gate - this is the
+    single place that decides that, so ``scan``, ``scan-multi`` and ``notify``
+    all inherit exactly the same policy.
     """
     threshold = fail_on.value if isinstance(fail_on, Severity) else str(fail_on).lower()
     if threshold not in FAIL_ON_CHOICES:
@@ -54,6 +57,6 @@ def evaluate_gate(
         f
         for r in items
         for f in r.findings
-        if f.severity.rank >= level.rank and f.confidence >= min_confidence
+        if f.severity.rank >= level.rank and f.confidence >= min_confidence and not f.baselined
     ]
     return GateResult(bool(violations), threshold, violations)

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from leaklens import __version__
+from leaklens.baseline import Baseline, apply_baseline
 from leaklens.config import LeakLensConfig, load_config
 from leaklens.detectors.pipeline import Candidate, DetectionPipeline
 from leaklens.git import history
@@ -50,6 +51,8 @@ class ScanOptions:
     no_git: bool = False
     repo_name: str | None = None
     config_path: Path | None = None
+    #: accepted findings; matching findings are marked ``baselined`` and skip the gate
+    baseline: Baseline | None = None
 
 
 @dataclass
@@ -119,6 +122,56 @@ class Scanner:
             raise FileNotFoundError(f"target not found: {target}")
         return self._scan_path(path, name, display_path=str(path.resolve()))
 
+    def scan_staged(self, target: str = ".") -> ScanResult:
+        """Scan only the added lines that the next ``git commit`` would record.
+
+        This is the pre-commit path: it reads ``git diff --cached`` (never history, never
+        the work tree) through the shared diff parser, so it stays fast on large
+        repositories and cannot report a secret that is already committed. Every finding
+        is ``commit_sha="STAGED"`` and ``active``, because a staged line is present in the
+        code that is about to be committed.
+        """
+        path = Path(target)
+        if not path.exists():
+            raise FileNotFoundError(f"target not found: {target}")
+        config = self._explicit_config or load_config(self.options.config_path, repo_path=path)
+        self.pipeline = DetectionPipeline(config)
+        self.config = config
+        started = time.perf_counter()
+        result = ScanResult(
+            repo=self.options.repo_name or repo_display_name(target),
+            repo_path=str(path.resolve()),
+            version=__version__,
+            scan_mode="staged",
+        )
+        stats: dict[str, int] = {}
+        seen: dict[tuple[str, str], Candidate] = {}
+        files: set[str] = set()
+        try:
+            for fd in history.iter_staged_diffs(
+                path, max_line_length=config.max_line_length, stats=stats
+            ):
+                files.add(fd.file)
+                for cand in self.pipeline.scan(fd.file, fd.lines):
+                    seen.setdefault((cand.fingerprint, fd.file), cand)
+        finally:
+            self._secrets.clear()
+            self._multiline.clear()
+        result.findings = self._build_staged_findings(result.repo, seen)
+        result.findings.sort(
+            key=lambda f: (-f.severity.rank, -f.confidence, f.file, f.line)
+        )
+        result.lines_scanned = stats.get("lines", 0)
+        result.settings = {
+            "fail_on": config.fail_on.value,
+            "min_confidence": config.min_confidence,
+            "rules": len(self.pipeline.engine.rules),
+            "filtered": dict(sorted(self.pipeline.rejected.items())),
+            "staged_files": len(files),
+        }
+        result.duration_seconds = round(time.perf_counter() - started, 3)
+        return result
+
     def _scan_path(self, path: Path, name: str, display_path: str) -> ScanResult:
         config = self._explicit_config or load_config(self.options.config_path, repo_path=path)
         self.pipeline = DetectionPipeline(config)
@@ -179,6 +232,11 @@ class Scanner:
             "rules": len(self.pipeline.engine.rules),
             "filtered": dict(sorted(self.pipeline.rejected.items())),
         }
+        if self.options.baseline is not None:
+            baseline = self.options.baseline
+            result.settings["baseline"] = str(baseline.path) if baseline.path else "baseline"
+            result.settings["baseline_entries"] = len(baseline.entries)
+            result.settings["baselined"] = apply_baseline(baseline, result.findings)
         return result
 
     # ------------------------------------------------------------------ collection
@@ -336,6 +394,60 @@ class Scanner:
                     ref_locations=ref_locs,
                     impact_radius=radius,
                     tags=list(o.cand.tags),
+                )
+            )
+        return findings
+
+    def _build_staged_findings(
+        self, repo: str, seen: dict[tuple[str, str], Candidate]
+    ) -> list[Finding]:
+        """Turn staged candidates into :class:`Finding` objects (all active, ``STAGED``)."""
+        files_per_fp: dict[str, set[str]] = {}
+        for fp, file in seen:
+            files_per_fp.setdefault(fp, set()).add(file)
+
+        findings: list[Finding] = []
+        for (fp, file), cand in seen.items():
+            rule = cand.rule
+            radius = compute_radius(
+                commits=0,
+                authors=0,
+                files=len(files_per_fp[fp]),
+                first_seen=None,
+                in_head=True,
+            )
+            title, steps = remediation_steps(rule.remediation_key, ExposureStatus.ACTIVE)
+            impact = (
+                (rule.impact.rstrip(".") + ". " if rule.impact else "")
+                + "STAGED: this value is in the Git index and would enter the repository "
+                "with the next commit; rotate it and keep it out of the commit."
+            )
+            findings.append(
+                Finding(
+                    id="LL-" + hashlib.sha256(f"{fp}:{file}".encode()).hexdigest()[:12],
+                    rule_id=rule.id,
+                    rule_name=rule.name,
+                    category=rule.category,
+                    secret_masked=cand.masked,
+                    fingerprint=fp,
+                    repo=repo,
+                    file=file,
+                    line=cand.line_no,
+                    commit_sha=history.STAGED_SHA,
+                    author="",
+                    commit_date=None,
+                    entropy=cand.entropy,
+                    confidence=cand.confidence,
+                    severity=compute_severity(rule.base_severity, ExposureStatus.ACTIVE),
+                    exposure_status=ExposureStatus.ACTIVE,
+                    impact=impact,
+                    remediation=steps,
+                    remediation_key=rule.remediation_key,
+                    remediation_title=title,
+                    snippet=cand.snippet,
+                    head_locations=[f"{file}:{cand.line_no}"],
+                    impact_radius=radius,
+                    tags=list(cand.tags),
                 )
             )
         return findings

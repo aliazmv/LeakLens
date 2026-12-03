@@ -447,6 +447,54 @@ leaklens report reports/my-repo.json --format html,sarif
 leaklens rules list
 ```
 
+### Prevent secrets before commit
+
+`scan --staged` reads only added lines in Git's index: it ignores history, unstaged edits,
+untracked files and deleted lines. It uses the normal policy threshold and returns exit code 1
+when the commit must be blocked.
+
+```powershell
+git add src\config.py
+.\.venv\Scripts\leaklens.exe scan --staged
+
+# Install the same check as this repository's pre-commit hook.
+.\.venv\Scripts\leaklens.exe install-hook
+git commit -m "change"                       # blocked if staged additions contain a secret
+.\.venv\Scripts\leaklens.exe uninstall-hook # removes only a LeakLens-owned hook
+```
+
+An existing hook is never overwritten unless `install-hook --force` is used; in that case it is
+saved as `pre-commit.bak` (then `.bak.1`, and so on). The hook runs the interpreter that installed
+it, works under Git Bash on Windows, and fails closed with recovery instructions if LeakLens cannot
+be started. The repository also exposes a standard [pre-commit](https://pre-commit.com) hook in
+`.pre-commit-hooks.yaml`; Docker users can use [`examples/hooks/`](examples/hooks/).
+
+### Baseline reviewed findings
+
+A baseline records finding identity and review metadata—never a raw or masked secret. Matching
+findings remain in JSON/HTML/SARIF/DefectDojo and the dashboard, but do not fail the policy gate.
+It is accepted-risk metadata, not evidence that a credential is safe: rotate the credential and
+clean the history anyway.
+
+```powershell
+# Review the current findings, then record the accepted set.
+.\.venv\Scripts\leaklens.exe baseline create . --reason "reviewed for migration"
+
+# Auto-discovers .leaklens-baseline.json; only new/escalated findings can fail the gate.
+.\.venv\Scripts\leaklens.exe scan . --show-baselined
+.\.venv\Scripts\leaklens.exe baseline show .
+
+# Prunes findings no longer present. New findings stay gated unless explicitly accepted.
+.\.venv\Scripts\leaklens.exe baseline update . --dry-run
+.\.venv\Scripts\leaklens.exe baseline update . --accept-new --reason "reviewed 2026-12-01"
+```
+
+Matching uses `fingerprint + file`: copying the same secret to another file is new. An archived
+entry also stops matching if that secret becomes active again. Configure an explicit path with
+`baseline: .leaklens-baseline.json` in `.leaklens.yml`; a missing configured file is an error,
+not a silent downgrade. HTML and the dashboard expose New/Baselined filters, SARIF uses
+`baselineState`, and DefectDojo imports accepted findings with `risk_accepted: true`.
+
 Open the dashboard for the reports in `./reports` (http://localhost:8000):
 
 ```bash
@@ -768,7 +816,10 @@ CHANGELOG.md              release notes
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the 2-week, day-by-day plan with owners.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the original 2-week, day-by-day plan with owners
+(kept as a historical record). The current six-member capstone plan, priorities and progress dashboard are
+in [docs/CAPSTONE_FINAL_PLAN.md](docs/CAPSTONE_FINAL_PLAN.md); documentation changes are recorded in
+[docs/TASK_RECONCILIATION.md](docs/TASK_RECONCILIATION.md).
 Other documents: [Architecture](docs/ARCHITECTURE.md) · [Adding rules](docs/RULES.md) ·
 [Demo script](docs/DEMO.md) · [DefectDojo](docs/DEFECTDOJO.md) ·
 [Phase 1 presentation](docs/phase1-presentation.md) · [Final report](docs/final-report.md) ·

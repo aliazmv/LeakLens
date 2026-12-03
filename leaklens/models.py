@@ -125,6 +125,8 @@ class Finding(BaseModel):
     ref_locations: list[str] = Field(default_factory=list)
     impact_radius: ImpactRadius = Field(default_factory=ImpactRadius)
     tags: list[str] = Field(default_factory=list)
+    #: accepted in a baseline: still reported, but it does not fail the policy gate
+    baselined: bool = False
 
     @property
     def exposure_label(self) -> str:
@@ -170,6 +172,10 @@ class RepoSummary(BaseModel):
     #: active findings that are no longer in HEAD but remain at another branch/tag tip
     active_other_refs: int = 0
     archived: int = 0
+    #: findings accepted in a baseline (reported, but they do not fail the gate)
+    baselined: int = 0
+    #: findings that are not baselined: the ones the gate evaluates
+    new: int = 0
     breached: int = 0
     verified_live: int = 0
     highest_severity: Severity | None = None
@@ -209,6 +215,7 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
         by_cat[f.category] = by_cat.get(f.category, 0) + 1
         if highest is None or f.severity.rank > highest.rank:
             highest = f.severity
+    baselined = sum(1 for f in findings if f.baselined)
     return RepoSummary(
         repo=repo,
         total=len(findings),
@@ -222,6 +229,8 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
             if f.exposure_status == ExposureStatus.ACTIVE and not f.impact_radius.in_head
         ),
         archived=sum(1 for f in findings if f.exposure_status == ExposureStatus.ARCHIVED),
+        baselined=baselined,
+        new=len(findings) - baselined,
         breached=sum(1 for f in findings if f.breach_status == BreachStatus.FOUND),
         verified_live=sum(1 for f in findings if f.verification == VerificationStatus.LIVE),
         highest_severity=highest,

@@ -1,0 +1,23 @@
+#!/bin/sh
+# LeakLens pre-commit hook - Docker variant (no Python on the host needed).
+# Owner: Lala Maharramli (Team Lead / UX, Dashboard & Documentation)
+#
+# Install in the repository you want to protect:
+#   cp examples/hooks/pre-commit .git/hooks/pre-commit
+#   chmod +x .git/hooks/pre-commit
+#
+# Pin the image for reproducible results:  LEAKLENS_IMAGE=aliazmv/leaklens:0.7.1
+# The repository is mounted read-write (like bin/leaklens) because Git needs the index;
+# a staged scan writes no report, so nothing is left behind in the working tree.
+set -e
+IMAGE="${LEAKLENS_IMAGE:-aliazmv/leaklens:latest}"
+# Git Bash on Windows: give Docker a Windows path and stop MSYS rewriting /src/repo.
+HOST_DIR="$(pwd -W 2>/dev/null || pwd)"
+export MSYS_NO_PATHCONV=1
+TTY=""
+[ -t 1 ] && TTY="-t"
+# shellcheck disable=SC2086
+exec docker run --rm $TTY \
+  --user "$(id -u):$(id -g)" \
+  -v "$HOST_DIR:/src/repo" -w /src/repo \
+  "$IMAGE" scan --staged

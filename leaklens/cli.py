@@ -1,5 +1,5 @@
 """Typer CLI: ``scan``, ``scan-multi``, ``report``, ``defectdojo-upload``, ``notify``,
-``dashboard``, ``rules``.
+``dashboard``, ``rules``, ``install-hook``, ``uninstall-hook``.
 
 Author/Owner: Lala Maharramli (Team Lead / Core Architect)
 
@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import typer
 from rich.console import Console
+from rich.panel import Panel
 
 from leaklens import __version__
 
@@ -30,6 +31,11 @@ app = typer.Typer(
 )
 rules_app = typer.Typer(help="Inspect the detection rule library.", no_args_is_help=True)
 app.add_typer(rules_app, name="rules")
+baseline_app = typer.Typer(
+    help="Record reviewed findings so the gate fails only on new exposure.",
+    no_args_is_help=True,
+)
+app.add_typer(baseline_app, name="baseline")
 
 console = Console()
 err_console = Console(stderr=True)
@@ -67,9 +73,26 @@ def _fail(msg: str) -> typer.Exit:
 
 @app.command()
 def scan(
-    target: str = typer.Argument(..., help="Local repository path, bare repo, or git URL."),
-    fmt: str = typer.Option("json,html", "--format", "-f", help="json,html,sarif,defectdojo"),
+    target: str = typer.Argument(
+        ".", help="Local repository path, bare repo, or git URL (default: current folder)."
+    ),
+    fmt: str | None = typer.Option(
+        None, "--format", "-f",
+        help="json,html,sarif,defectdojo (default: json,html; none with --staged).",
+    ),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
+    staged: bool = typer.Option(
+        False, "--staged",
+        help="Scan only the staged lines of the next commit (no history, no reports).",
+    ),
+    baseline_path: Path | None = typer.Option(
+        None, "--baseline",
+        help="Baseline of reviewed findings; matching findings do not fail the gate.",
+    ),
+    show_baselined: bool = typer.Option(
+        False, "--show-baselined",
+        help="Also list findings that the baseline accepted (hidden by default).",
+    ),
     fail_on: str | None = typer.Option(
         None, "--fail-on", help="critical|high|medium|low|none (default: config, else high)."
     ),
@@ -109,18 +132,51 @@ def scan(
         "findings", "--notify-on", help="When to alert: findings|fail|always."
     ),
 ) -> None:
-    """Scan a repository's FULL Git history for secrets and gate on severity."""
+    """Scan a repository's FULL Git history for secrets and gate on severity.
+
+    With ``--staged`` only the lines the next ``git commit`` would add are scanned, which
+    makes the command usable as a pre-commit hook. The policy gate, exit codes (0/1/2),
+    masking and allowlists are identical in both modes.
+    """
     import os
 
+    from leaklens.baseline import (
+        BaselineError,
+    )
+    from leaklens.baseline import (
+        load as load_baseline,
+    )
+    from leaklens.baseline import (
+        resolve as resolve_baseline,
+    )
     from leaklens.config import load_config
     from leaklens.git.history import GitError
     from leaklens.reporting import parse_formats, write_reports
     from leaklens.reporting.policy import evaluate_gate
-    from leaklens.reporting.terminal import print_summary
+    from leaklens.reporting.terminal import print_staged, print_summary
     from leaklens.scanner import Scanner, ScanOptions
 
     try:
-        formats = parse_formats(fmt)
+        if staged:
+            conflicting = [
+                name
+                for name, used in (
+                    ("--since", since is not None),
+                    ("--max-commits", max_commits is not None),
+                    ("--check-breach", check_breach),
+                    ("--check-osv", check_osv),
+                    ("--verify", verify),
+                    ("--no-git", no_git),
+                    ("--baseline", baseline_path is not None),
+                )
+                if used
+            ]
+            if conflicting:
+                raise ValueError(
+                    f"--staged scans only the index and cannot be combined with "
+                    f"{', '.join(conflicting)}"
+                )
+        formats = parse_formats(fmt if fmt is not None else ("" if staged else "json,html"))
         local = Path(target)
         cfg = load_config(config, repo_path=local if local.is_dir() else None)
         if min_confidence is not None:
@@ -128,7 +184,14 @@ def scan(
         threshold = (fail_on or cfg.fail_on.value).lower()
         evaluate_gate([], threshold)  # validate early
         channels = _alert_channels(notify, notify_on)
-    except (ValueError, OSError) as exc:
+        baseline = None
+        if not staged:
+            resolved = resolve_baseline(
+                baseline_path, cfg.baseline, local if local.is_dir() else None
+            )
+            if resolved is not None:
+                baseline = load_baseline(resolved)
+    except (BaselineError, ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
     dd_url, dd_key = os.environ.get("DD_URL", ""), os.environ.get("DD_API_KEY", "")
     if defectdojo:
@@ -147,20 +210,38 @@ def scan(
         verify=verify,
         no_git=no_git,
         config_path=config,
+        baseline=baseline,
     )
     try:
-        with err_console.status("Scanning history...") as status:
-            def progress(n: int) -> None:
-                status.update(f"Scanning history... {n} commits")
+        if staged:
+            with err_console.status("Scanning staged changes..."):
+                result = Scanner(cfg, options).scan_staged(target)
+        else:
+            with err_console.status("Scanning history...") as status:
+                def progress(n: int) -> None:
+                    status.update(f"Scanning history... {n} commits")
 
-            result = Scanner(cfg, options, progress=progress).scan(target)
+                result = Scanner(cfg, options, progress=progress).scan(target)
     except (GitError, FileNotFoundError, ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
 
-    written = write_reports(result, out, formats)
+    written = write_reports(result, out, formats) if formats else []
     gate = evaluate_gate(result, threshold, cfg.min_confidence)
+    if result.summary.baselined:
+        err_console.print(
+            f"[yellow]note:[/yellow] {result.summary.baselined} finding(s) are accepted in the "
+            "baseline and do not fail the gate; rotate the credentials anyway."
+        )
     if not quiet:
-        print_summary(result, console, top=top)
+        if staged:
+            print_staged(result, console, top=top)
+        else:
+            print_summary(result, console, top=top, show_baselined=show_baselined)
+            if baseline is not None:
+                console.print(
+                    f"[dim]baseline:[/dim] {baseline.path} "
+                    f"({len(baseline.entries)} entries, {result.summary.baselined} matched)"
+                )
         for p in written:
             console.print(f"[dim]report:[/dim] {p}")
     for warning in result.errors:
@@ -318,6 +399,257 @@ def scan_multi(
     if gate.violated:
         raise typer.Exit(EXIT_POLICY_VIOLATION)
     raise typer.Exit(EXIT_ERROR if summary.failed else EXIT_OK)
+
+
+@app.command("install-hook")
+def install_hook(
+    target: str = typer.Argument(
+        ".", help="Repository to install the hook in (default: current folder)."
+    ),
+    force: bool = typer.Option(
+        False, "--force",
+        help="Save an existing hook as pre-commit.bak and replace it.",
+    ),
+) -> None:
+    """Install a pre-commit hook that runs 'leaklens scan --staged'.
+
+    The hook blocks a commit only when the policy gate does, so the threshold stays in
+    .leaklens.yml. An existing hook is never overwritten without --force.
+    """
+    from leaklens.git.history import GitError
+    from leaklens.hooks import HookError, install
+
+    try:
+        path, backup = install(target, force=force)
+    except (HookError, GitError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    console.print(f"[green]hook installed:[/green] {path}")
+    if backup is not None:
+        console.print(f"[yellow]previous hook saved as:[/yellow] {backup}")
+    console.print(
+        "[dim]Runs 'leaklens scan --staged' on every commit. Remove it with "
+        "'leaklens uninstall-hook'.[/dim]"
+    )
+
+
+@app.command("uninstall-hook")
+def uninstall_hook(
+    target: str = typer.Argument(
+        ".", help="Repository to remove the hook from (default: current folder)."
+    ),
+) -> None:
+    """Remove the LeakLens pre-commit hook; hooks written by others are left alone."""
+    from leaklens.git.history import GitError
+    from leaklens.hooks import HookError, uninstall
+
+    try:
+        removed = uninstall(target)
+    except (HookError, GitError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    if removed is None:
+        console.print("No pre-commit hook to remove.")
+        return
+    console.print(f"[green]hook removed:[/green] {removed}")
+
+
+BASELINE_WARNING = (
+    "Baselined findings are excluded from the policy gate. A baseline is triage "
+    "metadata, not proof that a credential is safe: rotate it, keep it out of the code "
+    "and clean up history anyway."
+)
+
+
+def _baseline_warning() -> None:
+    """Print the security warning that every command writing a baseline must show."""
+    console.print(Panel(BASELINE_WARNING, title="Baseline", border_style="yellow"))
+
+
+@baseline_app.command("create")
+def baseline_create(
+    target: str = typer.Argument(
+        ".", help="Repository to baseline (default: current folder)."
+    ),
+    out: Path | None = typer.Option(
+        None, "--out", "-o", help="Where to write (default: <repo>/.leaklens-baseline.json)."
+    ),
+    reason: str = typer.Option(
+        "", "--reason", help="Why these findings are accepted; stored in every entry."
+    ),
+    config: Path | None = typer.Option(None, "--config", "-c", help="Path to .leaklens.yml."),
+) -> None:
+    """Record the current findings as reviewed, so only NEW findings fail the gate."""
+    from leaklens.baseline import DEFAULT_FILENAME, from_findings, save
+    from leaklens.config import load_config
+    from leaklens.git.history import GitError
+    from leaklens.scanner import Scanner, ScanOptions
+
+    local = Path(target)
+    if not local.exists():
+        raise _fail(f"target not found: {target}")
+    try:
+        cfg = load_config(config, repo_path=local if local.is_dir() else None)
+        result = Scanner(cfg, ScanOptions(config_path=config)).scan(target)
+    except (GitError, FileNotFoundError, ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+
+    destination = out or (
+        local / DEFAULT_FILENAME if local.is_dir() else Path(DEFAULT_FILENAME)
+    )
+    baseline = from_findings(result.findings, repo=result.repo, reason=reason)
+    try:
+        written = save(baseline, destination)
+    except OSError as exc:
+        raise _fail(f"cannot write {destination}: {exc}") from exc
+    console.print(
+        f"[green]baseline written:[/green] {written} "
+        f"({len(baseline.entries)} finding(s) from {result.repo})"
+    )
+    if reason:
+        console.print(f"[dim]reason:[/dim] {reason}")
+    _baseline_warning()
+
+
+@baseline_app.command("update")
+def baseline_update(
+    target: str = typer.Argument(
+        ".", help="Repository to re-scan (default: current folder)."
+    ),
+    baseline_file: Path | None = typer.Option(
+        None, "--baseline", "-b",
+        help="Baseline file (default: .leaklens.yml, else auto-discovery).",
+    ),
+    accept_new: bool = typer.Option(
+        False, "--accept-new",
+        help="Also record findings that are not in the baseline yet (explicit risk acceptance).",
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show the changes without writing."),
+    reason: str = typer.Option("", "--reason", help="Reason stored on newly accepted entries."),
+    config: Path | None = typer.Option(None, "--config", "-c", help="Path to .leaklens.yml."),
+) -> None:
+    """Prune stale entries; with --accept-new, also record newly reviewed findings.
+
+    New findings are never accepted automatically, at any severity. Stale entries are
+    removed by default because that can only make the gate stricter, and every removal
+    is printed.
+    """
+    from leaklens.baseline import (
+        BaselineError,
+        save,
+    )
+    from leaklens.baseline import (
+        load as load_baseline,
+    )
+    from leaklens.baseline import (
+        resolve as resolve_baseline,
+    )
+    from leaklens.baseline import (
+        update as update_baseline,
+    )
+    from leaklens.config import load_config
+    from leaklens.git.history import GitError
+    from leaklens.scanner import Scanner, ScanOptions
+
+    local = Path(target)
+    if not local.exists():
+        raise _fail(f"target not found: {target}")
+    try:
+        cfg = load_config(config, repo_path=local if local.is_dir() else None)
+        path = resolve_baseline(
+            baseline_file, cfg.baseline, local if local.is_dir() else None
+        )
+        if path is None:
+            raise BaselineError(
+                "no baseline found; run 'leaklens baseline create' first or pass --baseline"
+            )
+        baseline = load_baseline(path)
+        result = Scanner(cfg, ScanOptions(config_path=config)).scan(target)
+    except (BaselineError, GitError, FileNotFoundError, ValueError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+
+    report_ = update_baseline(
+        baseline, result.findings, accept_new=accept_new, reason=reason
+    )
+    for entry in report_.removed:
+        console.print(
+            f"[yellow]removed:[/yellow] {entry.file} ({entry.rule_id}) - no longer found"
+        )
+    for entry in report_.reaccepted:
+        console.print(
+            f"[green]re-accepted:[/green] {entry.file} ({entry.rule_id}) - "
+            f"now {entry.exposure_status}"
+        )
+    for entry in report_.added:
+        console.print(
+            f"[green]accepted:[/green] {entry.file} ({entry.rule_id}) - "
+            f"{entry.exposure_status}"
+        )
+    for kind, finding in report_.pending:
+        label = "new" if kind == "new" else "escalated (was archived, now active)"
+        console.print(
+            f"[red]{label}:[/red] {finding.file}:{finding.line} "
+            f"({finding.rule_id}, {finding.severity.value}) - not accepted, still gated"
+        )
+    if report_.pending:
+        console.print(
+            f"[bold]{len(report_.pending)} finding(s) need review.[/bold] Re-run with "
+            "--accept-new to accept them; that removes them from the gate."
+        )
+    if not report_.changed:
+        console.print("[dim]baseline unchanged[/dim]")
+        return
+    if dry_run:
+        console.print("[dim]dry run: nothing written[/dim]")
+        return
+    try:
+        written = save(baseline, path)
+    except OSError as exc:
+        raise _fail(f"cannot write {path}: {exc}") from exc
+    console.print(f"[green]baseline updated:[/green] {written}")
+    _baseline_warning()
+
+
+@baseline_app.command("show")
+def baseline_show(
+    target: str = typer.Argument(
+        ".", help="Repository whose baseline to list (default: current folder)."
+    ),
+    baseline_file: Path | None = typer.Option(
+        None, "--baseline", "-b", help="Baseline file (default: auto-discovery)."
+    ),
+) -> None:
+    """List the findings a baseline accepts (metadata only, no secret values)."""
+    from rich.table import Table
+
+    from leaklens.baseline import BaselineError
+    from leaklens.baseline import load as load_baseline
+    from leaklens.baseline import resolve as resolve_baseline
+
+    local = Path(target)
+    try:
+        path = resolve_baseline(
+            baseline_file, None, local if local.is_dir() else None
+        )
+        if path is None:
+            raise BaselineError(
+                "no baseline found; run 'leaklens baseline create' first or pass --baseline"
+            )
+        baseline = load_baseline(path)
+    except (BaselineError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+
+    table = Table(title=f"Baseline {path.name} ({len(baseline.entries)} entries)")
+    for column in ("File", "Rule", "Exposure", "Accepted", "Reason", "Id"):
+        table.add_column(column, overflow="fold")
+    for entry in baseline.entries:
+        table.add_row(
+            entry.file, entry.rule_id, entry.exposure_status, entry.created_at[:10],
+            entry.reason or "-", entry.id,
+        )
+    console.print(table)
+    console.print(
+        "[dim]A baseline accepts a finding at a file; it does not make a credential "
+        "safe.[/dim]"
+    )
 
 
 @app.command()

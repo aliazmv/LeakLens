@@ -119,11 +119,26 @@ class LeakLensConfig(BaseModel):
     network_timeout: float = 5.0
     #: which tips decide "active": head | branches (HEAD + all branches) | all (+ tags)
     exposure_refs: str = "branches"
+    #: baseline file of reviewed findings, relative to the scanned repository root;
+    #: ``.leaklens-baseline.json`` at the root is auto-discovered when this is not set
+    baseline: str | None = None
 
     @field_validator("fail_on", mode="before")
     @classmethod
     def _parse_fail_on(cls, v: Any) -> Any:
         return Severity.parse(v) if isinstance(v, str) else v
+
+    @field_validator("baseline", mode="before")
+    @classmethod
+    def _parse_baseline(cls, v: Any) -> Any:
+        if v is None:
+            return None
+        text = str(v).strip()
+        if not text:
+            return None
+        if "\x00" in text:
+            raise ValueError("baseline must be a file path")
+        return text
 
     @field_validator("exposure_refs", mode="before")
     @classmethod

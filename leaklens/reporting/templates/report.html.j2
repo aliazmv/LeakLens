@@ -15,6 +15,7 @@
   --medium: #a07a00; --medium-bg: #fff3bf;
   --low: #1c7ed6; --low-bg: #dbe9fb;
   --active: #c92a2a; --archived: #5d6673;
+  --baseline: #6741d9; --baseline-bg: #eee6ff;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -24,6 +25,7 @@
     --critical: #ff8787; --critical-bg: #3b1416; --high: #ffa94d; --high-bg: #3a2312;
     --medium: #ffd43b; --medium-bg: #342c0c; --low: #74c0fc; --low-bg: #10283d;
     --active: #ff8787; --archived: #98a1ae;
+    --baseline: #b197fc; --baseline-bg: #241a3b;
   }
 }
 * { box-sizing: border-box; }
@@ -42,6 +44,7 @@ main { padding: 8px 32px 48px; max-width: 1400px; }
 .card.critical .value { color: var(--critical); } .card.high .value { color: var(--high); }
 .card.medium .value { color: var(--medium); } .card.low .value { color: var(--low); }
 .card.active .value { color: var(--active); }
+.card.new .value { color: var(--accent); } .card.baseline .value { color: var(--baseline); }
 .bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--border); margin: 4px 0 20px; }
 .bar div { height: 100%; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
@@ -57,6 +60,7 @@ button.chip[aria-pressed=false] { opacity: .35; }
 .sev-high { color: var(--high); background: var(--high-bg); }
 .sev-medium { color: var(--medium); background: var(--medium-bg); }
 .sev-low { color: var(--low); background: var(--low-bg); }
+.chip.base { color: var(--baseline); background: var(--baseline-bg); }
 .exp { font-size: 12px; font-weight: 600; }
 .exp-active { color: var(--active); } .exp-archived { color: var(--archived); }
 table { width: 100%; border-collapse: collapse; }
@@ -101,6 +105,8 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
     <div class="card low"><div class="label">Low</div><div class="value">{{ sev.low }}</div></div>
     <div class="card active"><div class="label">Active{% if summary.active_other_refs %} ({{ summary.active_other_refs }} only on branches){% endif %}</div><div class="value">{{ summary.active }}</div></div>
     <div class="card"><div class="label">Archived (history)</div><div class="value">{{ summary.archived }}</div></div>
+    {% if result.settings.baseline %}<div class="card new"><div class="label">New (not baselined)</div><div class="value">{{ summary.new }}</div></div>
+    <div class="card baseline"><div class="label">Baselined</div><div class="value">{{ summary.baselined }}</div></div>{% endif %}
     {% if summary.breached %}<div class="card critical"><div class="label">Breached</div><div class="value">{{ summary.breached }}</div></div>{% endif %}
   </section>
   {% if summary.total %}
@@ -124,6 +130,11 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
         <option value="">All categories</option>
         {% for c in summary.by_category %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
       </select>
+      {% if result.settings.baseline %}<select id="baselined" aria-label="Baseline state">
+        <option value="">New and baselined</option>
+        <option value="new">New only</option>
+        <option value="baselined">Baselined only</option>
+      </select>{% endif %}
       <input type="search" id="q" placeholder="Filter by file, rule, author, commit..." aria-label="Search">
       <span id="count" class="meta"></span>
     </div>
@@ -136,12 +147,14 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
       <tbody>
       {% for f in result.findings %}
         <tr class="finding" data-id="{{ f.id }}" data-sev="{{ f.severity.value }}" data-exp="{{ f.exposure_status.value }}"
+            data-baselined="{{ 'true' if f.baselined else 'false' }}"
             data-cat="{{ f.category }}" data-text="{{ (f.file ~ ' ' ~ f.rule_id ~ ' ' ~ f.rule_name ~ ' ' ~ f.author ~ ' ' ~ f.commit_sha)|lower }}"
             tabindex="0" aria-expanded="false">
           <td><span class="chip sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
           <td>{{ f.rule_name }}<br><span class="meta mono">{{ f.rule_id }}</span></td>
           <td class="file mono">{{ f.file }}:{{ f.line }}</td>
           <td><span class="exp exp-{{ f.exposure_status.value }}">{{ f.exposure_status.value|upper }}</span>
+            {% if f.baselined %}<br><span class="chip base">baselined</span>{% endif %}
             {% if f.exposure_status.value == "active" and f.active_refs and not f.impact_radius.in_head %}<br><span class="meta mono">on {{ f.active_refs|first }}{% if f.active_refs|length > 1 %} +{{ f.active_refs|length - 1 }}{% endif %}</span>{% endif %}
             {% if f.breach_status.value == "found" %}<br><span class="chip sev-critical">breached</span>{% endif %}
             {% if f.verification.value == "live" %}<br><span class="chip sev-critical">live</span>{% endif %}</td>
@@ -160,6 +173,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
                 <dl class="kv">
                   <dt>Finding ID</dt><dd class="mono">{{ f.id }}</dd>
                   <dt>Category</dt><dd>{{ f.category }}</dd>
+                  {% if f.baselined %}<dt>Baseline</dt><dd>accepted in the baseline: reviewed, excluded from the policy gate</dd>{% endif %}
                   <dt>First seen</dt><dd class="mono">{{ f.first_seen_commit|short(12) }} ({{ f.first_seen_date|date }})</dd>
                   <dt>Last seen</dt><dd class="mono">{{ f.last_seen_commit|short(12) }} ({{ f.last_seen_date|date }})</dd>
                   <dt>Occurrences</dt><dd>{{ f.occurrences }} commit(s), {{ f.impact_radius.authors }} author(s), {{ f.impact_radius.files }} file(s)</dd>
@@ -213,20 +227,23 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
 <footer>
   Secrets are masked (first 4 + **** + last 2) and identified by SHA-256 fingerprint. Full values are never written to this report.
   Archived findings are no longer in HEAD but remain in Git history: rotate them too.
+  {% if summary.baselined %}Baselined findings were reviewed and accepted; they are excluded from the policy gate, but they are still real secrets and must be rotated.{% endif %}
 </footer>
 <script>
 (function () {
   var rows = Array.prototype.slice.call(document.querySelectorAll("tr.finding"));
   var chips = Array.prototype.slice.call(document.querySelectorAll("button.chip[data-sev]"));
   var q = document.getElementById("q"), exp = document.getElementById("exposure"),
-      cat = document.getElementById("category"), count = document.getElementById("count"),
-      none = document.getElementById("no-match");
+      cat = document.getElementById("category"), base = document.getElementById("baselined"),
+      count = document.getElementById("count"), none = document.getElementById("no-match");
   function detail(row) { return document.querySelector('tr.detail[data-for="' + row.dataset.id + '"]'); }
   function apply() {
     var on = {}; chips.forEach(function (c) { on[c.dataset.sev] = c.getAttribute("aria-pressed") === "true"; });
     var needle = (q.value || "").toLowerCase().trim(), shown = 0;
     rows.forEach(function (r) {
+      var baselined = r.dataset.baselined === "true";
       var ok = on[r.dataset.sev] && (!exp.value || r.dataset.exp === exp.value) &&
+               (!base || !base.value || (base.value === "baselined") === baselined) &&
                (!cat.value || r.dataset.cat === cat.value) && (!needle || r.dataset.text.indexOf(needle) !== -1);
       r.hidden = !ok; if (!ok) { detail(r).hidden = true; r.setAttribute("aria-expanded", "false"); }
       if (ok) shown++;
@@ -236,7 +253,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
   }
   chips.forEach(function (c) { c.addEventListener("click", function () {
     c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") === "true" ? "false" : "true"); apply(); }); });
-  [q, exp, cat].forEach(function (el) { if (el) el.addEventListener("input", apply); });
+  [q, exp, cat, base].forEach(function (el) { if (el) el.addEventListener("input", apply); });
   rows.forEach(function (r) {
     function toggle() { var d = detail(r); d.hidden = !d.hidden; r.setAttribute("aria-expanded", String(!d.hidden)); }
     r.addEventListener("click", toggle);
