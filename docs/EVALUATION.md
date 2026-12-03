@@ -90,8 +90,69 @@ Cells are *findings / unique secrets*. LeakLens reports findings in ordinary pro
 other tools report none (`gson` 17, `express` 6). Until they are triaged they should be read as
 possible false positives, not as extra true detections.
 
+## Rerun on the integrated `main` (2026-12-03)
+
+The same benchmark was run again on `main` at `7bbe28c`, after Rules v2 (#11), the key-echo
+filter (#7), baselines (#4), the risk score (#13) and the CI/CD formats (#15) were merged.
+Tool versions and repository commits are unchanged (pinned).
+
+### Synthetic corpus
+
+| Repository | Tool | Precision | Recall | F1 |
+|---|---|---:|---:|---:|
+| noisy | LeakLens | 1.000 | 1.000 | 1.000 |
+| noisy | Gitleaks | 1.000 | 1.000 | 1.000 |
+| noisy | TruffleHog | 1.000 | 0.800 | 0.889 |
+| history | LeakLens | 1.000 | 1.000 | 1.000 |
+| history | Gitleaks | 1.000 | 0.933 | 0.966 |
+| history | TruffleHog | 1.000 | 0.733 | 0.846 |
+| providers | LeakLens | 1.000 | 1.000 | 1.000 |
+| providers | Gitleaks | 1.000 | 0.676 | 0.806 |
+| providers | TruffleHog | 1.000 | 0.432 | 0.604 |
+| demo | LeakLens | 1.000 | 1.000 | 1.000 |
+| demo | Gitleaks | 0.786 | 0.786 | 0.786 |
+| demo | TruffleHog | 0.750 | 0.429 | 0.545 |
+
+What changed and why:
+
+- **`providers` grew from 27 to 37 planted secrets**, because Rules v2 added generators for its
+  10 new providers. LeakLens finds all 37; Gitleaks finds 25 and TruffleHog 16 (their recall drops
+  only because the corpus is larger). The new items were written by the same team as the new
+  rules, so this corpus favours LeakLens even more than before.
+- **TruffleHog on `demo`** moved from 0.875 / 0.500 to 0.750 / 0.429 (6 of 14 found) with the
+  same pinned image and the same repository. The difference is TruffleHog's own run-to-run
+  behaviour, not a LeakLens change; it is reported as measured.
+
+### Public corpus
+
+LeakLens' total is unchanged at **158 findings**; two repositories moved by one finding each:
+
+| Repository | Before (2026-12-02) | After (2026-12-03) | Cause |
+|---|---:|---:|---|
+| gson | 28 / 17 | 27 / 16 | Key-echo filter (#7) drops `String authToken = "authToken";` in `ExampleClient.java`, a label rather than a secret. Confirmed by scanning the pinned gson commit with the code before and after #7. |
+| railsgoat | 40 / 34 | 41 / 35 | New `mailgun-api-key` rule from Rules v2 (#11). Not yet triaged. |
+
+All other repositories and both other tools produced identical counts.
+
+### Speed (wall-clock seconds per repository)
+
+| Repository | Commits | LeakLens | Gitleaks | TruffleHog |
+|---|---:|---:|---:|---:|
+| express | 6,186 | 3.2 | 7.6 | 5.9 |
+| flask | 5,566 | 2.9 | 7.4 | 5.9 |
+| symfony-console | 5,004 | 2.7 | 5.7 | 5.7 |
+| gson | 2,289 | 8.4 | 33.5 | 8.0 |
+| gin | 2,024 | 1.7 | 3.4 | 3.9 |
+| railsgoat | 1,944 | 2.3 | 5.4 | 3.9 |
+| NodeGoat | 461 | 1.8 | 3.5 | 4.0 |
+
+Gitleaks and TruffleHog run in Docker, which adds about 0.4 s and 1.2 s of container start-up
+to each of their times; LeakLens runs natively. Even without start-up LeakLens was the fastest on
+every repository except gson, where TruffleHog (6.8 s without start-up) was faster. Peak memory
+was not recorded for LeakLens because `psutil` was not installed in this run.
+
 ## Still to do
 
 - Triage the public findings (true / false positive per finding) and report precision with
   confidence intervals: `python -m benchmark.metrics <out> --triage-summary`.
-- Add the performance and memory tables from `benchmark.metrics` to this document.
+- Record peak memory for LeakLens (install the `benchmark` optional extra for `psutil`).
