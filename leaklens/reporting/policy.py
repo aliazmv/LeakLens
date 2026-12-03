@@ -14,46 +14,75 @@ FAIL_ON_CHOICES = ("critical", "high", "medium", "low", "none")
 
 @dataclass
 class GateResult:
-    """Outcome of evaluating the policy gate."""
+    """Outcome of evaluating the policy gate.
+
+    Two independent rules: severity (``--fail-on``) and risk score (``--fail-on-risk``).
+    The gate fails when either one is violated.
+    """
 
     violated: bool
     threshold: str
+    #: findings that broke the severity rule
     violations: list[Finding] = field(default_factory=list)
+    #: ``--fail-on-risk`` value, None when the risk rule is off
+    risk_threshold: int | None = None
+    #: findings with ``risk_score >= risk_threshold``
+    risk_violations: list[Finding] = field(default_factory=list)
 
     @property
     def message(self) -> str:
         """One-line verdict for logs."""
-        if self.threshold == "none":
+        severity_on = self.threshold != "none"
+        risk_on = self.risk_threshold is not None
+        if not severity_on and not risk_on:
             return "Policy gate disabled (--fail-on none)."
         if not self.violated:
-            return f"Policy gate PASSED: no findings at or above '{self.threshold}'."
-        return (
-            f"Policy gate FAILED: {len(self.violations)} finding(s) at or above "
-            f"'{self.threshold}'."
-        )
+            rules = []
+            if severity_on:
+                rules.append(f"at or above '{self.threshold}'")
+            if risk_on:
+                rules.append(f"with risk >= {self.risk_threshold}")
+            return f"Policy gate PASSED: no findings {' or '.join(rules)}."
+        broken = []
+        if self.violations:
+            broken.append(f"{len(self.violations)} finding(s) at or above '{self.threshold}'")
+        if self.risk_violations:
+            broken.append(
+                f"{len(self.risk_violations)} finding(s) with risk >= {self.risk_threshold}"
+            )
+        return f"Policy gate FAILED: {'; '.join(broken)}."
 
 
 def evaluate_gate(
     results: ScanResult | list[ScanResult],
     fail_on: str | Severity,
     min_confidence: float = 0.0,
+    fail_on_risk: int | None = None,
 ) -> GateResult:
     """Return the gate verdict for one or many scan results.
 
     A finding violates the policy when its severity >= ``fail_on`` and its
-    confidence >= ``min_confidence``.
+    confidence >= ``min_confidence``, or when ``fail_on_risk`` is set and its
+    ``risk_score >= fail_on_risk`` (the score already accounts for confidence).
     """
     threshold = fail_on.value if isinstance(fail_on, Severity) else str(fail_on).lower()
     if threshold not in FAIL_ON_CHOICES:
         raise ValueError(f"--fail-on must be one of {', '.join(FAIL_ON_CHOICES)}")
-    if threshold == "none":
-        return GateResult(False, threshold)
-    level = Severity.parse(threshold)
+    if fail_on_risk is not None and not 0 <= fail_on_risk <= 101:
+        raise ValueError("--fail-on-risk must be between 0 and 101")
     items = results if isinstance(results, list) else [results]
-    violations = [
-        f
-        for r in items
-        for f in r.findings
-        if f.severity.rank >= level.rank and f.confidence >= min_confidence
-    ]
-    return GateResult(bool(violations), threshold, violations)
+    findings = [f for r in items for f in r.findings]
+    violations: list[Finding] = []
+    if threshold != "none":
+        level = Severity.parse(threshold)
+        violations = [
+            f
+            for f in findings
+            if f.severity.rank >= level.rank and f.confidence >= min_confidence
+        ]
+    risk_violations = (
+        [f for f in findings if f.risk_score >= fail_on_risk] if fail_on_risk is not None else []
+    )
+    return GateResult(
+        bool(violations or risk_violations), threshold, violations, fail_on_risk, risk_violations
+    )

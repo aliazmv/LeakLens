@@ -4,9 +4,21 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
-Exposure across every branch, not only HEAD.
+Exposure across every branch, not only HEAD. A 0-100 risk score for every finding.
 
 ### Added
+- **Risk score** (`leaklens/scoring/risk.py`, [docs/RISK.md](docs/RISK.md)): every finding
+  gets `risk_score` (0-100) and `risk_factors` (points per component, summing to the score)
+  from severity, exposure, breach/live status, age, spread and confidence. Findings are
+  sorted by it. The summary has `max_risk`, `avg_risk` and `risk_buckets`. The score is
+  recomputed after `--check-breach` / `--verify`.
+- `--fail-on-risk N` (`scan`, `scan-multi`), `fail_on_risk` in `.leaklens.yml` and a
+  `fail-on-risk` input in the GitHub Action: the gate also fails when any finding's risk is
+  `>= N`. The verdict names both rules.
+- Risk in every output: terminal column and summary line, HTML column, card and per-factor
+  breakdown, Markdown job summary, SARIF `properties.risk_score`, DefectDojo
+  `severity_justification` (never in the hashed fields), the dashboard API, and alerts
+  (the top 3 findings by risk).
 - A secret removed from `HEAD` but still at the tip of another branch (an unmerged
   `feature/*`, a `release/1.x`) is now **active**, not archived: anyone who checks out,
   merges or deploys that branch can use it. Findings carry `active_refs` (the branches)
@@ -19,6 +31,7 @@ Exposure across every branch, not only HEAD.
   skipped with a warning in the scan's `errors`.
 
 ### Changed
+- Alerts list the 3 findings with the highest risk (previously 5, ordered by severity).
 - Demo repository: the Stripe key on the unmerged `feature/payments-v2` branch is now
   active (9 active, 5 archived instead of 8 and 6). Severity counts are unchanged.
 

@@ -17,8 +17,10 @@ So the hashed fields hold the leak's stable identity *plus its exposure* (in the
   opens with the lower, correct severity. DefectDojo thereby records *when* the leak left
   the code, while the remaining work (rotate, purge history) stays open.
 
-Values that change on every scan (spread, last seen, confidence) go into fields that are
-not hashed (``severity_justification``, ``impact``, ``tags``, ``nb_occurences``).
+Values that change on every scan (spread, last seen, confidence, risk score) go into fields
+that are not hashed (``severity_justification``, ``impact``, ``tags``, ``nb_occurences``).
+The risk score must never reach ``title``/``description``/``unique_id_from_tool``: it grows
+with age, so every re-import would open a duplicate.
 
 Only masked values are exported, like every other LeakLens output.
 """
@@ -31,6 +33,7 @@ from typing import Any
 
 from leaklens import __version__
 from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
+from leaklens.scoring.risk import describe_risk
 
 #: CWE-798: Use of Hard-coded Credentials
 CWE_HARDCODED_CREDENTIALS = 798
@@ -73,6 +76,7 @@ def _justification(f: Finding) -> str:
     else:
         exposure = "ARCHIVED: removed from HEAD but recoverable from Git history (at least medium)."
     parts = [
+        f"Risk: {f.risk_score}/100 ({describe_risk(f.risk_factors) or 'not scored'}).",
         f"Exposure: {exposure}",
         f"Confidence: {f.confidence:.2f}.",
         f"Spread: {r.commits} commit(s), {r.authors} author(s), {r.files} file(s), "

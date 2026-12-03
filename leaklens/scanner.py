@@ -27,6 +27,7 @@ from leaklens.git import history
 from leaklens.git.exposure import HeadIndex, build_exposure_index
 from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
 from leaklens.remediation.guides import remediation_steps
+from leaklens.scoring.risk import apply_risk
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
 
 if TYPE_CHECKING:
@@ -153,9 +154,11 @@ class Scanner:
                 for occ in occurrences.values():
                     index.add(occ.cand.fingerprint, f"{occ.file}:{occ.first_line}")
             result.findings = self._build_findings(name, occurrences, index)
+            apply_risk(result.findings)
             self._enrich(result, path)
             result.findings.sort(
                 key=lambda f: (
+                    -f.risk_score,
                     -f.severity.rank,
                     f.exposure_status != ExposureStatus.ACTIVE,
                     -f.confidence,
@@ -402,7 +405,7 @@ class Scanner:
                 result.errors.extend(osv.errors)
 
     def _rescore(self, finding: Finding) -> None:
-        """Recompute severity and impact after breach/verification status changes."""
+        """Recompute severity, impact and risk after breach/verification status changes."""
         rule = self.pipeline.engine.rule(finding.rule_id)
         base = rule.base_severity if rule else finding.severity
         finding.severity = compute_severity(
@@ -423,6 +426,7 @@ class Scanner:
             active_refs=finding.active_refs,
             ref_locations=finding.ref_locations,
         )
+        apply_risk([finding])
 
 
 def scan_target(

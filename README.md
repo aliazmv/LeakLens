@@ -423,6 +423,9 @@ leaklens scan .
 # All report formats, custom output dir, stricter gate
 leaklens scan . --format json,html,sarif --out reports/ --fail-on medium
 
+# Also fail on any finding with a 0-100 risk score of 80 or more (docs/RISK.md)
+leaklens scan . --fail-on high --fail-on-risk 80
+
 # Remote repository (bare clone into a temp dir, deleted afterwards)
 leaklens scan https://github.com/org/repo.git
 
@@ -485,7 +488,8 @@ URLs or existing local folders (never git options); one scan runs at a time; pri
 repositories fail at once instead of waiting for a password. The browser only learns
 *whether* DefectDojo and alerts are configured, never the keys.
 
-**Exit codes:** `0` = no findings at or above `--fail-on`, `1` = policy violation, `2` = error.
+**Exit codes:** `0` = no findings at or above `--fail-on` (and none with risk >= `--fail-on-risk`),
+`1` = policy violation, `2` = error.
 
 ### Try the demo
 
@@ -536,6 +540,15 @@ Each finding includes an impact narrative, for example:
 | Breached (HIBP) or verified live | **Critical** |
 | Confidence | Lowered for test/fixture paths and low-entropy generic matches |
 
+### Risk score (0-100)
+
+Findings are sorted by a **risk score** that adds urgency to severity: severity base
+(critical 55 … low 10), exposure (HEAD +20, another branch +15, archived 0), breached or
+live +15, age up to +10, spread up to +5, all scaled by confidence (× 0.6-1.0) and halved
+when the provider says the token is invalid. Every report shows the score and its
+breakdown, and `--fail-on-risk N` / `fail_on_risk: N` gates on it. Formula, reasoning and
+worked examples: [docs/RISK.md](docs/RISK.md).
+
 ## CI usage (GitHub Actions)
 
 ```yaml
@@ -554,6 +567,7 @@ jobs:
       - uses: aliazmv/LeakLens@v0.7.1
         with:
           fail-on: high             # critical|high|medium|low|none
+          fail-on-risk: "80"        # optional: also fail on risk score >= 80
           format: json,html,sarif
           check-breach: "false"
 ```
@@ -682,7 +696,7 @@ Slack / Discord webhook URLs, so keep them in CI secrets, not in code.
 ## Configuration
 
 Put a `.leaklens.yml` at the repository root (see the [example](.leaklens.yml)): gate
-threshold, entropy thresholds, excluded paths, and an allowlist by fingerprint, path, rule,
+thresholds (`fail_on`, `fail_on_risk`), entropy thresholds, excluded paths, and an allowlist by fingerprint, path, rule,
 regex or commit. Suppress a single line with `# leaklens:ignore`
 (`pragma: allowlist secret` and `gitleaks:allow` are also honored).
 
