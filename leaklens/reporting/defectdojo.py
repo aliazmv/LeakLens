@@ -99,7 +99,11 @@ def _justification(f: Finding) -> str:
             "The credential still exists and must be rotated."
         )
     if f.breach_status.value not in ("unknown", "not_checked"):
-        parts.append(f"Breach check: {f.breach_status.value}.")
+        seen = f", seen {f.breach_count:,} times" if f.breach_count else ""
+        parts.append(f"Breach check: {f.breach_status.value}{seen}.")
+    if f.account_breach_status.value != "unknown":
+        parts.append(f"Account breach check: {f.account_breach_status.value}.")
+    parts += [f"Breach intelligence: {r}" for r in f.breach_reasons]
     if f.verification != VerificationStatus.NOT_CHECKED:
         parts.append(f"Liveness verification: {f.verification.value}.")
     return "\n".join(parts)
@@ -115,6 +119,10 @@ def _tags(f: Finding) -> list[str]:
     tags = ["leaklens", f"exposure-{f.exposure_status.value}", f"rule-{f.rule_id}", f.category]
     if f.baselined:
         tags.append("baselined")
+    if f.breach_status.value == "found":
+        tags.append("breached")
+    if f.account_breach_status.value == "found":
+        tags.append("account-breached")
     tags += [t for t in f.tags if t not in tags]
     return tags
 

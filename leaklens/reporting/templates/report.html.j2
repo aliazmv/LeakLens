@@ -80,6 +80,11 @@ tr.detail[hidden] { display: none; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 900px) { .detail-grid { grid-template-columns: 1fr; } main, header { padding-left: 16px; padding-right: 16px; } }
 .detail h4 { margin: 0 0 6px; font-size: 13px; }
+.detail ul.reasons { margin: 0 0 12px; padding-left: 18px; }
+.detail ul.reasons li { margin-bottom: 4px; }
+.detail table.breaches { border-collapse: collapse; margin: 0 0 12px; font-size: 12px; width: 100%; }
+.detail table.breaches th, .detail table.breaches td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border, #ddd); vertical-align: top; }
+.detail .tag.pw { background: #fde2e1; color: #a1170e; }
 .detail ol { margin: 0; padding-left: 20px; } .detail li { margin: 4px 0; }
 .kv { display: grid; grid-template-columns: 130px 1fr; gap: 2px 12px; font-size: 13px; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-all; }
@@ -115,6 +120,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
     {% if result.settings.baseline %}<div class="card new"><div class="label">New (not baselined)</div><div class="value">{{ summary.new }}</div></div>
     <div class="card baseline"><div class="label">Baselined</div><div class="value">{{ summary.baselined }}</div></div>{% endif %}
     {% if summary.breached %}<div class="card critical"><div class="label">Breached</div><div class="value">{{ summary.breached }}</div></div>{% endif %}
+    {% if summary.breached_accounts %}<div class="card critical"><div class="label">Breached accounts</div><div class="value">{{ summary.breached_accounts }}</div></div>{% endif %}
   </section>
   {% if summary.total %}
   <div class="bar" title="Severity distribution" role="img"
@@ -166,6 +172,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
             {% if f.baselined %}<br><span class="chip base">baselined</span>{% endif %}
             {% if f.exposure_status.value == "active" and f.active_refs and not f.impact_radius.in_head %}<br><span class="meta mono">on {{ f.active_refs|first }}{% if f.active_refs|length > 1 %} +{{ f.active_refs|length - 1 }}{% endif %}</span>{% endif %}
             {% if f.breach_status.value == "found" %}<br><span class="chip sev-critical">breached</span>{% endif %}
+            {% if f.account_breach_status.value == "found" %}<br><span class="chip sev-high">account breached</span>{% endif %}
             {% if f.verification.value == "live" %}<br><span class="chip sev-critical">live</span>{% endif %}</td>
           <td class="mono">{{ f.secret_masked }}</td>
           <td class="mono">{{ f.commit_sha|short }}</td>
@@ -179,6 +186,23 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
               <div>
                 <h4>Impact</h4>
                 <p>{{ f.impact }}</p>
+                {% if f.breach_reasons %}
+                <h4>Breach intelligence: why this matters</h4>
+                <ul class="reasons">{% for r in f.breach_reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+                {% if f.account_breach_details %}
+                <table class="breaches">
+                  <thead><tr><th>Breach</th><th>Date</th><th>Leaked data</th><th>Records</th></tr></thead>
+                  <tbody>
+                  {% for b in f.account_breach_details[:15] %}
+                  <tr><td>{{ b.name }}</td><td class="mono">{{ b.date or "-" }}</td>
+                    <td>{% for c in b.data_classes %}<span class="tag{{ ' pw' if 'assword' in c else '' }}">{{ c }}</span>{% endfor %}</td>
+                    <td class="mono">{{ "{:,}".format(b.records) if b.records else "-" }}</td></tr>
+                  {% endfor %}
+                  </tbody>
+                </table>
+                {% if f.account_breach_details|length > 15 %}<p class="meta">... and {{ f.account_breach_details|length - 15 }} more breach(es) in the JSON report.</p>{% endif %}
+                {% endif %}
+                {% endif %}
                 {% if f.risk_factors %}
                 <h4>Risk breakdown: {{ f.risk_score }}/100</h4>
                 <div class="risk-breakdown">
@@ -201,7 +225,8 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
                   {% if f.ref_locations %}<dt>Other tips at</dt><dd class="mono">{{ f.ref_locations|join(", ") }}</dd>{% endif %}
                   <dt>Entropy</dt><dd>{{ "%.2f"|format(f.entropy) }} bits/char</dd>
                   <dt>Confidence</dt><dd>{{ "%.2f"|format(f.confidence) }} ({{ f.confidence_label }})</dd>
-                  <dt>Breach / verify</dt><dd>{{ f.breach_status.value }} / {{ f.verification.value }}</dd>
+                  <dt>Breach / verify</dt><dd>{{ f.breach_status.value }}{% if f.breach_count %} ({{ "{:,}".format(f.breach_count) }}x{% if f.breach_source %}, {{ f.breach_source }}{% endif %}){% endif %} / {{ f.verification.value }}</dd>
+                  {% if f.account_breach_status.value != "unknown" or f.breached_accounts %}<dt>Account breach</dt><dd>{{ f.account_breach_status.value }}{% if f.breached_accounts %}: {{ f.breached_accounts|join(", ") }} in {{ f.account_breaches|length }} breach(es){% endif %}</dd>{% endif %}
                   <dt>Fingerprint</dt><dd class="mono">{{ f.fingerprint|short(16) }}...</dd>
                 </dl>
                 {% if f.tags %}<p>{% for t in f.tags %}<span class="tag">{{ t }}</span>{% endfor %}</p>{% endif %}
