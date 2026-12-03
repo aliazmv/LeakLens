@@ -7,6 +7,10 @@
 
 **ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
 
+Detailed technical specification (field and flag names, API endpoints, manual verification steps and
+the starter AI prompt): [`az/lala-aliyeva.md`](az/lala-aliyeva.md), the original Azerbaijani brief. This English brief
+defines the scope; where the two differ, this brief wins.
+
 ## Responsibility
 
 - Add documented provider rules with efficient keywords and official format references.

@@ -7,6 +7,10 @@
 
 **ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
 
+Detailed technical specification (field and flag names, API endpoints, manual verification steps and
+the starter AI prompt): [`az/heydar-ibrahimov.md`](az/heydar-ibrahimov.md), the original Azerbaijani brief. This English brief
+defines the scope; where the two differ, this brief wins.
+
 ## Responsibility
 
 - Implement an explainable 0–100 risk score based only on finding metadata.

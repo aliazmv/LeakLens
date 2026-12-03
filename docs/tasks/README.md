@@ -10,6 +10,9 @@ The current plan and integration order are maintained in
 [`CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md). Historical disagreements are recorded in
 [`TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 
+The original, more detailed Azerbaijani briefs (exact field and flag names, API endpoints, manual checks
+and starter AI prompts) are kept in [`az/`](az/README.md) as an implementation reference.
+
 ## Team ownership
 
 | Member | Branch | Current responsibility | Verified state on 2026-12-03 |
@@ -19,7 +22,7 @@ The current plan and integration order are maintained in
 | Lala Aliyeva | `feat/rules-v2` | Detection Rules v2 and token validation | Merged in PR #11 |
 | Khayyam Sharbatli | `feat/benchmark` | Benchmarking and detection evaluation | Merged in PR #10; final integrated rerun remains |
 | Heydar Ibrahimov | `feat/risk-score-v2` | Risk scoring and risk-based policy | Merged in PR #13 |
-| Fizuli Gasimov | `feat/ci-integrations` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Implementation commit `43d5723` exists; update from main, verify and open a PR |
+| Fizuli Gasimov | `feat/ci-integrations-v2` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Commit `43d5723` rebased onto main in PR #15, CI green; GitLab/PR-comment/release evidence pending |
 
 Only work visible on GitHub with reproducible tests or CI is considered verified. Local, unpushed work is
 **NOT VERIFIED**, not assumed absent.

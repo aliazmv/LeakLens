@@ -18,7 +18,7 @@ visible on GitHub plus reproducible tests or CI. Local, unpushed teammate work i
 | Lala Aliyeva | Detection Rules | Detection Rules v2 and token validation | `feat/rules-v2` | Khayyam |
 | Khayyam Sharbatli | Entropy, quality, tests and demo | Benchmarking and detection evaluation | `feat/benchmark` | Lala Aliyeva |
 | Heydar Ibrahimov | Risk and threat intelligence | Risk scoring and risk-based policy | `feat/risk-score-v2` (merged PR #13) | Fizuli, Lala M., Ali for shared files |
-| Fizuli Gasimov | Reporting and CI/CD | CI/CD Integrations v2, Code Quality/JUnit, GitLab, GitHub Action, PR reporting and release engineering | `feat/ci-integrations` | Ali and Lala M. |
+| Fizuli Gasimov | Reporting and CI/CD | CI/CD Integrations v2, Code Quality/JUnit, GitLab, GitHub Action, PR reporting and release engineering | `feat/ci-integrations-v2` (PR #15) | Ali and Lala M. |
 
 The README role swap in `2c5d10e` changed the public role table but did not rewrite earlier module headers,
 the final report or historical contributions. Both versions remain historical evidence. Current capstone
@@ -36,7 +36,7 @@ Verified on 2026-12-02 after `git fetch origin` and branch CI reruns:
 | Lala A. | Rules v2, checksum validation, 47 rules and regression coverage merged through PR #11 with green CI |
 | Heydar | Risk formula, policy, reports/dashboard integration and baseline/staged composition merged through PR #13 with green main CI |
 | Khayyam | Benchmark corpus, metrics, runner and evaluation merged through PR #10 with green CI; final all-feature rerun remains |
-| Fizuli | `feat/ci-integrations` contains implementation commit `43d5723`; it is not merged and needs current-main synchronization, verification and a focused PR |
+| Fizuli | Implementation commit `43d5723` rebased onto current `main` with risk/baseline support in PR #15 (`feat/ci-integrations-v2`); CI green, environment evidence (GitLab MR, PR comment, release dry-run) pending |
 | Releases | Hackathon releases `v0.2.0` through `v0.7.1` exist; no capstone release is authorized |
 
 ## 3. Member delivery plans
@@ -174,7 +174,7 @@ Shared-file conflict map:
 Remaining non-destructive order:
 
 1. `feat/breach-intel` — implement and integrate with the settled baseline/risk/reporting interfaces.
-2. `feat/ci-integrations` — merge current `main`, consume baseline/risk/breach fields, verify and open a focused PR.
+2. `feat/ci-integrations-v2` (PR #15) — synchronized with `main`, consumes baseline/risk fields; add breach fields once breach-intel lands, attach environment evidence and merge.
 3. Final benchmark rerun — measure and document the fully integrated product last.
 4. English final report/presentation and release-readiness review.
 
@@ -214,7 +214,7 @@ Update these figures only when acceptance groups meet their evidence rule.
 | Lala Aliyeva | Rules v2, checksum validation, provider coverage, tests and docs merged in PR #11 | Final integrated false-positive review | No current implementation blocker | Review final integrated benchmark/rule results before release |
 | Khayyam Sharbatli | Benchmark corpus, metrics, runner, tests and evaluation merged in PR #10 | Final rerun against the fully integrated product | Remaining feature branches are not merged | Preserve the merged benchmark and schedule the final measurement last |
 | Heydar Ibrahimov | Risk scoring and policy merged in PR #13 | Review breach/CI compatibility and final defense evidence | No implementation blocker | Review Ali's breach-risk integration and Fizuli's risk fields |
-| Fizuli Gasimov | Hackathon reporting/CI foundation and v2 candidate implementation `43d5723` | Merge current main, resolve shared interfaces, verify and open PR | Branch is behind merged baseline/risk/breach sequence; no PR exists | Synchronize non-destructively, run all checks and open a focused reviewed PR |
+| Fizuli Gasimov | Hackathon reporting/CI foundation and v2 candidate implementation `43d5723` | Provide GitLab MR, PR comment and release dry-run evidence for PR #15 | PR #15 is synchronized and green; real-environment evidence is missing | Run the GitLab/PR-comment/release checks and attach screenshots to PR #15 |
 
 ## 8. Final quality gates and future backlog
 

@@ -7,6 +7,10 @@
 
 **ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
 
+Detailed technical specification (field and flag names, API endpoints, manual verification steps and
+the starter AI prompt): [`az/khayyam-sharbatli.md`](az/khayyam-sharbatli.md), the original Azerbaijani brief. This English brief
+defines the scope; where the two differ, this brief wins.
+
 ## P0 scope
 
 1. Build deterministic synthetic repositories and ground truth for clean files, active/history findings,

@@ -7,6 +7,10 @@
 
 **ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
 
+Detailed technical specification (field and flag names, API endpoints, manual verification steps and
+the starter AI prompt): [`az/lala-maharramli.md`](az/lala-maharramli.md), the original Azerbaijani brief. This English brief
+defines the scope; where the two differ, this brief wins.
+
 ## Responsibility
 
 Lala owns five engineering milestones:

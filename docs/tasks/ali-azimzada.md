@@ -7,6 +7,10 @@
 
 **ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
 
+Detailed technical specification (field and flag names, API endpoints, manual verification steps and
+the starter AI prompt): [`az/ali-azimzada.md`](az/ali-azimzada.md), the original Azerbaijani brief. This English brief
+defines the scope; where the two differ, this brief wins.
+
 ## P0 scope
 
 1. Add rule-level `breach_check` metadata and breach counts.
