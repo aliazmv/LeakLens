@@ -39,6 +39,24 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
   or `all` (branches plus tags; annotated tags are peeled).
 - Each distinct blob is read once across all tips; more than 200 tips besides HEAD are
   skipped with a warning in the scan's `errors`.
+- **CI/CD integrations v2.** Two new report formats: `--format codequality` (GitLab Code
+  Quality, shown in the merge request widget; the `fingerprint` is the stable finding id,
+  never the secret's SHA-256) and `--format junit` (GitLab unit test reports, Jenkins
+  `junit` step, Azure DevOps; gate-violating findings become `<failure>`, the rest
+  `<skipped>`). Both are masked-only and carry the 0-100 risk score; JUnit failures and
+  the PR comment verdict honour `--fail-on-risk`, and baselined findings are labelled and
+  never fail.
+- `leaklens pr-comment <report.json>` and the GitHub Action `comment-on-pr` input: post or
+  (via a hidden marker) update a pull-request comment with the gate verdict and the top 10
+  masked findings. On a fork PR the read-only token degrades to a `::warning::`.
+- `ci/gitlab/leaklens.yml`: an include-able GitLab template (`spec: inputs`) with
+  `artifacts:reports:codequality` / `:junit`, `rules:` for MR and default-branch pipelines
+  and a pinned image tag.
+- `.github/workflows/release.yml` (tag push + `workflow_dispatch` dry-run): tests, tag vs
+  `pyproject.toml` check (`scripts/check_version.py`), build + `twine check`, a clean-venv
+  smoke test, TestPyPI via trusted publishing and a GitHub Release from the CHANGELOG.
+  Docker Hub is still pushed by hand.
+- `docs/CI.md` (formats, templates, permissions, tiers) and `docs/RELEASE.md`.
 
 ### Changed
 - Policy evaluation ignores only explicitly baselined findings; JSON additions are backward
@@ -46,6 +64,9 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
 - Alerts list the 3 findings with the highest risk (previously 5, ordered by severity).
 - Demo repository: the Stripe key on the unmerged `feature/payments-v2` branch is now
   active (9 active, 5 archived instead of 8 and 6). Severity counts are unchanged.
+- `examples/ci/gitlab-ci.yml` now includes `ci/gitlab/leaklens.yml`; the Jenkins template
+  publishes a JUnit report with the `junit` step. The GitHub Action counts findings from
+  JSON reports only (ignoring the new `.codequality.json` array).
 
 ## [0.7.1] - 2026-11-21
 

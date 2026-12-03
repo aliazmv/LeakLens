@@ -60,3 +60,44 @@ jobs:
           fail-on: high
           format: json,html,sarif
           output-dir: leaklens-reports
+
+  action-test:
+    name: Action self-test (demo repo -> exit 1)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the demo repository (14 planted FAKE secrets)
+        run: bash scripts/make_demo_repo.sh ./demo-repo
+      - name: Scan the demo repository with the action
+        id: scan
+        uses: ./
+        continue-on-error: true   # the action exits 1 on purpose (secrets found)
+        with:
+          path: ./demo-repo
+          fail-on: high
+          format: json,html,sarif,codequality,junit
+          output-dir: leaklens-reports
+          upload-sarif: "false"
+      - name: Verify exit code and finding count
+        run: |
+          test "${{ steps.scan.outputs.exit-code }}" = "1"
+          test "${{ steps.scan.outputs.findings }}" = "14"
+      - name: Verify the Code Quality and JUnit reports
+        run: |
+          test -f leaklens-reports/demo-repo.codequality.json
+          test -f leaklens-reports/demo-repo.junit.xml
+          python - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+          cq = json.load(open("leaklens-reports/demo-repo.codequality.json"))
+          assert len(cq) == 14, len(cq)
+          suite = next(ET.parse("leaklens-reports/demo-repo.junit.xml").getroot().iter("testsuite"))
+          assert suite.get("tests") == "14", suite.attrib
+          print("codequality and junit reports verified")
+          PY

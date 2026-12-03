@@ -17,7 +17,7 @@ pipeline {
             --user "$(id -u):$(id -g)" \
             -v "$PWD:/src/$(basename "$PWD")" -w "/src/$(basename "$PWD")" \
             aliazmv/leaklens:0.7.1 \
-            scan . --format json,html,sarif,defectdojo --out leaklens-reports --fail-on high
+            scan . --format json,html,sarif,defectdojo,junit --out leaklens-reports --fail-on high
         '''
       }
     }
@@ -25,6 +25,7 @@ pipeline {
   post {
     always {
       archiveArtifacts artifacts: 'leaklens-reports/**', allowEmptyArchive: true
+      junit 'leaklens-reports/**/*.junit.xml'
       script {
         if (env.DD_URL) {
           withCredentials([string(credentialsId: 'defectdojo-api-key', variable: 'DD_API_KEY')]) {
