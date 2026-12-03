@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from leaklens import __version__
-from leaklens.models import SEVERITY_ORDER, ScanResult, Severity
+from leaklens.models import SEVERITY_ORDER, ScanResult, Severity, summarize
 from leaklens.remediation.guides import all_guides, get_guide
 
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -124,6 +124,12 @@ def _finding_row(report_id: str, f: Any) -> dict[str, Any]:
     row["report_id"] = report_id
     row["confidence_label"] = f.confidence_label
     return row
+
+
+def _risk_overview(findings: list[Any]) -> dict[str, Any]:
+    """``max_risk``, ``avg_risk`` and ``risk_buckets`` for ``/api/overview``."""
+    s = summarize("", findings)
+    return {"max_risk": s.max_risk, "avg_risk": s.avg_risk, "risk_buckets": s.risk_buckets}
 
 
 def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
@@ -229,6 +235,8 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
                 for rid, n in by_rule.most_common(8)
             ],
             "timeline": _timeline(findings),
+            # risk (docs/RISK.md); reports written before the risk score existed count as 0
+            **_risk_overview(findings),
         }
 
     @app.get("/api/findings")
@@ -260,7 +268,14 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
                 if needle and needle not in hay.lower():
                     continue
                 rows.append(_finding_row(rid, f))
-        rows.sort(key=lambda x: (-Severity(x["severity"]).rank, x["exposure_status"], x["file"]))
+        rows.sort(
+            key=lambda x: (
+                -x.get("risk_score", 0),
+                -Severity(x["severity"]).rank,
+                x["exposure_status"],
+                x["file"],
+            )
+        )
         return {"total": len(rows), "findings": rows[:limit]}
 
     def _scan_guard(request: Request, write: bool) -> ScanJobs:

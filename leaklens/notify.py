@@ -121,8 +121,11 @@ def ci_run_url(env: Mapping[str, str] | None = None) -> str | None:
     return env.get("CI_PIPELINE_URL") or env.get("BUILD_URL") or None
 
 
-def _priority(f: Finding) -> tuple[int, int, float]:
-    return (f.severity.rank, f.exposure_status == ExposureStatus.ACTIVE, f.confidence)
+def _priority(f: Finding) -> tuple[int, int, int, float]:
+    """Highest risk first; severity, exposure and confidence break ties."""
+    return (
+        f.risk_score, f.severity.rank, f.exposure_status == ExposureStatus.ACTIVE, f.confidence
+    )
 
 
 def build_alert(
@@ -131,7 +134,7 @@ def build_alert(
     gate_message: str,
     threshold: str,
     links: Mapping[str, str] | None = None,
-    top: int = 5,
+    top: int = 3,
 ) -> Alert:
     """Summarise one or many scan results into an :class:`Alert`."""
     findings = [f for r in results for f in r.findings]
@@ -211,8 +214,8 @@ def _finding_lines(f: Finding, style: str, multi: bool) -> list[str]:
         exposure = f"active on {f.active_refs[0]}"
     where = f"{f.repo}/{f.file}" if multi else f.file
     return [
-        f"• {_bold(f.severity.value.upper(), style)} · {_esc(f.rule_name, style)}"
-        f" · {exposure}",
+        f"• {_bold(f.severity.value.upper(), style)} · risk {f.risk_score}"
+        f" · {_esc(f.rule_name, style)} · {exposure}",
         f"   {_code(f'{where}:{f.line}', style)} {_code(f.secret_masked, style)} "
         f"#{f.fingerprint[:6]}",
     ]
@@ -283,7 +286,8 @@ def webhook_payload(alert: Alert) -> dict[str, Any]:
         "repos": alert.repos,
         "top_findings": [
             {"id": f.id, "repo": f.repo, "rule_id": f.rule_id, "rule_name": f.rule_name,
-             "severity": f.severity.value, "exposure": f.exposure_status.value,
+             "severity": f.severity.value, "risk_score": f.risk_score,
+             "exposure": f.exposure_status.value,
              "file": f.file, "line": f.line, "secret_masked": f.secret_masked,
              "fingerprint_short": f.fingerprint[:6]}
             for f in alert.top

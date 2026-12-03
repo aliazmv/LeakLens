@@ -3,7 +3,8 @@
 
 Author/Owner: Lala Maharramli (Team Lead / Core Architect)
 
-Exit codes: 0 = no findings at/above ``--fail-on``; 1 = policy violation; 2 = error.
+Exit codes: 0 = no findings at/above ``--fail-on`` (or ``--fail-on-risk``); 1 = policy violation;
+2 = error.
 """
 
 from __future__ import annotations
@@ -112,6 +113,10 @@ def scan(
     min_confidence: float | None = typer.Option(
         None, "--min-confidence", min=0.0, max=1.0, help="Drop findings below this confidence."
     ),
+    fail_on_risk: int | None = typer.Option(
+        None, "--fail-on-risk", min=0, max=101,
+        help="Also fail when any finding's 0-100 risk score is >= N (default: config, else off).",
+    ),
     top: int = typer.Option(25, "--top", help="Findings to show in the terminal table."),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Only print the gate verdict."),
     defectdojo: bool = typer.Option(
@@ -182,7 +187,8 @@ def scan(
         if min_confidence is not None:
             cfg.min_confidence = min_confidence
         threshold = (fail_on or cfg.fail_on.value).lower()
-        evaluate_gate([], threshold)  # validate early
+        risk_threshold = fail_on_risk if fail_on_risk is not None else cfg.fail_on_risk
+        evaluate_gate([], threshold, fail_on_risk=risk_threshold)  # validate early
         channels = _alert_channels(notify, notify_on)
         baseline = None
         if not staged:
@@ -226,7 +232,7 @@ def scan(
         raise _fail(str(exc)) from exc
 
     written = write_reports(result, out, formats) if formats else []
-    gate = evaluate_gate(result, threshold, cfg.min_confidence)
+    gate = evaluate_gate(result, threshold, cfg.min_confidence, risk_threshold)
     if result.summary.baselined:
         err_console.print(
             f"[yellow]note:[/yellow] {result.summary.baselined} finding(s) are accepted in the "
@@ -326,6 +332,9 @@ def scan_multi(
     fmt: str = typer.Option("json,html", "--format", "-f", help="json,html,sarif,defectdojo"),
     out: Path = typer.Option(Path("reports"), "--out", "-o", help="Output directory."),
     fail_on: str = typer.Option("high", "--fail-on", help="critical|high|medium|low|none."),
+    fail_on_risk: int | None = typer.Option(
+        None, "--fail-on-risk", min=0, max=101, help="Also fail when any risk score is >= N."
+    ),
     workers: int = typer.Option(4, "--workers", "-w", min=1, max=32, help="Parallel scans."),
     since: str | None = typer.Option(None, "--since", help="Only commits after DATE."),
     max_commits: int | None = typer.Option(None, "--max-commits", min=1, help="Commit cap."),
@@ -354,7 +363,7 @@ def scan_multi(
 
     try:
         formats = parse_formats(fmt)
-        evaluate_gate([], fail_on)
+        evaluate_gate([], fail_on, fail_on_risk=fail_on_risk)
         targets = discover_targets(source)
         shared_cfg = load_config(config) if config else None
         channels = _alert_channels(notify, notify_on)
@@ -376,7 +385,7 @@ def scan_multi(
         console.print(f"  {o.repo}: {status}")
 
     summary, results = scan_many(targets, out, formats, options, shared_cfg, workers, done)
-    gate = evaluate_gate(results, fail_on)
+    gate = evaluate_gate(results, fail_on, fail_on_risk=fail_on_risk)
 
     table = Table(title="LeakLens multi-repository summary")
     for col in ("Repository", "Findings", "Critical", "High", "Active", "Archived", "Status"):

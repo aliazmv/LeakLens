@@ -93,6 +93,8 @@ def build_sarif(result: ScanResult) -> dict[str, Any]:
                     "commit": f.commit_sha,
                     "breach_status": f.breach_status.value,
                     "baselined": f.baselined,
+                    "risk_score": f.risk_score,
+                    "risk_factors": f.risk_factors,
                 },
             }
         )

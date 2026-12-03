@@ -29,6 +29,9 @@ inputs:
   fail-on:
     description: "Fail the job on findings at or above this severity: critical|high|medium|low|none."
     default: "high"
+  fail-on-risk:
+    description: "Also fail when any finding's 0-100 risk score is >= this value. Empty = off (or fail_on_risk from .leaklens.yml)."
+    default: ""
   format:
     description: "Report formats (comma separated): json,html,sarif,defectdojo."
     default: "json,html,sarif"
@@ -97,6 +100,7 @@ runs:
       env:
         LL_PATH: ${{ inputs.path }}
         LL_FAIL_ON: ${{ inputs.fail-on }}
+        LL_FAIL_ON_RISK: ${{ inputs.fail-on-risk }}
         LL_FORMAT: ${{ inputs.format }}
         LL_OUT: ${{ inputs.output-dir }}
         LL_SINCE: ${{ inputs.since }}
@@ -111,6 +115,7 @@ runs:
           echo "::warning title=LeakLens::Shallow clone detected. Use actions/checkout with fetch-depth: 0 to scan the full history."
         fi
         args=(scan "$LL_PATH" --format "$LL_FORMAT" --out "$LL_OUT" --fail-on "$LL_FAIL_ON" --min-confidence "$LL_MIN_CONF")
+        [ -n "$LL_FAIL_ON_RISK" ] && args+=(--fail-on-risk "$LL_FAIL_ON_RISK")
         [ -n "$LL_SINCE" ] && args+=(--since "$LL_SINCE")
         [ -n "$LL_MAX_COMMITS" ] && args+=(--max-commits "$LL_MAX_COMMITS")
         [ "$LL_BREACH" = "true" ] && args+=(--check-breach)

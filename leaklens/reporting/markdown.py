@@ -21,26 +21,29 @@ def render_markdown(results: list[ScanResult], gate: GateResult, top: int = 20) 
     icon = "FAILED" if gate.violated else "PASSED"
     lines = [f"## LeakLens secret scan: {icon}", "", gate.message, ""]
     lines += [
-        "| Repository | Findings | Critical | High | Medium | Low | Active | Archived |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Repository | Findings | Critical | High | Medium | Low | Active | Archived | Max risk |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for r in results:
         s = r.summary
         b = s.by_severity
         lines.append(
             f"| {_cell(r.repo)} | {s.total} | {b.get('critical', 0)} | {b.get('high', 0)} | "
-            f"{b.get('medium', 0)} | {b.get('low', 0)} | {s.active} | {s.archived} |"
+            f"{b.get('medium', 0)} | {b.get('low', 0)} | {s.active} | {s.archived} | {s.max_risk} |"
         )
-    findings = [f for r in results for f in r.findings][:top]
+    findings = sorted(
+        (f for r in results for f in r.findings), key=lambda f: -f.risk_score
+    )[:top]
     if findings:
         lines += [
             "",
-            "| Severity | Rule | Location | Exposure | Secret | Commit |",
-            "|---|---|---|---|---|---|",
+            "| Risk | Severity | Rule | Location | Exposure | Secret | Commit |",
+            "|---:|---|---|---|---|---|---|",
         ]
         for f in findings:
             lines.append(
-                f"| {f.severity.value} | `{f.rule_id}` | `{_cell(f.file)}:{f.line}` | "
+                f"| {f.risk_score} | {f.severity.value} | `{f.rule_id}` | "
+                f"`{_cell(f.file)}:{f.line}` | "
                 f"{f.exposure_label} | `{f.secret_masked}` | `{f.commit_sha[:8]}` |"
             )
     return "\n".join(lines) + "\n"

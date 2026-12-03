@@ -56,6 +56,12 @@ main { padding: 8px 32px 48px; max-width: 1400px; }
   text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
 button.chip { border: 1px solid transparent; cursor: pointer; font-family: inherit; }
 button.chip[aria-pressed=false] { opacity: .35; }
+.risk { display: inline-block; min-width: 2.2em; text-align: center; border-radius: 6px; padding: 1px 6px;
+  font-weight: 700; font-variant-numeric: tabular-nums; }
+.risk-breakdown { display: grid; grid-template-columns: max-content 1fr max-content; gap: 3px 10px;
+  align-items: center; font-size: 12px; margin: 6px 0 12px; }
+.risk-breakdown .rbar { height: 8px; border-radius: 4px; background: var(--accent); }
+.risk-breakdown .rbar.neg { background: var(--archived); }
 .sev-critical { color: var(--critical); background: var(--critical-bg); }
 .sev-high { color: var(--high); background: var(--high-bg); }
 .sev-medium { color: var(--medium); background: var(--medium-bg); }
@@ -98,6 +104,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
   {% set sev = summary.by_severity %}
   <section class="cards" aria-label="Summary">
     <div class="card"><div class="label">Findings</div><div class="value">{{ summary.total }}</div></div>
+    {% if summary.total %}{% set mr = summary.max_risk %}<div class="card {{ 'critical' if mr >= 75 else 'high' if mr >= 50 else 'medium' if mr >= 25 else 'low' }}"><div class="label">Max risk (avg {{ "%.0f"|format(summary.avg_risk) }})</div><div class="value">{{ mr }}</div></div>{% endif %}
     {% if summary.unique_secrets and summary.unique_secrets < summary.total %}<div class="card"><div class="label">Unique secrets</div><div class="value">{{ summary.unique_secrets }}</div></div>{% endif %}
     <div class="card critical"><div class="label">Critical</div><div class="value">{{ sev.critical }}</div></div>
     <div class="card high"><div class="label">High</div><div class="value">{{ sev.high }}</div></div>
@@ -141,7 +148,7 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
     {% if result.findings %}
     <table>
       <thead><tr>
-        <th>Severity</th><th>Rule</th><th>Location</th><th>Exposure</th><th>Secret (masked)</th>
+        <th title="0-100 risk score, see docs/RISK.md">Risk</th><th>Severity</th><th>Rule</th><th>Location</th><th>Exposure</th><th>Secret (masked)</th>
         <th>Commit</th><th>Author</th><th>Date</th><th>Conf.</th>
       </tr></thead>
       <tbody>
@@ -150,6 +157,8 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
             data-baselined="{{ 'true' if f.baselined else 'false' }}"
             data-cat="{{ f.category }}" data-text="{{ (f.file ~ ' ' ~ f.rule_id ~ ' ' ~ f.rule_name ~ ' ' ~ f.author ~ ' ' ~ f.commit_sha)|lower }}"
             tabindex="0" aria-expanded="false">
+          {% set rl = 'critical' if f.risk_score >= 75 else 'high' if f.risk_score >= 50 else 'medium' if f.risk_score >= 25 else 'low' %}
+          <td><span class="risk sev-{{ rl }}">{{ f.risk_score }}</span></td>
           <td><span class="chip sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
           <td>{{ f.rule_name }}<br><span class="meta mono">{{ f.rule_id }}</span></td>
           <td class="file mono">{{ f.file }}:{{ f.line }}</td>
@@ -165,11 +174,21 @@ footer { color: var(--muted); font-size: 12px; padding: 0 32px 32px; }
           <td>{{ f.confidence_label }}</td>
         </tr>
         <tr class="detail" data-for="{{ f.id }}" hidden>
-          <td colspan="9" class="detail">
+          <td colspan="10" class="detail">
             <div class="detail-grid">
               <div>
                 <h4>Impact</h4>
                 <p>{{ f.impact }}</p>
+                {% if f.risk_factors %}
+                <h4>Risk breakdown: {{ f.risk_score }}/100</h4>
+                <div class="risk-breakdown">
+                  {% for k, v in f.risk_factors.items() if v %}
+                  <span>{{ k|replace("_", " ") }}</span>
+                  <div class="rbar{{ ' neg' if v < 0 else '' }}" style="width: {{ [v|abs, 100]|min }}%"></div>
+                  <span class="mono">{{ "%+d"|format(v) }}</span>
+                  {% endfor %}
+                </div>
+                {% endif %}
                 <dl class="kv">
                   <dt>Finding ID</dt><dd class="mono">{{ f.id }}</dd>
                   <dt>Category</dt><dd>{{ f.category }}</dd>

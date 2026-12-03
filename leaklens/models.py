@@ -127,6 +127,11 @@ class Finding(BaseModel):
     tags: list[str] = Field(default_factory=list)
     #: accepted in a baseline: still reported, but it does not fail the policy gate
     baselined: bool = False
+    #: 0-100 urgency (severity + exposure + age + spread + breach/live, scaled by confidence);
+    #: see ``leaklens.scoring.risk`` and docs/RISK.md
+    risk_score: int = 0
+    #: points each risk component contributed; the values sum to ``risk_score``
+    risk_factors: dict[str, int] = Field(default_factory=dict)
 
     @property
     def exposure_label(self) -> str:
@@ -179,6 +184,10 @@ class RepoSummary(BaseModel):
     breached: int = 0
     verified_live: int = 0
     highest_severity: Severity | None = None
+    max_risk: int = 0
+    avg_risk: float = 0.0
+    #: finding counts per risk range: ``0-24``, ``25-49``, ``50-74``, ``75-100``
+    risk_buckets: dict[str, int] = Field(default_factory=dict)
 
 
 class ScanResult(BaseModel):
@@ -210,7 +219,9 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
     by_sev = {s.value: 0 for s in reversed(SEVERITY_ORDER)}
     by_cat: dict[str, int] = {}
     highest: Severity | None = None
+    buckets = {"0-24": 0, "25-49": 0, "50-74": 0, "75-100": 0}
     for f in findings:
+        buckets[_risk_bucket(f.risk_score)] += 1
         by_sev[f.severity.value] += 1
         by_cat[f.category] = by_cat.get(f.category, 0) + 1
         if highest is None or f.severity.rank > highest.rank:
@@ -234,4 +245,18 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
         breached=sum(1 for f in findings if f.breach_status == BreachStatus.FOUND),
         verified_live=sum(1 for f in findings if f.verification == VerificationStatus.LIVE),
         highest_severity=highest,
+        max_risk=max((f.risk_score for f in findings), default=0),
+        avg_risk=round(sum(f.risk_score for f in findings) / len(findings), 1) if findings else 0.0,
+        risk_buckets=buckets,
     )
+
+
+def _risk_bucket(score: int) -> str:
+    """Bucket label for a 0-100 risk score (same ranges as ``leaklens.scoring.risk``)."""
+    if score >= 75:
+        return "75-100"
+    if score >= 50:
+        return "50-74"
+    if score >= 25:
+        return "25-49"
+    return "0-24"

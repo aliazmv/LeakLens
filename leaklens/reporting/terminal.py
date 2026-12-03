@@ -11,6 +11,7 @@ from rich.table import Table
 from rich.text import Text
 
 from leaklens.models import ExposureStatus, ScanResult
+from leaklens.scoring.risk import risk_level
 
 SEV_STYLE = {
     "critical": "bold white on red",
@@ -103,6 +104,11 @@ def print_summary(
         head.append(f"   Active only on other branches: {s.active_other_refs}", style="red")
     if s.breached or s.verified_live:
         head.append(f"   Breached: {s.breached}   Verified live: {s.verified_live}", style="red")
+    if s.total:
+        head.append(f"\nMax risk: {s.max_risk}", style=SEV_STYLE[risk_level(s.max_risk)])
+        head.append(f"   Avg risk: {s.avg_risk:.0f}   ")
+        buckets = "   ".join(f"{k}: {v}" for k, v in s.risk_buckets.items())
+        head.append(f"(by risk {buckets})", style="dim")
     console.print(Panel(head, title="LeakLens scan summary", border_style="blue"))
 
     if not result.findings:
@@ -120,6 +126,7 @@ def print_summary(
         )
         return
     table = Table(show_lines=False, header_style="bold")
+    table.add_column("Risk", no_wrap=True, justify="right", min_width=4)
     table.add_column("Severity", no_wrap=True)
     table.add_column("Rule", overflow="fold")
     table.add_column("Location", overflow="fold")
@@ -134,6 +141,7 @@ def print_summary(
             exp_style = "bold red" if f.exposure_status == ExposureStatus.ACTIVE else "dim"
             exposure = f.exposure_label
         table.add_row(
+            Text(str(f.risk_score), style=SEV_STYLE[risk_level(f.risk_score)]),
             Text(f.severity.value.upper(), style=SEV_STYLE[f.severity.value]),
             f.rule_id,
             f"{f.file}:{f.line}",

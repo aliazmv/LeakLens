@@ -90,6 +90,8 @@ class LeakLensConfig(BaseModel):
     """Effective configuration for a scan (defaults overridden by ``.leaklens.yml``)."""
 
     fail_on: Severity = Severity.HIGH
+    #: also fail the gate when any finding's 0-100 risk score is >= this (None = off)
+    fail_on_risk: int | None = Field(default=None, ge=0, le=101, strict=True)
     min_confidence: float = 0.0
     entropy: EntropySettings = Field(default_factory=EntropySettings)
     allowlist: AllowlistSettings = Field(default_factory=AllowlistSettings)
