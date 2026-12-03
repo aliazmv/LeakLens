@@ -13,6 +13,9 @@ Severity policy
 5. Provider checksum does not match (``checksum-invalid``): ``low``. The value has the
    token's shape but the provider would never have issued it, so it is reported for review
    and never fails a ``--fail-on medium/high`` gate. Rule 4 still wins.
+6. The account tied to the secret (e-mail in a DB/URL credential, or the committer with
+   ``--include-authors``) appears in a public breach: raise one more level. The attacker
+   already knows the login is real and may hold its older passwords.
 """
 
 from __future__ import annotations
@@ -34,15 +37,18 @@ def compute_severity(
     breach: BreachStatus = BreachStatus.UNKNOWN,
     verification: VerificationStatus = VerificationStatus.NOT_CHECKED,
     checksum_invalid: bool = False,
+    account_breach: BreachStatus = BreachStatus.UNKNOWN,
 ) -> Severity:
     """Apply the LeakLens severity policy (see module docstring)."""
     if breach == BreachStatus.FOUND or verification == VerificationStatus.LIVE:
         return Severity.CRITICAL
     if checksum_invalid:
         return Severity.LOW
-    if exposure == ExposureStatus.ACTIVE:
-        return base.raised(1)
-    return base.at_least(Severity.MEDIUM)
+    active = exposure == ExposureStatus.ACTIVE
+    sev = base.raised(1) if active else base.at_least(Severity.MEDIUM)
+    if account_breach == BreachStatus.FOUND:
+        sev = sev.raised(1)
+    return sev
 
 
 def compute_radius(
@@ -80,6 +86,8 @@ def describe_impact(
     verification: VerificationStatus = VerificationStatus.NOT_CHECKED,
     active_refs: list[str] | None = None,
     ref_locations: list[str] | None = None,
+    breach_count: int | None = None,
+    extra: list[str] | None = None,
 ) -> str:
     """Build the human-readable ``impact`` explanation for a finding."""
     parts = [rule_impact.rstrip(".") + "." if rule_impact else ""]
@@ -110,7 +118,9 @@ def describe_impact(
         f"exposed for {radius.days_exposed} day(s)."
     )
     if breach == BreachStatus.FOUND:
-        parts.append("BREACHED: this value appears in a public breach corpus.")
+        seen = f" ({breach_count:,} times)" if breach_count else ""
+        parts.append(f"BREACHED: this value appears in a public breach corpus{seen}.")
+    parts.extend(extra or [])
     if verification == VerificationStatus.LIVE:
         parts.append("VERIFIED LIVE: the provider accepted this credential.")
     return " ".join(p for p in parts if p)
