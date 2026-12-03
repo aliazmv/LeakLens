@@ -4,9 +4,19 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
-Exposure across every branch, not only HEAD. A 0-100 risk score for every finding.
+Pre-commit prevention, reviewed-finding baselines, exposure across every branch and a
+0-100 risk score for every finding.
 
 ### Added
+- `leaklens scan --staged` scans only staged additions with the shared Git diff parser and
+  keeps normal masking, allowlists, policy thresholds and exit codes.
+- `install-hook` / `uninstall-hook`, safe foreign-hook backups, the pre-commit framework
+  manifest and a Docker hook example. `python -m leaklens` is supported for installed hooks.
+- Baseline schema `leaklens-baseline/1`; `baseline create`, `update` and `show`; `scan
+  --baseline` / `--show-baselined`; config and automatic `.leaklens-baseline.json` discovery.
+  Matching uses fingerprint + file and never accepts an archived finding that becomes active.
+- Baseline-aware terminal/HTML/dashboard counters and filters, SARIF `baselineState`, and
+  DefectDojo `risk_accepted` metadata. Accepted findings remain reportable but do not fail the gate.
 - **Risk score** (`leaklens/scoring/risk.py`, [docs/RISK.md](docs/RISK.md)): every finding
   gets `risk_score` (0-100) and `risk_factors` (points per component, summing to the score)
   from severity, exposure, breach/live status, age, spread and confidence. Findings are
@@ -31,6 +41,8 @@ Exposure across every branch, not only HEAD. A 0-100 risk score for every findin
   skipped with a warning in the scan's `errors`.
 
 ### Changed
+- Policy evaluation ignores only explicitly baselined findings; JSON additions are backward
+  compatible and old reports default to `baselined: false`.
 - Alerts list the 3 findings with the highest risk (previously 5, ordered by severity).
 - Demo repository: the Stripe key on the unmerged `feature/payments-v2` branch is now
   active (9 active, 5 archived instead of 8 and 6). Severity counts are unchanged.

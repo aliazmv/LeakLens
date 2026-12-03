@@ -43,5 +43,11 @@ disabled_rules: []
 #   all      - branches plus tags (released versions)
 exposure_refs: branches
 
+# Baseline of reviewed findings: matching findings are reported but do not fail the gate.
+# Relative to the scanned repository root; a `.leaklens-baseline.json` at the root is
+# discovered automatically. Create it with `leaklens baseline create`.
+# A configured path that does not exist is an error, not a silent downgrade of the gate.
+# baseline: .leaklens-baseline.json
+
 # Timeout (seconds) for opt-in network features (--check-breach, --check-osv, --verify).
 network_timeout: 5.0

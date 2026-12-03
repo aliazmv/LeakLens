@@ -66,6 +66,9 @@ def build_sarif(result: ScanResult) -> dict[str, Any]:
                 "ruleId": f.rule_id,
                 "ruleIndex": rule_index[f.rule_id],
                 "level": _LEVEL[f.severity],
+                # SARIF 2.1.0 result.baselineState: a baselined finding is the state a
+                # code-scanning alert had before this run, everything else is "new".
+                "baselineState": "unchanged" if f.baselined else "new",
                 "message": {
                     "text": (
                         f"{f.rule_name} ({f.secret_masked}) is {f.exposure_status.value.upper()}"
@@ -89,6 +92,7 @@ def build_sarif(result: ScanResult) -> dict[str, Any]:
                     "confidence": f.confidence,
                     "commit": f.commit_sha,
                     "breach_status": f.breach_status.value,
+                    "baselined": f.baselined,
                     "risk_score": f.risk_score,
                     "risk_factors": f.risk_factors,
                 },

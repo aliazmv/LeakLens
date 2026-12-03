@@ -17,6 +17,14 @@ So the hashed fields hold the leak's stable identity *plus its exposure* (in the
   opens with the lower, correct severity. DefectDojo thereby records *when* the leak left
   the code, while the remaining work (rotate, purge history) stays open.
 
+A finding accepted in a LeakLens baseline is imported with ``risk_accepted: true`` and
+``active: true``: it is still a real credential in the code, triaged as accepted risk.
+``false_p`` is deliberately not used - a baselined secret is not a false positive. The
+baseline state is also added as the ``baselined`` tag and to ``severity_justification``;
+neither is part of the deduplication hash, so accepting a finding later never forks its
+identity. Note that a reimport does not update already-matched findings in DefectDojo
+(see above), so the flag is authoritative on first import.
+
 Values that change on every scan (spread, last seen, confidence, risk score) go into fields
 that are not hashed (``severity_justification``, ``impact``, ``tags``, ``nb_occurences``).
 The risk score must never reach ``title``/``description``/``unique_id_from_tool``: it grows
@@ -85,6 +93,11 @@ def _justification(f: Finding) -> str:
         + (f" on {f.last_seen_date.date().isoformat()}" if f.last_seen_date else "")
         + ".",
     ]
+    if f.baselined:
+        parts.append(
+            "Baseline: reviewed and accepted in the LeakLens baseline (risk_accepted). "
+            "The credential still exists and must be rotated."
+        )
     if f.breach_status.value not in ("unknown", "not_checked"):
         parts.append(f"Breach check: {f.breach_status.value}.")
     if f.verification != VerificationStatus.NOT_CHECKED:
@@ -100,6 +113,8 @@ def _mitigation(f: Finding) -> str:
 
 def _tags(f: Finding) -> list[str]:
     tags = ["leaklens", f"exposure-{f.exposure_status.value}", f"rule-{f.rule_id}", f.category]
+    if f.baselined:
+        tags.append("baselined")
     tags += [t for t in f.tags if t not in tags]
     return tags
 
@@ -119,6 +134,10 @@ def to_defectdojo_finding(f: Finding) -> dict[str, Any]:
         "line": max(1, f.line),
         "active": True,
         "verified": f.verification == VerificationStatus.LIVE,
+        # A baselined finding is a real, accepted finding - not a false positive.
+        # DefectDojo's generic parser maps this to the finding's "Risk Accepted" triage
+        # state; `false_p` would wrongly claim the credential is not a vulnerability.
+        "risk_accepted": f.baselined,
         "static_finding": True,
         "dynamic_finding": False,
         "unique_id_from_tool": f"{f.id}:{f.exposure_status.value}",

@@ -219,6 +219,9 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
             "severity_by_exposure": sev_exp,
             "active": sum(1 for f in findings if f.exposure_status.value == "active"),
             "archived": sum(1 for f in findings if f.exposure_status.value == "archived"),
+            #: findings accepted in a baseline (reviewed) and findings that are not
+            "baselined": sum(1 for f in findings if f.baselined),
+            "new": sum(1 for f in findings if not f.baselined),
             "breached": sum(1 for f in findings if f.breach_status.value == "found"),
             "verified_live": sum(1 for f in findings if f.verification.value == "live"),
             "by_category": dict(by_cat.most_common()),
@@ -242,6 +245,7 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
         severity: list[str] = Query(default=[]),
         exposure: str | None = None,
         category: str | None = None,
+        baselined: bool | None = Query(None),
         q: str | None = None,
         limit: int = Query(500, ge=1, le=5000),
     ) -> dict[str, Any]:
@@ -257,6 +261,8 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
                 if exposure and f.exposure_status.value != exposure:
                     continue
                 if category and f.category != category:
+                    continue
+                if baselined is not None and f.baselined is not baselined:
                     continue
                 hay = f"{f.file} {f.rule_id} {f.rule_name} {f.author} {f.commit_sha} {r.repo}"
                 if needle and needle not in hay.lower():

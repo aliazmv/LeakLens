@@ -64,6 +64,9 @@ def evaluate_gate(
     A finding violates the policy when its severity >= ``fail_on`` and its
     confidence >= ``min_confidence``, or when ``fail_on_risk`` is set and its
     ``risk_score >= fail_on_risk`` (the score already accounts for confidence).
+    Findings accepted in a baseline (``Finding.baselined``) are reported but never
+    block either rule - this is the single place that decides that, so ``scan``,
+    ``scan-multi`` and ``notify`` all inherit exactly the same policy.
     """
     threshold = fail_on.value if isinstance(fail_on, Severity) else str(fail_on).lower()
     if threshold not in FAIL_ON_CHOICES:
@@ -71,7 +74,7 @@ def evaluate_gate(
     if fail_on_risk is not None and not 0 <= fail_on_risk <= 101:
         raise ValueError("--fail-on-risk must be between 0 and 101")
     items = results if isinstance(results, list) else [results]
-    findings = [f for r in items for f in r.findings]
+    findings = [f for r in items for f in r.findings if not f.baselined]
     violations: list[Finding] = []
     if threshold != "none":
         level = Severity.parse(threshold)
