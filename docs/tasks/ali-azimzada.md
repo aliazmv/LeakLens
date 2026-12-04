@@ -2,14 +2,14 @@
 
 **Owner:** Ali Azimzada, Core Architect
 **Branch:** `feat/breach-intel`
-**Status:** No verified v2 implementation on the remote branch as of 2026-12-03
+**Status:** Candidate implementation in PR #16; automated checks pass, but a confirmed
+same-secret/multiple-file account-association defect requires correction before approval
 **Reviewer:** Heydar Ibrahimov; Lala Maharramli for shared scanner/model integration
 
-**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
+**CLEANUP ONLY — NO SCOPE CHANGE**
 
-Detailed technical specification (field and flag names, API endpoints, manual verification steps and
-the starter AI prompt): [`az/ali-azimzada.md`](az/ali-azimzada.md), the original Azerbaijani brief. This English brief
-defines the scope; where the two differ, this brief wins.
+This English brief is the distributable task record. Detailed behavior is documented in
+the source, tests, project documentation and the current capstone plan.
 
 ## P0 scope
 

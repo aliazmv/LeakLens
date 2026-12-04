@@ -2,14 +2,13 @@
 
 **Owner:** Fizuli Gasimov, Reporting and CI/CD Engineer
 **Branch:** `feat/ci-integrations` (original), `feat/ci-integrations-v2` (PR #15)
-**Status:** Commit `43d5723` rebased onto `main` with risk/baseline support in PR #15 (`feat/ci-integrations-v2`), CI green; environment evidence pending
+**Status:** Merged in PR #15; external GitLab MR, PR-comment and release dry-run evidence remains
 **Reviewers:** Ali Azimzada and Lala Maharramli
 
-**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
+**CLEANUP ONLY — NO SCOPE CHANGE**
 
-Detailed technical specification (field and flag names, API endpoints, manual verification steps and
-the starter AI prompt): [`az/fizuli-gasimov.md`](az/fizuli-gasimov.md), the original Azerbaijani brief. This English brief
-defines the scope; where the two differ, this brief wins.
+This English brief is the distributable task record. Detailed behavior is documented in
+the source, tests, project documentation and the current capstone plan.
 
 Fizuli's original hackathon reporting/CI contributions are preserved. This brief describes the capstone v2
 work and does not claim that documentation written for Fizuli was implemented by Fizuli until the code is

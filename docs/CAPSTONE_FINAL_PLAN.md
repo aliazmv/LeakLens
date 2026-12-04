@@ -179,9 +179,7 @@ Remaining non-destructive order:
    test, rerun checks and obtain review before merge.
 2. PR #17 (`chore/benchmark-rerun`) — update from the post-PR-#16 `main` and rerun the
    measurements so the result represents the fully integrated product.
-3. Remove the tracked Azerbaijani reference archive and links in a non-destructive English-only
-   documentation PR; Git history continues to preserve the original files.
-4. Complete English final report/presentation, external CI evidence and release-readiness review.
+3. Complete the English final report/presentation, external CI evidence and release-readiness review.
 
 Each merge requires: full pytest, Ruff, self-scan, demo scan, relevant manual evidence and reviewer approval.
 No PR is merged by automation or by this plan; the team lead gives explicit approval.
@@ -203,7 +201,7 @@ Current snapshot after 2026-12-04 local and GitHub verification:
 | Capstone P0 verified | **77%** | 30/39 groups: Lala 10, Rules v2 5, benchmark 4, risk 5 and CI/CD 6; benchmark's final integrated rerun and breach acceptance remain pending |
 | Capstone candidate implementation | **92%** | 36/39 groups have visible implementations, including six breach candidate groups; candidate credit is not acceptance because PR #16 has a confirmed correctness defect |
 | Capstone integrated | **77%** | 30/39 verified groups are merged into `main`; breach intelligence and the final benchmark rerun remain unintegrated |
-| Team-plan documentation | **content ready; language cleanup pending** | central plan and English briefs are aligned, but the tracked `docs/tasks/az/` reference archive conflicts with the English-only repository rule |
+| Team-plan documentation | **ready** | central plan and all six tracked task briefs are aligned and English-only; earlier drafts remain preserved in Git history |
 | CI readiness | **main green** | `main`, PR #16 and PR #17 automated jobs are green; PR #16 still requires a functional correction not covered by its current tests |
 | Demo readiness | **Lala milestone ready; final team demo pending** | synthetic hook/baseline runbook passed and English-captioned HTML/dashboard evidence exists; breach and final benchmark integration remain |
 | Release readiness | **not ready** | release workflow exists, but breach correctness, final benchmark, external evidence and the distribution-name decision remain open |
