@@ -178,6 +178,11 @@ When a second credential appears, it is not hidden by the baseline: New becomes 
 4. In the main demo report, open `app/payments.py` and capture “removed from HEAD, still on 1 branch”.
 5. Capture the terminal immediately after the blocked commit. Ensure no full secret is visible.
 
+The final synthetic dashboard and HTML captures are stored in
+[`evidence/README.md`](evidence/README.md). They show **New: 1**, **Baselined: 1** and masked
+values only. The terminal steps should still be performed live because they prove that the
+commit was blocked, `HEAD` did not move and the policy exit codes are correct.
+
 ## 7. Close (15 s)
 
 *"LeakLens finds every secret ever committed, tells you which ones are exploitable right

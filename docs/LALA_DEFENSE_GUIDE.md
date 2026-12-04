@@ -104,7 +104,9 @@ Thirty-second narrative:
 3. A second fake is added: `New: 1`, policy fails.
 4. The HTML report and dashboard show the same New/Baselined state.
 
-Capture English-captioned screenshots of each result for the final report and presentation.
+Verified English-captioned dashboard and HTML evidence is stored in
+[`evidence/README.md`](evidence/README.md). During the defense, reproduce the blocked commit
+and the two policy outcomes live so the examiner can see the exit codes and unchanged `HEAD`.
 
 ## 8. Known limitations
 
@@ -156,3 +158,17 @@ Accurate defense statement:
 > I implemented and prepared the staged scanning, pre-commit, baseline, reporting and dashboard milestones,
 > verified their security and integration behavior, and coordinated the team plan. I do not claim personal
 > authorship of shared-account hackathon commits or other members' capstone work.
+
+## 11. Final acceptance record (2026-12-04)
+
+- Full local test suite: 416 passed, 1 optional benchmark test skipped because local
+  `psutil` is not installed.
+- Lala-specific staged/baseline/report/dashboard test set: 90 passed.
+- Ruff: passed with no findings.
+- Full-history self-scan with `--fail-on high`: passed (no high or critical finding).
+- Disposable synthetic demo: blocked commit exit 1 with unchanged `HEAD`; baseline scan
+  `New: 0` exit 0; second finding `New: 1` exit 1.
+- Dashboard and HTML screenshots: captured and visually checked; both display masked values.
+
+GitHub CI evidence for this documentation branch must be taken from the PR checks after push;
+local results do not replace the remote Python 3.11–3.13 jobs.

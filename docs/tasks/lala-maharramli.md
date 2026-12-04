@@ -5,11 +5,11 @@
 **Status:** Merged in PR #4 on 2026-12-03
 **Reviewers:** Ali Azimzada for CLI/history; Fizuli Gasimov for reporting
 
-**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
+**CLEANUP ONLY — NO SCOPE CHANGE**
 
-Detailed technical specification (field and flag names, API endpoints, manual verification steps and
-the starter AI prompt): [`az/lala-maharramli.md`](az/lala-maharramli.md), the original Azerbaijani brief. This English brief
-defines the scope; where the two differ, this brief wins.
+This English brief is the distributable task record. Detailed implementation behavior is
+documented in the source, tests, [`../DEMO.md`](../DEMO.md) and
+[`../LALA_DEFENSE_GUIDE.md`](../LALA_DEFENSE_GUIDE.md).
 
 ## Responsibility
 
@@ -48,14 +48,19 @@ Lala owns five engineering milestones:
 - `pre-commit try-repo` is locally limited by managed Windows Application Control; the directly installed
   hook path has passed.
 
-## Remaining team-lead evidence
+## Completed team-lead evidence
 
-- Capture English-captioned screenshots of the blocked commit, baseline pass, new-finding failure, HTML
-  report and dashboard filters.
-- Include the evidence in the final English report and presentation.
-- Review cross-feature integration and approve releases only after all P0 work is green.
+- Synthetic acceptance run reproduced: blocked commit, baseline pass and new-finding failure.
+- English-captioned HTML and dashboard evidence is stored in [`../evidence/README.md`](../evidence/README.md).
+- Local full suite, targeted suite, Ruff and self-scan passed on the integrated main candidate.
+
+## Remaining personal preparation
+
+- Rehearse the live 30-second flow in [`../DEMO.md`](../DEMO.md), section 6A.
+- Add the two captured images to the final English report/presentation.
+- Review cross-feature integration and approve a release only after every P0 PR is accepted.
 
 ## Definition of Done
 
 Implementation is merged, CI is green, no credential material is stored in a baseline, English user
-documentation is current, screenshots exist, and Lala can demonstrate and explain the five milestones.
+documentation is current, evidence screenshots exist, and Lala can demonstrate and explain the five milestones.
