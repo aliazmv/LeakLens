@@ -432,6 +432,38 @@ def test_account_breach_raises_severity_one_level_with_reasons(make_repo) -> Non
 
 
 @requires_git
+def test_same_secret_in_two_files_keeps_each_files_own_account(make_repo) -> None:
+    """Regression: accounts were keyed by fingerprint only, so a finding in one file
+    inherited the breached account found next to the same password in another file."""
+    repo = make_repo()
+    pw = fakes.password(random.Random(23))
+    commit_file(repo, "a.env", f"DATABASE_URL=mysql://alice.smith%40corp.example.com:{pw}@db/a\n",
+                "a")
+    commit_file(repo, "b.env", f"DATABASE_URL=mysql://bob.jones%40corp.example.com:{pw}@db/b\n",
+                "b")
+    base = scan_target(str(repo))
+    assert len({f.fingerprint for f in base.findings}) == 1  # same secret ...
+    assert sorted(f.file for f in base.findings) == ["a.env", "b.env"]  # ... two findings
+    plain = {f.file: f for f in base.findings}
+    sent: list[str] = []
+    result = scan_target(
+        str(repo), options=ScanOptions(check_account_breach=True),
+        http_client=_client(_account_handler({"alice.smith@corp.example.com"}, sent=sent)),
+    )
+    by_file = {f.file: f for f in result.findings}
+    a, b = by_file["a.env"], by_file["b.env"]
+    assert sorted(sent) == ["alice.smith@corp.example.com", "bob.jones@corp.example.com"]
+    assert a.account_breach_status == BreachStatus.FOUND
+    assert a.breached_accounts == ["al***@corp.example.com"]
+    assert a.severity == plain["a.env"].severity.raised(1)
+    assert b.account_breach_status == BreachStatus.NOT_FOUND
+    assert b.breached_accounts == [] and b.account_breaches == []
+    assert b.severity == plain["b.env"].severity
+    assert "al***" not in " ".join(b.breach_reasons) and "BREACHED ACCOUNT" not in b.impact
+    assert result.summary.breached_accounts == 1
+
+
+@requires_git
 def test_no_email_leaves_the_machine_without_the_flag(make_repo) -> None:
     repo = make_repo()
     commit_file(repo, "db.env",

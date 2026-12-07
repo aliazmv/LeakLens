@@ -132,9 +132,11 @@ class Scanner:
         self.progress = progress
         self._secrets: dict[str, str] = {}
         self._multiline: set[str] = set()
-        #: e-mail logins next to secrets / commit-author e-mails, per fingerprint (memory only)
-        self._accounts: dict[str, set[str]] = {}
-        self._author_emails: dict[str, set[str]] = {}
+        #: e-mail logins next to secrets / commit-author e-mails, per (fingerprint, file)
+        #: -- the same key as a finding, so one file never inherits another file's
+        #: accounts when the same secret appears in several places (memory only)
+        self._accounts: dict[tuple[str, str], set[str]] = {}
+        self._author_emails: dict[tuple[str, str], set[str]] = {}
         #: per finding id: (masked e-mail, result) of each account lookup, for the reasons
         self._account_results: dict[str, list[tuple[str, AccountResult]]] = {}
         #: request / cache counters of the opt-in lookups, copied into ``result.settings``
@@ -301,10 +303,10 @@ class Scanner:
         if self.options.check_account_breach:
             account = normalize_email(cand.account)
             if account:
-                self._accounts.setdefault(cand.fingerprint, set()).add(account)
+                self._accounts.setdefault((cand.fingerprint, file), set()).add(account)
             author_email = normalize_email(email) if self.options.include_authors else None
             if author_email:
-                self._author_emails.setdefault(cand.fingerprint, set()).add(author_email)
+                self._author_emails.setdefault((cand.fingerprint, file), set()).add(author_email)
         if cand.rule.detector == "pem":
             self._multiline.add(cand.fingerprint)
         key = (cand.fingerprint, file)
@@ -606,9 +608,9 @@ class Scanner:
         )
         try:
             for f in result.findings:
+                key = (f.fingerprint, f.file)
                 emails = sorted(
-                    self._accounts.get(f.fingerprint, set())
-                    | self._author_emails.get(f.fingerprint, set())
+                    self._accounts.get(key, set()) | self._author_emails.get(key, set())
                 )
                 if not emails:
                     continue
