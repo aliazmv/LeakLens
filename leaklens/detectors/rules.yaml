@@ -18,6 +18,9 @@
 #   priority         overlap resolution: the higher priority match wins
 #   remediation_key  key in leaklens/remediation/guides.yaml
 #   impact           what an attacker can do with this secret
+#   breach_check     optional: true = with --check-breach, look the value up in Pwned Passwords
+#                    (k-anonymity). Only for human-chosen passwords, never random API tokens.
+#                    Default when omitted: true for the password and database categories.
 version: 1
 rules:
   # ---------------------------------------------------------------- cloud
@@ -388,6 +391,7 @@ rules:
     category: database
     regex: '(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver)://(?P<user>[^\s:@/''"]{1,128}):(?P<secret>[^\s@/''"]{3,256})@[^\s''"/:]+'
     keywords: ['://']
+    breach_check: true
     base_severity: high
     confidence: 0.85
     priority: 70
@@ -401,6 +405,7 @@ rules:
     # reported by database-uri (higher priority). The password may itself contain "@".
     regex: '(?i)\b(?:https?|ftps?|sftp|ssh|git|smtps?|imaps?|ldaps?|wss?)://(?P<user>[^\s:/@''"]{1,128}(?:@[^\s:/@''"]+)?):(?P<secret>[^\s/''"]{3,256})@(?P<host>[A-Za-z0-9][A-Za-z0-9.\-]*[A-Za-z0-9])'
     keywords: ['://']
+    breach_check: true
     base_severity: high
     confidence: 0.75
     priority: 60
@@ -412,6 +417,7 @@ rules:
     category: vcs-token
     regex: '(?i)(?:^|[\s:/])_auth(?:token)?\s*=\s*(?P<q>["'']?)(?P<secret>[A-Za-z0-9+/=._\-]{8,512})(?P=q)'
     keywords: [_auth]
+    breach_check: true
     base_severity: high
     confidence: 0.85
     priority: 80
@@ -423,6 +429,7 @@ rules:
     category: password
     regex: '<(?P<key>[A-Za-z_:]*(?:[Pp]ass(?:word|wd)?|PASSWORD|PASS))(?:\s[^>]*)?>(?P<secret>[^<\s]{3,256})</(?P=key)>'
     keywords: [pass]
+    breach_check: true
     base_severity: high
     confidence: 0.7
     priority: 20
@@ -434,6 +441,7 @@ rules:
     category: password
     regex: '(?i)(?<![$\w.\-])(?P<key>[a-z0-9_.\-]*(?:password|passwd|passwort|pwd|secret|api[_\-]?key|apikey|access[_\-]?token|access[_\-]?key|auth[_\-]?token|app[_\-]?key|application[_\-]?key|client[_\-]?secret|private[_\-]?key)[a-z0-9_.\-]*)["'']?\s*(?:=|:=|:|=>)\s*(?P<q>["''`]?)(?P<secret>[^\s"''`;,<>]{6,200})(?P=q)'
     keywords: [pass, pwd, secret, key, token]
+    breach_check: true
     base_severity: medium
     confidence: 0.6
     priority: 10

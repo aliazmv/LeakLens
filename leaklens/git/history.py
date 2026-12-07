@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 _COMMIT_MARK = "\x01LEAKLENS\x01"
-_LOG_FORMAT = "%x01LEAKLENS%x01%H%x01%an%x01%aI"
+_LOG_FORMAT = "%x01LEAKLENS%x01%H%x01%an%x01%aI%x01%ae"
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 _URL_RE = re.compile(r"^(?:https?://|ssh://|git://|git@[^:]+:|file://)")
 MAX_LINES_PER_CHUNK = 20_000
@@ -44,6 +44,8 @@ class CommitInfo:
     sha: str
     author: str
     date: datetime | None
+    #: author e-mail; used only by the opt-in ``--include-authors`` account breach check
+    email: str = ""
 
 
 @dataclass(slots=True)
@@ -190,6 +192,7 @@ class _DiffParser:
                 sha=parts[0] if parts else "",
                 author=parts[1] if len(parts) > 1 else "",
                 date=_parse_date(parts[2]) if len(parts) > 2 else None,
+                email=parts[3].strip() if len(parts) > 3 else "",
             )
             self.counters["commits"] += 1
             return done

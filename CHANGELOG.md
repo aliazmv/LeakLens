@@ -8,6 +8,27 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
 0-100 risk score for every finding.
 
 ### Added
+- **Breach Intelligence v2** ([docs/BREACH.md](docs/BREACH.md)):
+  - Rule-level `breach_check` in `rules.yaml` (on for `generic-password`, `database-uri`,
+    `url-credentials`, `xml-password`, `npmrc-auth`); API tokens are never sent. `npmrc-auth`
+    `_auth` is base64-decoded and only the password half is checked.
+  - `Finding.breach_count` (times seen in Pwned Passwords) and `breach_source`
+    (`api` / `cache` / `offline-db`).
+  - 7-day disk cache of range answers (`$LEAKLENS_CACHE_DIR`, `%LOCALAPPDATA%\leaklens\cache`,
+    `~/.cache/leaklens`; `--no-breach-cache`). Stores only the public answer, never a secret
+    or full hash. A second scan sends no request.
+  - `--breach-db FILE`: offline binary search over a sorted `SHA1:COUNT` corpus, no network.
+  - `--check-account-breach` (+ `--include-authors`): e-mails next to leaked passwords (and
+    commit authors) checked against XposedOrNot, or HIBP v3 with `HIBP_API_KEY`. Breach
+    names, dates, leaked data types and record counts; one request per address, throttled,
+    `429`/`Retry-After` honoured, privacy warning printed.
+  - Severity rule 6: a breached account raises severity one level; `breach_live` risk
+    factor includes it. `RepoSummary.breached_accounts`.
+  - `Finding.breach_reasons`: plain-language reasons (what, which source, why it matters)
+    in the terminal (**Breach intelligence** section), HTML (reasons + breach table),
+    dashboard (**Found in breaches** lifecycle step), DefectDojo justification + `breached`
+    / `account-breached` tags, SARIF properties and chat alerts.
+  - E-mail addresses are masked (`al***@corp.com`) everywhere, including code snippets.
 - `leaklens scan --staged` scans only staged additions with the shared Git diff parser and
   keeps normal masking, allowlists, policy thresholds and exit codes.
 - `install-hook` / `uninstall-hook`, safe foreign-hook backups, the pre-commit framework

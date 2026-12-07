@@ -56,6 +56,8 @@ class Rule:
     context: tuple[str, ...] = ()
     detector: str = "regex"
     checksum: str | None = None
+    #: check the secret against Pwned Passwords (human-chosen passwords only, never API tokens)
+    breach_check: bool = False
     confidence: float = 0.8
     entropy_min: float | None = None
     priority: int = 50
@@ -112,6 +114,10 @@ def _rule_from_dict(d: dict[str, Any]) -> Rule:
         impact=str(d.get("impact", "")).strip(),
         compiled=compiled,
         checksum=str(d["checksum"]) if d.get("checksum") is not None else None,
+        # explicit per rule; rules without the key keep the hackathon default (by category)
+        breach_check=bool(d["breach_check"])
+        if d.get("breach_check") is not None
+        else d["category"] in ("password", "database"),
     )
 
 

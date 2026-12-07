@@ -60,7 +60,9 @@ Git history ──► 1. Read ──► 2. Detect ──► 3. Filter ──► 
      is raised one level.
    - **Archived**: deleted from every tip but still in history. Anyone with a clone can
      recover it, so it is never rated below `medium`.
-   - Opt-in checks: breached passwords (HIBP, k-anonymity) and token liveness (`--verify`).
+   - Opt-in checks: breached passwords (HIBP, k-anonymity, cached or fully offline), breached
+     accounts next to leaked passwords (XposedOrNot / HIBP v3), with the reasons explained in
+     every report ([docs/BREACH.md](docs/BREACH.md)), and token liveness (`--verify`).
      Either one makes the finding `critical`.
 5. **Report.** Terminal table, HTML, JSON and SARIF (GitHub Security tab). Secrets are
    **always masked** (`AKIA****7Q`) and never printed or stored in full.
@@ -122,7 +124,7 @@ command: which secrets leaked, whether they are still active, and what to fix fi
 
 ### Final Project MVP Expectations
 - [x] **Multi-Repository Detection Engine:** Engine capable of scanning multiple repositories concurrently (`leaklens scan-multi`), supporting directories or `repos.txt`, producing per-repo reports and an aggregated `leaklens-multi-summary.json`.
-- [x] **Credential Cross-Checking:** Compare leaked credentials against open breach databases (Have I Been Pwned Pwned Passwords via privacy-preserving **k-anonymity**) and cross-check pinned dependencies against OSV.dev advisories, with opt-in live token verification (`--verify`).
+- [x] **Credential Cross-Checking:** Compare leaked credentials against open breach databases (Have I Been Pwned Pwned Passwords via privacy-preserving **k-anonymity**, with breach counts, a 7-day cache and an offline `--breach-db` mode; opt-in account checks via XposedOrNot / HIBP v3 with breach names, dates and leaked data types; see [docs/BREACH.md](docs/BREACH.md)) and cross-check pinned dependencies against OSV.dev advisories, with opt-in live token verification (`--verify`).
 - [x] **Exposure Prioritization:** Differentiate between **active** exposures (present in current `HEAD` or at any branch tip, exploitable immediately) and **archived** exposures (deleted from HEAD but recoverable from history), escalating severity accordingly and quantifying blast-radius impact (commits, authors, files, days exposed).
 - [x] **CI/CD Integration:** Enforce automated policy gates in CI/CD pipelines via a reusable **GitHub Action** (`action.yml`) with configurable failure thresholds (`--fail-on critical|high|medium`), standard exit codes (`0` clean, `1` breach, `2` error), and ready-to-use GitLab CI / Jenkins templates.
 - [x] **Results Dashboard:** Provide a modern web-based results dashboard (FastAPI + client-side rendered SPA) with real-time filtering, repository overviews, and actionable, provider-specific remediation guides (`remediation/guides.yaml`).
@@ -434,6 +436,9 @@ leaklens scan . --since 2025-01-01 --max-commits 500
 
 # Opt-in intelligence (network, with timeouts and offline-safe fallback)
 leaklens scan . --check-breach --check-osv
+# Breach intelligence: offline corpus, and accounts next to leaked passwords (docs/BREACH.md)
+leaklens scan . --breach-db pwned-passwords-sha1.txt
+leaklens scan . --check-breach --check-account-breach --include-authors
 leaklens scan . --verify          # ONLY on repositories and credentials you own!
 
 # Plain directory without git history
@@ -773,11 +778,18 @@ Each distinct file is read once however many branches share it. Up to 200 tips b
   SHA-256 fingerprint. Raw values exist only in memory during a scan.
 - **Fingerprint caveat:** a SHA-256 of a *weak password* can be brute-forced by
   dictionary. Treat reports as confidential.
-- **All network features are opt-in** (`--check-breach`, `--check-osv`, `--verify`,
-  `--defectdojo`, `--notify`), use timeouts, and degrade gracefully when offline. Nothing is
-  sent by default.
+- **All network features are opt-in** (`--check-breach`, `--check-account-breach`,
+  `--check-osv`, `--verify`, `--defectdojo`, `--notify`), use timeouts, and degrade
+  gracefully when offline. Nothing is sent by default.
 - **k-anonymity:** the HIBP check sends only the first 5 hex characters of the SHA-1 hash
-  and asks for response padding.
+  and asks for response padding. Only rules with `breach_check: true` (human-chosen
+  passwords) are checked; API tokens are never sent. The 7-day range cache stores only the
+  public API answer, never a secret or full hash. `--breach-db` works with no network.
+- **`--check-account-breach` sends e-mail addresses in clear text** (to XposedOrNot, or HIBP
+  v3 when `HIBP_API_KEY` is set): the e-mail in a leaked `postgres://user%40host:pw@...`
+  URI and, with `--include-authors`, commit-author e-mails. It is a separate opt-in flag,
+  prints a warning, asks each address once, and reports show addresses only masked
+  (`al***@corp.com`), including inside code snippets. Details: [docs/BREACH.md](docs/BREACH.md).
 - **`--verify` contacts the provider with the credential.** Use it only on repositories and
   credentials you own or are authorized to test. The CLI prints a warning.
 - The dashboard binds to `127.0.0.1`, sends a strict CSP, and renders all repository text
