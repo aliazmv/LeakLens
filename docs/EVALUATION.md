@@ -87,11 +87,154 @@ better until the findings are triaged.
 | symfony-console | 1 / 1 | 0 / 0 | 0 / 0 |
 
 Cells are *findings / unique secrets*. LeakLens reports findings in ordinary projects where the
-other tools report none (`gson` 17, `express` 6). Until they are triaged they should be read as
-possible false positives, not as extra true detections.
+other tools report none (`gson` 17, `express` 6). The triage below (2026-12-08) confirmed
+that these gson and express findings are false positives (identifiers and test vectors).
+
+## Rerun on the integrated `main` (2026-12-03)
+
+The same benchmark was run again on `main` at `7bbe28c`, after Rules v2 (#11), the key-echo
+filter (#7), baselines (#4), the risk score (#13) and the CI/CD formats (#15) were merged.
+Tool versions and repository commits are unchanged (pinned).
+
+### Synthetic corpus
+
+| Repository | Tool | Precision | Recall | F1 |
+|---|---|---:|---:|---:|
+| noisy | LeakLens | 1.000 | 1.000 | 1.000 |
+| noisy | Gitleaks | 1.000 | 1.000 | 1.000 |
+| noisy | TruffleHog | 1.000 | 0.800 | 0.889 |
+| history | LeakLens | 1.000 | 1.000 | 1.000 |
+| history | Gitleaks | 1.000 | 0.933 | 0.966 |
+| history | TruffleHog | 1.000 | 0.733 | 0.846 |
+| providers | LeakLens | 1.000 | 1.000 | 1.000 |
+| providers | Gitleaks | 1.000 | 0.676 | 0.806 |
+| providers | TruffleHog | 1.000 | 0.432 | 0.604 |
+| demo | LeakLens | 1.000 | 1.000 | 1.000 |
+| demo | Gitleaks | 0.786 | 0.786 | 0.786 |
+| demo | TruffleHog | 0.750 | 0.429 | 0.545 |
+
+What changed and why:
+
+- **`providers` grew from 27 to 37 planted secrets**, because Rules v2 added generators for its
+  10 new providers. LeakLens finds all 37; Gitleaks finds 25 and TruffleHog 16 (their recall drops
+  only because the corpus is larger). The new items were written by the same team as the new
+  rules, so this corpus favours LeakLens even more than before.
+- **TruffleHog on `demo`** moved from 0.875 / 0.500 to 0.750 / 0.429 (6 of 14 found) with the
+  same pinned image and the same repository. The difference is TruffleHog's own run-to-run
+  behaviour, not a LeakLens change; it is reported as measured.
+
+### Public corpus
+
+LeakLens' total is unchanged at **158 findings**; two repositories moved by one finding each:
+
+| Repository | Before (2026-12-02) | After (2026-12-03) | Cause |
+|---|---:|---:|---|
+| gson | 28 / 17 | 27 / 16 | Key-echo filter (#7) drops `String authToken = "authToken";` in `ExampleClient.java`, a label rather than a secret. Confirmed by scanning the pinned gson commit with the code before and after #7. |
+| railsgoat | 40 / 34 | 41 / 35 | New `mailgun-api-key` rule from Rules v2 (#11). Not yet triaged. |
+
+All other repositories and both other tools produced identical counts.
+
+### Speed (wall-clock seconds per repository)
+
+| Repository | Commits | LeakLens | Gitleaks | TruffleHog |
+|---|---:|---:|---:|---:|
+| express | 6,186 | 3.2 | 7.6 | 5.9 |
+| flask | 5,566 | 2.9 | 7.4 | 5.9 |
+| symfony-console | 5,004 | 2.7 | 5.7 | 5.7 |
+| gson | 2,289 | 8.4 | 33.5 | 8.0 |
+| gin | 2,024 | 1.7 | 3.4 | 3.9 |
+| railsgoat | 1,944 | 2.3 | 5.4 | 3.9 |
+| NodeGoat | 461 | 1.8 | 3.5 | 4.0 |
+
+Gitleaks and TruffleHog run in Docker, which adds about 0.4 s and 1.2 s of container start-up
+to each of their times; LeakLens runs natively. Even without start-up LeakLens was the fastest on
+every repository except gson, where TruffleHog (6.8 s without start-up) was faster. Peak memory
+was not recorded for LeakLens in this run because `psutil` was not installed; it was measured
+separately on 2026-12-08 (below).
+
+### Check after Breach Intelligence v2 (2026-12-08)
+
+LeakLens was run again on `main` at `0a35ad6`, after Breach Intelligence v2 (#16), on the same
+corpus. Breach checks are opt-in and send no requests in a default scan, so detection was
+expected not to change, and it did not:
+
+- synthetic: precision and recall 1.000 on all four repositories (unchanged);
+- public: 158 findings in total, and the findings of every repository are identical to the
+  `7bbe28c` run (same rule, file, commit and fingerprint for each finding);
+- speed: within about 0.2 s of the table above on every repository.
+
+Gitleaks and TruffleHog were not run again because they did not change.
+
+### Peak memory (2026-12-08)
+
+LeakLens was run once more with the `benchmark` extra installed (`psutil`), on `main` at
+`0a35ad6`. The runner samples the resident memory (RSS) of the LeakLens process and all of its
+child processes, including the `git` processes it starts. Gitleaks and TruffleHog numbers are
+from the 2026-12-03 run, measured with `docker stats` polling of their containers.
+
+| Repository | LeakLens (MiB) | Gitleaks (MiB) | TruffleHog (MiB) |
+|---|---:|---:|---:|
+| express | 150 | 115 | 415 |
+| flask | 163 | 120 | 427 |
+| symfony-console | 154 | 126 | 414 |
+| gson | 152 | 115 | 523 |
+| railsgoat | 90 | 71 | n/a |
+| gin | 100 | n/a | n/a |
+| NodeGoat | 91 | n/a | n/a |
+
+On the four repositories where all three tools were measured, LeakLens used 150-163 MiB:
+about 30-40 MiB more than Gitleaks (a single Go binary) and about a third of TruffleHog's
+memory. LeakLens memory does not grow with history size (express has 6,186 commits, gson
+2,289, both about 150 MiB) because the diff parser streams the history. "n/a" means the
+container finished before `docker stats` returned a sample. The two methods are not identical
+(process-tree RSS vs container memory), so small differences should not be over-read.
+Sampling the process tree every 20 ms slowed LeakLens down (gson 13.9 s instead of 8.7 s), so the
+times in this run are not used in the speed table.
+
+### Triage of LeakLens-only findings (2026-12-08)
+
+The 122 public findings that only LeakLens reported (97 distinct values) were reviewed by hand
+in their source context and marked TP or FP in [`benchmark/triage.csv`](../benchmark/triage.csv)
+(short fingerprint, verdict and a one-line reason; no secret values). Rule used: **TP** = a
+value that would give access if it were live, including test private keys, hard-coded
+application secrets, seeded application passwords and database URIs with credentials;
+**FP** = not a credential (identifiers, timestamps, route strings, test vectors, placeholders,
+documentation examples). Findings reported by more than one tool, and the Gitleaks-only and
+TruffleHog-only findings, are not yet reviewed.
+
+`python -m benchmark.metrics benchmark/out/public --triage-summary`:
+
+| Rule | Reviewed | TP | FP | Precision (95% Wilson) |
+|---|---:|---:|---:|---|
+| private-key | 9 | 9 | 0 | 1.000 [0.701, 1.000] |
+| database-uri | 5 | 5 | 0 | 1.000 [0.566, 1.000] |
+| npmrc-auth, url-credentials | 2 | 2 | 0 | 1.000 (1 each) |
+| generic-password | 58 | 32 | 26 | 0.552 [0.425, 0.673] |
+| xml-password | 4 | 1 | 3 | 0.250 [0.046, 0.699] |
+| generic-high-entropy | 44 | 2 | 42 | 0.045 [0.013, 0.152] |
+| **All LeakLens-only** | **122** | **51** | **71** | **0.418 [0.334, 0.507]** |
+
+What this shows:
+
+- The extra findings from the **specific rules** (keys, database URIs, npm auth, URL
+  credentials) are all real. Some of them may be the same secret that another tool reported at
+  a different line (Gitleaks-only and TruffleHog-only also contain private keys), so "only
+  LeakLens" means "not matched", not always "missed by the others".
+- Almost all false positives come from the two **generic** rules:
+  - `generic-high-entropy` (42 FP): generated Java parser method names in gson
+    (`jjMoveStringLiteralDfa…`, 26), version hashes in a minified Google loader in railsgoat
+    (9), a Java class name, a CSRF token in a tutorial, test vectors (base64 test credentials,
+    signed cookies).
+  - `generic-password` (26 FP): Rails route strings (`"forgot_password" =>
+    "password_resets#…"`, 5), Firefox `timePasswordChanged` timestamps (4), variable
+    references (`@normal_user.clear_password`), code (`BCrypt::Engine.generate_salt`), test
+    data and placeholders (`MyString`, `notsupplied`).
+- These patterns are concrete false-positive filters for future work (numeric timestamps,
+  `controller#action` route strings, member/variable references, identifiers in generated
+  code). They were found on this corpus, so after any fix the corpus can no longer measure it
+  without bias; a fix should be validated on repositories that are not in this benchmark.
 
 ## Still to do
 
-- Triage the public findings (true / false positive per finding) and report precision with
-  confidence intervals: `python -m benchmark.metrics <out> --triage-summary`.
-- Add the performance and memory tables from `benchmark.metrics` to this document.
+- Triage the findings reported by more than one tool and the Gitleaks-only and
+  TruffleHog-only findings, to compare precision across tools.
