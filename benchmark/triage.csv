@@ -1,19 +1,19 @@
 fingerprint12,tool,rule,verdict,reason
-12d6d725c0c5,gitleaks,generic-api-key,,
-177c28e2a804,gitleaks,private-key,,
-1faf43e42686,gitleaks,private-key,,
-29c182ae3d4d,gitleaks,private-key,,
-35d806492cfe,gitleaks,private-key,,
-46b828eb0b66,gitleaks,generic-api-key,,
-4881af2b4a39,gitleaks,generic-api-key,,
-5f536d4a342e,gitleaks,private-key,,
-6a56c34b09e2,gitleaks,private-key,,
-73f36ec5eb24,gitleaks,generic-api-key,,
-8263220d8cf2,gitleaks,generic-api-key,,
-d41dc8e389a3,gitleaks,generic-api-key,,
-e05677048ff6,gitleaks,private-key,,
-eb55910a858d,gitleaks,generic-api-key,,
-f11ab0509ca9,gitleaks,generic-api-key,,
+12d6d725c0c5,gitleaks,generic-api-key,FP,"MD5 password hash in a tutorial JSON dump, not a credential"
+177c28e2a804,gitleaks,private-key,TP,test TLS private key in gin example testdata; also reported by LeakLens
+1faf43e42686,gitleaks,private-key,TP,test RSA private key in gin fixtures; also reported by LeakLens
+29c182ae3d4d,gitleaks,private-key,TP,planted OpenSSH private key; also reported by LeakLens
+35d806492cfe,gitleaks,private-key,TP,test TLS private key (NodeGoat app/cert); LeakLens reports the same file with a different fingerprint
+46b828eb0b66,gitleaks,generic-api-key,FP,test map key name float64-slice
+4881af2b4a39,gitleaks,generic-api-key,FP,asset digest in a Rails asset file name (manifest.yml)
+5f536d4a342e,gitleaks,private-key,TP,planted SSH private key (.ssh/id_rsa); also reported by LeakLens
+6a56c34b09e2,gitleaks,private-key,TP,planted private key (cert-key.pem); also reported by LeakLens
+73f36ec5eb24,gitleaks,generic-api-key,FP,MD5 password hash in a tutorial JSON dump
+8263220d8cf2,gitleaks,generic-api-key,FP,example API token in a tutorial page (lesson output)
+d41dc8e389a3,gitleaks,generic-api-key,FP,MD5 password hash in a tutorial JSON dump
+e05677048ff6,gitleaks,private-key,TP,"test TLS private key (NodeGoat artifacts/cert); also reported by LeakLens, different fingerprint"
+eb55910a858d,gitleaks,generic-api-key,FP,MD5 password hash in a tutorial JSON dump
+f11ab0509ca9,gitleaks,generic-api-key,FP,test map key name float32-slice
 011798cb2f04,leaklens,private-key,TP,PuTTY private key
 028414f596a9,leaklens,generic-password,TP,hardcoded token salt
 045babdcd211,leaklens,generic-password,FP,test assertion data
@@ -111,33 +111,33 @@ facefff1d83d,leaklens,generic-high-entropy,FP,generated parser method name
 fc5661604eb3,leaklens,generic-password,FP,test assertion data
 fc5de06fd7a8,leaklens,generic-high-entropy,FP,generated parser method name
 fec7b60a2de3,leaklens,generic-password,FP,route string
-001b96912582,trufflehog,MongoDB,,
-073d2d0248a4,trufflehog,PrivateKey,,
-16fd50acba18,trufflehog,PrivateKey,,
-237568408e13,trufflehog,PrivateKey,,
-2636d492d532,trufflehog,PrivateKey,,
-3d1292697c42,trufflehog,Box,,
-467cd4e4394f,trufflehog,URI,,
-4c114c2771d9,trufflehog,AWS,,
-4db95638f260,trufflehog,PrivateKey,,
-62f70fbe735c,trufflehog,JDBC,,
-7657ab6dd4ff,trufflehog,PrivateKey,,
-7baa7e6ff619,trufflehog,MongoDB,,
-895dce3f53da,trufflehog,MongoDB,,
-8b91f7a43cf5,trufflehog,URI,,
-91bc3f848bf8,trufflehog,MongoDB,,
-94428da4e804,trufflehog,Box,,
-996474a676ce,trufflehog,MongoDB,,
-a9e1d14d1612,trufflehog,Dockerhub,,
-bb4038843e4b,trufflehog,PrivateKey,,
-c2c06632f7bb,trufflehog,Dockerhub,,
-cc64deced93c,trufflehog,URI,,
-cf76d6ba6feb,trufflehog,URI,,
-d0f7c929dd69,trufflehog,PrivateKey,,
-d607218aeaf3,trufflehog,PrivateKey,,
-d7d731710d8d,trufflehog,MongoDB,,
-dcecb9a3d751,trufflehog,PrivateKey,,
-e06cbb69202c,trufflehog,PrivateKey,,
-e151d5dc924a,trufflehog,PrivateKey,,
-e632e1723859,trufflehog,MongoDB,,
-ff026fd2358a,trufflehog,PrivateKey,,
+001b96912582,trufflehog,MongoDB,TP,MongoDB URI with nodegoat:owasp credentials (TruffleHog-normalised form; detector requires user:pass)
+073d2d0248a4,trufflehog,PrivateKey,TP,test private key in a dependency (node_modules)
+16fd50acba18,trufflehog,PrivateKey,TP,test private key in a dependency (node_modules)
+237568408e13,trufflehog,PrivateKey,TP,"encrypted test CA private key in a dependency (node_modules, not scanned by LeakLens by design)"
+2636d492d532,trufflehog,PrivateKey,TP,test TLS private key (NodeGoat artifacts/cert); also reported by LeakLens
+3d1292697c42,trufflehog,Box,FP,fragment of a PuTTY key body matched as a Box token (the key itself is reported by LeakLens)
+467cd4e4394f,trufflehog,URI,FP,doc comment example http://tobi:hello@example.com
+4c114c2771d9,trufflehog,AWS,TP,"format-valid AWS key pair in a dependency test (node_modules); not verifiable, counted as access-giving"
+4db95638f260,trufflehog,PrivateKey,TP,test private key in a dependency (node_modules)
+62f70fbe735c,trufflehog,JDBC,FP,JDBC URL without credentials (user/password are separate attributes)
+7657ab6dd4ff,trufflehog,PrivateKey,TP,planted private key; also reported by LeakLens
+7baa7e6ff619,trufflehog,MongoDB,TP,MongoDB Atlas URI with credentials; LeakLens reports database-uri on this file
+895dce3f53da,trufflehog,MongoDB,FP,format string user:pass@host:port in an error message
+8b91f7a43cf5,trufflehog,URI,TP,Basic-auth URL admin:admin for a public demo site; credentials work but are published by the site; LeakLens drops admin:admin outside config files (dummy-password filter)
+91bc3f848bf8,trufflehog,MongoDB,TP,MongoDB URI with nodegoat:owasp credentials on a hosted DB; LeakLens reports database-uri on this file
+94428da4e804,trufflehog,Box,FP,tracking-image URL in a README matched as a Box token
+996474a676ce,trufflehog,MongoDB,TP,MongoDB URI with nodegoat:owasp credentials on a hosted DB
+a9e1d14d1612,trufflehog,Dockerhub,FP,Vagrant synced-folder UUID matched as a Docker Hub token
+bb4038843e4b,trufflehog,PrivateKey,TP,planted OpenSSH private key; also reported by LeakLens
+c2c06632f7bb,trufflehog,Dockerhub,FP,Vagrant synced-folder UUID matched as a Docker Hub token
+cc64deced93c,trufflehog,URI,FP,test credentials for a local test server (test:...@localhost) in a dependency test
+cf76d6ba6feb,trufflehog,URI,FP,URL-validator test input with user:pass
+d0f7c929dd69,trufflehog,PrivateKey,TP,test private key in a dependency (node_modules)
+d607218aeaf3,trufflehog,PrivateKey,TP,test TLS private key (NodeGoat app/cert); also reported by LeakLens
+d7d731710d8d,trufflehog,MongoDB,FP,commented-out example URI with user:pass
+dcecb9a3d751,trufflehog,PrivateKey,TP,test TLS private key in gin example testdata; also reported by LeakLens
+e06cbb69202c,trufflehog,PrivateKey,TP,test private key in a dependency (node_modules)
+e151d5dc924a,trufflehog,PrivateKey,TP,test RSA private key in gin fixtures; also reported by LeakLens
+e632e1723859,trufflehog,MongoDB,TP,MongoDB URI with credentials on a hosted DB; LeakLens reports database-uri on this file
+ff026fd2358a,trufflehog,PrivateKey,TP,planted SSH private key; also reported by LeakLens

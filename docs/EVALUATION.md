@@ -273,7 +273,81 @@ WebGoat): 3 findings were removed, all Java identifiers, and none of the planted
 secrets were lost. Every filter also has regression tests that real secrets in the same shape
 (for example `HMAC_SHA256_SECRET`, PINs, URLs with `root:123456`) are still reported.
 
+### Cross-tool triage (2026-12-08)
+
+The rest of the public findings were reviewed with the same TP/FP rule: the Gitleaks-only and
+TruffleHog-only findings in [`benchmark/triage.csv`](../benchmark/triage.csv), and the 28
+values reported by more than one tool in
+[`benchmark/triage-shared.csv`](../benchmark/triage-shared.csv). For each finding the matched
+value was recovered by hashing the tokens of every historical version of the file and
+comparing with the benchmark fingerprint, then judged in its source line. Every public finding
+of the 2026-12-03 run now has a verdict.
+
+Tool-exclusive findings (`python -m benchmark.metrics benchmark/out/public --triage-summary`,
+counted per finding):
+
+| Group | Rule | TP | FP | Precision (95% Wilson) |
+|---|---|---:|---:|---|
+| Gitleaks only | private-key | 8 | 0 | 1.000 [0.676, 1.000] |
+| Gitleaks only | generic-api-key | 0 | 13 | 0.000 [0.000, 0.228] |
+| **Gitleaks only** | | **8** | **13** | **0.381 [0.208, 0.591]** |
+| TruffleHog only | PrivateKey | 30 | 0 | 1.000 [0.886, 1.000] |
+| TruffleHog only | AWS | 5 | 0 | 1.000 [0.566, 1.000] |
+| TruffleHog only | MongoDB | 14 | 2 | 0.875 [0.640, 0.965] |
+| TruffleHog only | URI | 1 | 5 | 0.167 [0.030, 0.564] |
+| TruffleHog only | Box, Dockerhub, JDBC | 0 | 12 | 0.000 |
+| **TruffleHog only** | | **50** | **19** | **0.725 [0.610, 0.816]** |
+| **LeakLens only** (12-03 run) | | **51** | **71** | **0.418 [0.334, 0.507]** |
+
+Findings shared by two or three tools: 21 TP and 7 FP (28 values). The 7 FP are two example
+secret keys in the Flask documentation, two MD5 password hashes and a CSRF token in RailsGoat
+tutorial pages and logs, the RFC 6455 sample WebSocket key, and a Rails asset file name
+`key-<digest>.png` that matched LeakLens' Mailgun rule.
+
+Each tool's precision over all distinct values it reported (exclusive plus shared, 2026-12-03
+run):
+
+| Tool | TP / reviewed | Precision (95% Wilson) |
+|---|---:|---|
+| LeakLens (12-03 run) | 65 / 125 | 0.520 [0.433, 0.606] |
+| Gitleaks | 28 / 42 | 0.667 [0.516, 0.790] |
+| TruffleHog | 27 / 38 | 0.711 [0.552, 0.830] |
+| **LeakLens after #21 and this triage** | **65 / 84** | **0.774 [0.674, 0.850]** |
+
+What this shows:
+
+- **No tool is precise on its generic rules.** Gitleaks' `generic-api-key` found no real
+  secret outside the shared set (test map keys, MD5 hashes, an asset digest, a tutorial
+  token). TruffleHog's Box, Docker Hub and JDBC detectors matched UUIDs, a README image URL, a
+  piece of a PuTTY key and a JDBC URL without credentials. Before #21, LeakLens'
+  generic rules had the same problem at a larger scale.
+- **"Only" usually means "not matched", not "missed".** All 8 Gitleaks-only private keys and
+  all TruffleHog-only TPs outside `node_modules` except one are in files where LeakLens
+  reports the same secret. The tools cut the value differently (the whole PEM block or only
+  its body, the whole MongoDB URI or only its password), so the fingerprints differ.
+- **The secrets LeakLens actually misses on this corpus** are:
+  - 7 test keys and one AWS key pair inside `node_modules` (TruffleHog). LeakLens excludes
+    `node_modules/` and `vendor/` by default, as third-party code; remove the exclude to scan
+    it;
+  - `https://admin:admin@...` for a public demo site (TruffleHog). LeakLens drops default
+    passwords in URLs outside configuration files (`dummy-password`). These credentials work,
+    but the site publishes them on its own page.
+- **Two LeakLens FPs from this triage were fixed:**
+  - a value followed by a static-asset extension (`.png`, `.css`, `.js`, ...) is a file name,
+    not a key;
+  - the RFC 6455 sample WebSocket key was added to the documented samples.
+
+  The public corpus went from 105 to 103 findings, removing exactly those two. On the five
+  repositories outside the benchmark (WrongSecrets, DVWA, dvna, Juice Shop, WebGoat) all 2,528
+  findings stayed identical.
+- **Bias:** the LeakLens filters were developed on this corpus, while Gitleaks and TruffleHog
+  ran with their default configuration. The 0.774 after the fixes therefore cannot be compared
+  fairly with the other tools' 0.667 and 0.711. The fair comparison is the 2026-12-03 run:
+  0.520 for LeakLens against 0.667 and 0.711. LeakLens reported more values than either tool
+  (125 against 42 and 38), and more of them were real (65 against 28 and 27).
+
 ## Still to do
 
-- Triage the findings reported by more than one tool and the Gitleaks-only and
-  TruffleHog-only findings, to compare precision across tools.
+- A labelled corpus that none of the filters were tuned on, to measure precision and recall
+  without bias.
+- Benchmark on histories of 50,000+ commits.

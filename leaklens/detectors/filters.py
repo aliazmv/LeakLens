@@ -100,6 +100,11 @@ KNOWN_SAMPLE_VALUES: tuple[str, ...] = (
     "tGzv3JOkF0XG5Qx2TlKWIA",  # RFC 6749 example refresh_token
     "SplxlOBeZQQYbYS6WxSbIA",  # RFC 6749 example authorization code
     "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",  # jwt.io sample signature
+    "dGhlIHNhbXBsZSBub25jZQ==",  # RFC 6455 sample Sec-WebSocket-Key ("the sample nonce")
+)
+#: the value is the stem of a static asset's file name (key-<digest>.png in a Rails manifest)
+_ASSET_FILE_SUFFIX = re.compile(
+    r"\.(?:png|jpe?g|gif|svg|ico|webp|bmp|css|js|map|woff2?|ttf|eot)\b", re.IGNORECASE
 )
 #: claim values used by tutorial JWTs (jwt.io default, FastAPI docs, ...)
 SAMPLE_JWT_MARKERS: tuple[str, ...] = (
@@ -473,6 +478,8 @@ class FindingFilter:
             return FilterDecision(False, "pem-header-in-code")  # e.g. a scanner rule string
         if any(v in match.secret for v in KNOWN_SAMPLE_VALUES):
             return FilterDecision(False, "documented-sample")
+        if rule.id != "private-key" and _ASSET_FILE_SUFFIX.match(match.line, match.end):
+            return FilterDecision(False, "asset-file-name")
         if rule.id == "jwt" and is_sample_jwt(match.secret):
             return FilterDecision(False, "sample-jwt")
         if rule.entropy_min is not None and entropy < rule.entropy_min:
