@@ -234,6 +234,45 @@ What this shows:
   code). They were found on this corpus, so after any fix the corpus can no longer measure it
   without bias; a fix should be validated on repositories that are not in this benchmark.
 
+### After the false-positive filters (#21, 2026-12-08)
+
+The patterns above were turned into narrow filters in #21 (numeric timestamps under time keys,
+`controller#action` route strings in `routes.rb`, member/variable references, generated
+identifiers, values under hash keys, placeholders, documentation examples). LeakLens was then
+run again on the public corpus on `main` (`9e8c9f2`) and every finding was matched against
+`benchmark/triage.csv`.
+
+| Repository | Before | After |
+|---|---:|---:|
+| gson | 27 | 1 |
+| railsgoat | 41 | 21 |
+| leaky-repo | 51 | 47 |
+| gin | 8 | 5 |
+| NodeGoat, express, flask, sample_secrets, symfony-console, test_keys | 31 | 31 |
+| **Total** | **158** | **105** |
+
+LeakLens-only findings that were triaged above:
+
+| Rule | TP | FP before | FP after | Precision after (95% Wilson) |
+|---|---:|---:|---:|---|
+| private-key, database-uri, npmrc-auth, url-credentials | 16 | 0 | 0 | 1.000 |
+| generic-password | 32 | 26 | 11 | 0.744 [0.598, 0.851] |
+| xml-password | 1 | 3 | 1 | 0.500 (2 findings) |
+| generic-high-entropy | 2 | 42 | 6 | 0.250 [0.071, 0.591] |
+| **All LeakLens-only** | **51** | **71** | **18** | **0.739 [0.625, 0.828]** (was 0.418) |
+
+All 51 true positives are still reported; 53 of
+the 71 false positives are gone. The remaining 18 are test data and tutorial examples
+(signed-cookie test vectors, a CSRF token in a lesson, placeholder passwords in fixtures);
+hiding them would need path-based rules that could also hide real secrets committed in tests.
+
+**Bias:** the filters were written from these exact findings, so 0.739 is an optimistic
+number for this corpus. To check that they generalise, the old and new code were compared on
+five repositories that are not in the benchmark (OWASP WrongSecrets, DVWA, dvna, Juice Shop,
+WebGoat): 3 findings were removed, all Java identifiers, and none of the planted WrongSecrets
+secrets were lost. Every filter also has regression tests that real secrets in the same shape
+(for example `HMAC_SHA256_SECRET`, PINs, URLs with `root:123456`) are still reported.
+
 ## Still to do
 
 - Triage the findings reported by more than one tool and the Gitleaks-only and
