@@ -223,6 +223,9 @@ def create_app(reports_dir: Path, allow_scan: bool = False) -> FastAPI:
             "baselined": sum(1 for f in findings if f.baselined),
             "new": sum(1 for f in findings if not f.baselined),
             "breached": sum(1 for f in findings if f.breach_status.value == "found"),
+            "breached_accounts": sum(
+                1 for f in findings if f.account_breach_status.value == "found"
+            ),
             "verified_live": sum(1 for f in findings if f.verification.value == "live"),
             "by_category": dict(by_cat.most_common()),
             "top_rules": dict(by_rule.most_common(8)),

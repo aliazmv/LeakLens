@@ -9,6 +9,7 @@ Exit codes: 0 = no findings at/above ``--fail-on`` (or ``--fail-on-risk``); 1 = 
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -50,6 +51,39 @@ VERIFY_WARNING = (
     "provider's API to test liveness. Only use it on repositories and credentials you own "
     "or are explicitly authorized to test."
 )
+ACCOUNT_WARNING = (
+    "[bold yellow]WARNING:[/bold yellow] --check-account-breach sends e-mail addresses found "
+    "next to leaked passwords{authors} to {provider} in clear text (unlike the k-anonymity "
+    "password check). Each address is sent once; reports show them masked."
+)
+
+
+def _breach_options(
+    check_breach: bool,
+    breach_db: Path | None,
+    no_breach_cache: bool,
+    check_account_breach: bool,
+    include_authors: bool,
+) -> dict[str, object]:
+    """Validate the breach flags, print the privacy warning, return ScanOptions kwargs."""
+    if include_authors and not check_account_breach:
+        raise ValueError("--include-authors requires --check-account-breach")
+    if breach_db is not None and not breach_db.is_file():
+        raise ValueError(f"--breach-db: no such file: {breach_db}")
+    if check_account_breach:
+        provider = (
+            "Have I Been Pwned (HIBP_API_KEY)" if os.environ.get("HIBP_API_KEY")
+            else "XposedOrNot"
+        )
+        authors = " (and commit-author e-mails)" if include_authors else ""
+        err_console.print(ACCOUNT_WARNING.format(authors=authors, provider=provider))
+    return {
+        "check_breach": check_breach or breach_db is not None,
+        "breach_db": breach_db,
+        "breach_cache": not no_breach_cache,
+        "check_account_breach": check_account_breach,
+        "include_authors": include_authors,
+    }
 
 
 def _version_callback(value: bool) -> None:
@@ -103,7 +137,23 @@ def scan(
     since: str | None = typer.Option(None, "--since", help="Only commits after DATE (git syntax)."),
     max_commits: int | None = typer.Option(None, "--max-commits", min=1, help="Commit cap."),
     check_breach: bool = typer.Option(
-        False, "--check-breach", help="Check passwords against HIBP (k-anonymity, opt-in)."
+        False, "--check-breach",
+        help="Check passwords against Pwned Passwords (k-anonymity, opt-in, cached 7 days).",
+    ),
+    breach_db: Path | None = typer.Option(
+        None, "--breach-db",
+        help="Offline sorted SHA1:COUNT Pwned Passwords file; no network request is made.",
+    ),
+    no_breach_cache: bool = typer.Option(
+        False, "--no-breach-cache", help="Do not read or write the breach range cache."
+    ),
+    check_account_breach: bool = typer.Option(
+        False, "--check-account-breach",
+        help="Opt-in: check e-mails next to leaked passwords in breach data (sends the e-mail).",
+    ),
+    include_authors: bool = typer.Option(
+        False, "--include-authors",
+        help="With --check-account-breach: also check commit-author e-mails.",
     ),
     check_osv: bool = typer.Option(
         False, "--check-osv", help="Query OSV.dev for vulnerable pinned dependencies (opt-in)."
@@ -146,7 +196,6 @@ def scan(
     makes the command usable as a pre-commit hook. The policy gate, exit codes (0/1/2),
     masking and allowlists are identical in both modes.
     """
-    import os
 
     from leaklens.baseline import (
         BaselineError,
@@ -172,6 +221,8 @@ def scan(
                     ("--since", since is not None),
                     ("--max-commits", max_commits is not None),
                     ("--check-breach", check_breach),
+                    ("--breach-db", breach_db is not None),
+                    ("--check-account-breach", check_account_breach),
                     ("--check-osv", check_osv),
                     ("--verify", verify),
                     ("--no-git", no_git),
@@ -211,11 +262,17 @@ def scan(
 
     if verify:
         err_console.print(VERIFY_WARNING)
+    try:
+        breach_opts = _breach_options(
+            check_breach, breach_db, no_breach_cache, check_account_breach, include_authors
+        )
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
     options = ScanOptions(
         since=since,
         max_commits=max_commits,
-        check_breach=check_breach,
         check_osv=check_osv,
+        **breach_opts,  # type: ignore[arg-type]
         verify=verify,
         no_git=no_git,
         config_path=config,
@@ -358,7 +415,25 @@ def scan_multi(
     workers: int = typer.Option(4, "--workers", "-w", min=1, max=32, help="Parallel scans."),
     since: str | None = typer.Option(None, "--since", help="Only commits after DATE."),
     max_commits: int | None = typer.Option(None, "--max-commits", min=1, help="Commit cap."),
-    check_breach: bool = typer.Option(False, "--check-breach", help="HIBP k-anonymity check."),
+    check_breach: bool = typer.Option(
+        False, "--check-breach",
+        help="Check passwords against Pwned Passwords (k-anonymity, opt-in, cached 7 days).",
+    ),
+    breach_db: Path | None = typer.Option(
+        None, "--breach-db",
+        help="Offline sorted SHA1:COUNT Pwned Passwords file; no network request is made.",
+    ),
+    no_breach_cache: bool = typer.Option(
+        False, "--no-breach-cache", help="Do not read or write the breach range cache."
+    ),
+    check_account_breach: bool = typer.Option(
+        False, "--check-account-breach",
+        help="Opt-in: check e-mails next to leaked passwords in breach data (sends the e-mail).",
+    ),
+    include_authors: bool = typer.Option(
+        False, "--include-authors",
+        help="With --check-account-breach: also check commit-author e-mails.",
+    ),
     check_osv: bool = typer.Option(False, "--check-osv", help="OSV.dev dependency check."),
     verify: bool = typer.Option(False, "--verify", help="Opt-in liveness. ONLY repos you own."),
     config: Path | None = typer.Option(
@@ -394,9 +469,15 @@ def scan_multi(
     if verify:
         err_console.print(VERIFY_WARNING)
 
+    try:
+        breach_opts = _breach_options(
+            check_breach, breach_db, no_breach_cache, check_account_breach, include_authors
+        )
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
     options = ScanOptions(
-        since=since, max_commits=max_commits, check_breach=check_breach,
-        check_osv=check_osv, verify=verify,
+        since=since, max_commits=max_commits, check_osv=check_osv, verify=verify,
+        **breach_opts,  # type: ignore[arg-type]
     )
     console.print(f"Scanning {len(targets)} repositories with {workers} worker(s)...")
 
@@ -766,7 +847,6 @@ def notify(
     ),
 ) -> None:
     """Send a scan alert from existing reports (or a test message) to chat / webhooks."""
-    import os
 
     from pydantic import ValidationError
 

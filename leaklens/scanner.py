@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from leaklens import __version__
 from leaklens.baseline import Baseline, apply_baseline
@@ -26,7 +26,22 @@ from leaklens.config import LeakLensConfig, load_config
 from leaklens.detectors.pipeline import Candidate, DetectionPipeline
 from leaklens.git import history
 from leaklens.git.exposure import HeadIndex, build_exposure_index
-from leaklens.models import ExposureStatus, Finding, ScanResult, VerificationStatus
+from leaklens.intel.accounts import AccountResult, normalize_email
+from leaklens.intel.reasons import (
+    account_reasons,
+    impact_headline,
+    password_reasons,
+    sort_breaches,
+)
+from leaklens.masking import mask_email
+from leaklens.models import (
+    AccountBreach,
+    BreachStatus,
+    ExposureStatus,
+    Finding,
+    ScanResult,
+    VerificationStatus,
+)
 from leaklens.remediation.guides import remediation_steps
 from leaklens.scoring.risk import apply_risk
 from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
@@ -47,6 +62,14 @@ class ScanOptions:
     since: str | None = None
     max_commits: int | None = None
     check_breach: bool = False
+    #: offline sorted ``SHA1:COUNT`` corpus; when set, the password check makes no request
+    breach_db: Path | None = None
+    #: reuse Pwned Passwords range answers from the disk cache (7-day TTL)
+    breach_cache: bool = True
+    #: opt-in: send the e-mail next to a leaked password to XposedOrNot / HIBP v3
+    check_account_breach: bool = False
+    #: with ``check_account_breach``: also check the e-mail of each commit author
+    include_authors: bool = False
     check_osv: bool = False
     verify: bool = False
     no_git: bool = False
@@ -109,6 +132,15 @@ class Scanner:
         self.progress = progress
         self._secrets: dict[str, str] = {}
         self._multiline: set[str] = set()
+        #: e-mail logins next to secrets / commit-author e-mails, per (fingerprint, file)
+        #: -- the same key as a finding, so one file never inherits another file's
+        #: accounts when the same secret appears in several places (memory only)
+        self._accounts: dict[tuple[str, str], set[str]] = {}
+        self._author_emails: dict[tuple[str, str], set[str]] = {}
+        #: per finding id: (masked e-mail, result) of each account lookup, for the reasons
+        self._account_results: dict[str, list[tuple[str, AccountResult]]] = {}
+        #: request / cache counters of the opt-in lookups, copied into ``result.settings``
+        self._intel_stats: dict[str, Any] = {}
 
     # ------------------------------------------------------------------ entry points
     def scan(self, target: str) -> ScanResult:
@@ -158,6 +190,8 @@ class Scanner:
         finally:
             self._secrets.clear()
             self._multiline.clear()
+            self._accounts.clear()
+            self._author_emails.clear()
         result.findings = self._build_staged_findings(result.repo, seen)
         apply_risk(result.findings)
         result.findings.sort(
@@ -223,6 +257,8 @@ class Scanner:
         finally:
             self._secrets.clear()
             self._multiline.clear()
+            self._accounts.clear()
+            self._author_emails.clear()
         result.duration_seconds = round(time.perf_counter() - started, 3)
         result.settings = {
             "since": self.options.since,
@@ -236,6 +272,14 @@ class Scanner:
             "rules": len(self.pipeline.engine.rules),
             "filtered": dict(sorted(self.pipeline.rejected.items())),
         }
+        if self.options.breach_db is not None:
+            result.settings["breach_db"] = self.options.breach_db.name
+        if self.options.check_account_breach:
+            result.settings["check_account_breach"] = True
+            result.settings["include_authors"] = self.options.include_authors
+        result.settings.update(self._intel_stats)
+        self._intel_stats = {}
+        self._account_results = {}
         if self.options.baseline is not None:
             baseline = self.options.baseline
             result.settings["baseline"] = str(baseline.path) if baseline.path else "baseline"
@@ -253,8 +297,16 @@ class Scanner:
         author: str,
         date: datetime | None,
         order: int,
+        email: str = "",
     ) -> None:
         self._secrets[cand.fingerprint] = cand.secret
+        if self.options.check_account_breach:
+            account = normalize_email(cand.account)
+            if account:
+                self._accounts.setdefault((cand.fingerprint, file), set()).add(account)
+            author_email = normalize_email(email) if self.options.include_authors else None
+            if author_email:
+                self._author_emails.setdefault((cand.fingerprint, file), set()).add(author_email)
         if cand.rule.detector == "pem":
             self._multiline.add(cand.fingerprint)
         key = (cand.fingerprint, file)
@@ -292,7 +344,8 @@ class Scanner:
                 continue
             for cand in self.pipeline.scan(fd.file, fd.lines):
                 self._record(
-                    occ, cand, fd.file, fd.commit.sha, fd.commit.author, fd.commit.date, order
+                    occ, cand, fd.file, fd.commit.sha, fd.commit.author, fd.commit.date, order,
+                    fd.commit.email,
                 )
             if self.progress and stats["commits"] != last_reported:
                 last_reported = stats["commits"]
@@ -463,18 +516,10 @@ class Scanner:
         ``result.errors``; they never abort the scan.
         """
         timeout = self.config.network_timeout
-        if self.options.check_breach:
-            from leaklens.intel.breach import BREACH_CATEGORIES, BreachChecker
-
-            checker = BreachChecker(self.http_client, timeout=timeout)
-            try:
-                for f in result.findings:
-                    if f.category in BREACH_CATEGORIES and f.fingerprint in self._secrets:
-                        f.breach_status = checker.check(self._secrets[f.fingerprint])
-                        self._rescore(f)
-            finally:
-                checker.close()
-            result.errors.extend(checker.errors)
+        if self.options.check_breach or self.options.breach_db is not None:
+            self._check_passwords(result, timeout)
+        if self.options.check_account_breach:
+            self._check_accounts(result, timeout)
 
         if self.options.verify:
             from leaklens.intel.verify import Verifier
@@ -517,6 +562,82 @@ class Scanner:
                     osv.close()
                 result.errors.extend(osv.errors)
 
+    def _check_passwords(self, result: ScanResult, timeout: float) -> None:
+        """Pwned Passwords lookup for rules with ``breach_check`` (k-anonymity / offline)."""
+        from leaklens.intel.breach import BreachChecker, password_to_check
+
+        checker = BreachChecker(
+            self.http_client,
+            timeout=timeout,
+            use_cache=self.options.breach_cache,
+            offline_db=self.options.breach_db,
+        )
+        try:
+            for f in result.findings:
+                rule = self.pipeline.engine.rule(f.rule_id)
+                secret = self._secrets.get(f.fingerprint)
+                if rule is None or not rule.breach_check or secret is None:
+                    continue
+                password = password_to_check(f.rule_id, secret)
+                if password is None:
+                    continue
+                answer = checker.lookup(password)
+                f.breach_status, f.breach_count, f.breach_source = (
+                    answer.status, answer.count, answer.source
+                )
+                if "breach-checked" not in f.tags:
+                    f.tags.append("breach-checked")
+                self._rescore(f)
+        finally:
+            checker.close()
+        result.errors.extend(checker.errors)
+        self._intel_stats["breach_source"] = "offline-db" if checker.db else "api"
+        self._intel_stats["breach_requests"] = checker.requests
+        self._intel_stats["breach_cache_hits"] = checker.cache.hits if checker.cache else 0
+
+    def _check_accounts(self, result: ScanResult, timeout: float) -> None:
+        """Opt-in account (e-mail) breach lookup; every address is asked once."""
+        from leaklens.intel.accounts import AccountChecker
+
+        if not any(self._accounts.values()) and not any(self._author_emails.values()):
+            return
+        checker = AccountChecker(
+            self.http_client,
+            timeout=max(timeout, 10.0),
+            hibp_api_key=os.environ.get("HIBP_API_KEY") or None,
+        )
+        try:
+            for f in result.findings:
+                key = (f.fingerprint, f.file)
+                emails = sorted(
+                    self._accounts.get(key, set()) | self._author_emails.get(key, set())
+                )
+                if not emails:
+                    continue
+                checks = [(mask_email(e), checker.check(e)) for e in emails]
+                self._account_results[f.id] = checks
+                found = [(m, r) for m, r in checks if r.status == BreachStatus.FOUND]
+                if found:
+                    f.account_breach_status = BreachStatus.FOUND
+                elif any(r.status == BreachStatus.NOT_FOUND for _, r in checks):
+                    f.account_breach_status = BreachStatus.NOT_FOUND
+                f.breached_accounts = [m for m, _ in found]
+                merged: dict[str, AccountBreach] = {}
+                for _, r in found:
+                    for b in r.breaches:
+                        merged.setdefault(b.name.lower(), b)
+                f.account_breach_details = sort_breaches(list(merged.values()))
+                f.account_breaches = [b.name for b in f.account_breach_details]
+                if "account-checked" not in f.tags:
+                    f.tags.append("account-checked")
+                self._rescore(f)
+        finally:
+            checker.close()
+        result.errors.extend(checker.errors)
+        self._intel_stats["account_source"] = checker.source
+        self._intel_stats["account_requests"] = checker.requests
+        self._intel_stats["accounts_checked"] = len(checker._memo)
+
     def _rescore(self, finding: Finding) -> None:
         """Recompute severity, impact and risk after breach/verification status changes."""
         rule = self.pipeline.engine.rule(finding.rule_id)
@@ -527,7 +648,17 @@ class Scanner:
             finding.breach_status,
             finding.verification,
             checksum_invalid="checksum-invalid" in finding.tags,
+            account_breach=finding.account_breach_status,
         )
+        checks = self._account_results.get(finding.id, [])
+        finding.breach_reasons = password_reasons(
+            finding.breach_status,
+            finding.breach_count,
+            finding.breach_source,
+            checked="breach-checked" in finding.tags,
+        )
+        for masked, res in checks:
+            finding.breach_reasons += account_reasons(masked, res.status, res.breaches, res.source)
         finding.impact = describe_impact(
             rule.impact if rule else "",
             finding.exposure_status,
@@ -538,6 +669,14 @@ class Scanner:
             finding.verification,
             active_refs=finding.active_refs,
             ref_locations=finding.ref_locations,
+            breach_count=finding.breach_count,
+            extra=impact_headline(
+                BreachStatus.UNKNOWN,  # the password sentence is added above
+                None,
+                finding.account_breach_status,
+                finding.breached_accounts,
+                len(finding.account_breach_details),
+            ),
         )
         apply_risk([finding])
 

@@ -2,7 +2,8 @@
 
 **Owner:** Khayyam Sharbatli, Entropy and Quality Engineer
 **Branch:** `feat/benchmark`
-**Status:** Merged in PR #10; final complete-product rerun remains
+**Status:** Core merged in PR #10; PR #17 rerun after PR #16 is green, but peak-memory
+measurement and public-finding triage remain required before final acceptance
 **Reviewer:** Lala Aliyeva
 
 **CLEANUP ONLY — NO SCOPE CHANGE**
@@ -34,12 +35,17 @@ their own reviewed changes before the benchmark merge.
 
 ## Required final rerun
 
-- Wait until Breach Intelligence v2 and CI/CD Integrations v2 are merged.
+- Breach Intelligence v2 and CI/CD Integrations v2 are now merged.
 - Pin every external tool version and public repository commit SHA.
 - Run the same ground truth against the final product.
 - Recalculate precision, recall, F1, exposure recall, timing and memory.
 - Manually triage tool disagreements without copying raw credentials into the repository.
 - Add a chart and measured, reproducible conclusions to the English final report.
+
+PR #17 confirms that default detection is unchanged after Breach Intelligence v2 and records
+the integrated timing/accuracy rerun. Its own evaluation document still lists peak memory and
+public triage as unfinished, so the PR is under changes-requested review until those items are
+completed or the team lead explicitly approves a scope reduction.
 
 ## Individual demonstration
 

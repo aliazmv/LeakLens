@@ -36,7 +36,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from leaklens import __version__
-from leaklens.models import ExposureStatus, Finding, ScanResult, Severity, summarize
+from leaklens.models import (
+    BreachStatus,
+    ExposureStatus,
+    Finding,
+    ScanResult,
+    Severity,
+    summarize,
+)
 
 CHANNELS: tuple[str, ...] = ("telegram", "slack", "discord", "webhook")
 NOTIFY_ON: tuple[str, ...] = ("findings", "fail", "always")
@@ -213,12 +220,23 @@ def _finding_lines(f: Finding, style: str, multi: bool) -> list[str]:
     if f.exposure_status == ExposureStatus.ACTIVE and f.active_refs and not f.impact_radius.in_head:
         exposure = f"active on {f.active_refs[0]}"
     where = f"{f.repo}/{f.file}" if multi else f.file
-    return [
+    lines = [
         f"• {_bold(f.severity.value.upper(), style)} · risk {f.risk_score}"
         f" · {_esc(f.rule_name, style)} · {exposure}",
         f"   {_code(f'{where}:{f.line}', style)} {_code(f.secret_masked, style)} "
         f"#{f.fingerprint[:6]}",
     ]
+    breach: list[str] = []
+    if f.breach_status == BreachStatus.FOUND:
+        seen = f" {f.breach_count:,}x" if f.breach_count else ""
+        breach.append(f"password in breach dumps{seen}")
+    if f.account_breach_status == BreachStatus.FOUND and f.breached_accounts:
+        breach.append(
+            f"account {f.breached_accounts[0]} in {len(f.account_breaches)} breach(es)"
+        )
+    if breach:
+        lines.append("   ⚠ " + _esc("; ".join(breach), style))
+    return lines
 
 
 def render_text(alert: Alert, style: str = "plain", top: int | None = None) -> str:

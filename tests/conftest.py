@@ -68,3 +68,10 @@ def commit_file(
         git(repo, "add", rel)
     git(repo, "commit", "-q", "-m", msg, date=date)
     return git(repo, "rev-parse", "HEAD").strip()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_breach_cache(tmp_path_factory, monkeypatch):
+    """Never read or write the user's real Pwned Passwords cache during tests."""
+    monkeypatch.setenv("LEAKLENS_CACHE_DIR", str(tmp_path_factory.mktemp("leaklens-cache")))
+    monkeypatch.delenv("HIBP_API_KEY", raising=False)

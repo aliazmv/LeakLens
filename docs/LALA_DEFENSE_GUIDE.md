@@ -161,7 +161,7 @@ Accurate defense statement:
 
 ## 11. Final acceptance record (2026-12-04)
 
-- Full local test suite: 416 passed, 1 optional benchmark test skipped because local
+- Full local test suite after Breach Intelligence v2 integration: 452 passed, 1 optional benchmark test skipped because local
   `psutil` is not installed.
 - Lala-specific staged/baseline/report/dashboard test set: 90 passed.
 - Ruff: passed with no findings.

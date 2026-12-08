@@ -2,8 +2,8 @@
 
 **Owner:** Ali Azimzada, Core Architect
 **Branch:** `feat/breach-intel`
-**Status:** Candidate implementation in PR #16; automated checks pass, but a confirmed
-same-secret/multiple-file account-association defect requires correction before approval
+**Status:** Corrected implementation merged in PR #16 on 2026-12-07; the
+same-secret/multiple-file account-association regression test and all six PR checks passed
 **Reviewer:** Heydar Ibrahimov; Lala Maharramli for shared scanner/model integration
 
 **CLEANUP ONLY — NO SCOPE CHANGE**

@@ -15,12 +15,12 @@ remain available through Git history; tracked repository documentation is Englis
 
 ## Team ownership
 
-| Member | Branch | Current responsibility | Verified state on 2026-12-04 |
+| Member | Branch | Current responsibility | Verified state on 2026-12-08 |
 |---|---|---|---|
 | Lala Maharramli | `feat/precommit-baseline` | Staged scanning, pre-commit hook, baseline engine, baseline-aware reports/dashboard | Merged in PR #4; main CI is green |
-| Ali Azimzada | `feat/breach-intel` | Breach Intelligence v2, architecture and integration | Candidate in PR #16; green automation, confirmed account-association defect requires correction |
+| Ali Azimzada | `feat/breach-intel` | Breach Intelligence v2, architecture and integration | Corrected implementation merged in PR #16; all six PR checks passed |
 | Lala Aliyeva | `feat/rules-v2` | Detection Rules v2 and token validation | Merged in PR #11 |
-| Khayyam Sharbatli | `feat/benchmark` | Benchmarking and detection evaluation | Merged in PR #10; final integrated rerun remains |
+| Khayyam Sharbatli | `feat/benchmark` | Benchmarking and detection evaluation | Core merged in PR #10; PR #17 rerun is green, but peak memory and public triage remain |
 | Heydar Ibrahimov | `feat/risk-score-v2` | Risk scoring and risk-based policy | Merged in PR #13 |
 | Fizuli Gasimov | `feat/ci-integrations-v2` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Merged in PR #15; external GitLab/PR-comment/release evidence remains |
 
@@ -73,12 +73,12 @@ adding a broad allowlist.
 
 ## Integration order
 
-The baseline, rules, benchmark, risk and CI/CD milestones are already merged. The remaining functional sequence is:
+The baseline, rules, benchmark core, risk, CI/CD and Breach Intelligence milestones are already merged. The remaining functional sequence is:
 
-1. Correct and review Breach Intelligence v2 in PR #16, then merge only with team-lead approval.
-2. Update PR #17 from the resulting `main` and rerun the final benchmark against the complete product.
-3. Complete final English documentation, external CI evidence and release-readiness review.
-4. Final report, presentation, release-readiness review, and only then an explicitly approved release.
+1. Complete PR #17 peak-memory and public-finding triage evidence without reducing the existing scope.
+2. Review and merge PR #18, then retarget the English-only cleanup PR #19 to `main`.
+3. Complete the final English report, presentation, external CI evidence and release-readiness review.
+4. Create a release only after explicit team-lead approval.
 
 Every member must be able to demonstrate their own feature, explain the relevant files and security choices,
 and show the tests that prove acceptance.

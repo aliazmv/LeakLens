@@ -302,6 +302,12 @@
     if (f.last_seen_commit && f.last_seen_commit !== f.first_seen_commit) {
       life.appendChild(step("done", "Last added " + fmtDate(f.last_seen_date), "in " + short(f.last_seen_commit, 10)));
     }
+    if (f.breach_status === "found" || f.account_breach_status === "found") {
+      var bits = [];
+      if (f.breach_status === "found") bits.push("password seen " + (f.breach_count ? fmt(f.breach_count) + "x" : "") + " in breach dumps");
+      if (f.account_breach_status === "found") bits.push((f.breached_accounts || []).join(", ") + " in " + plural((f.account_breaches || []).length, "breach"));
+      life.appendChild(step("now-active", "Found in breaches", bits.join("; ")));
+    }
     var refs = f.active_refs || [], onlyRefs = active && r.in_head === false && refs.length > 0;
     life.appendChild(onlyRefs
       ? step("now-active", "Today: removed from HEAD, still on " + refs.length + (refs.length === 1 ? " branch" : " branches"),
@@ -325,6 +331,12 @@
     d.appendChild(el("p", { class: "mono", text: f.secret_masked + "   · confidence " + f.confidence.toFixed(2) + " (" + f.confidence_label + ")" }));
     if (f.snippet) d.appendChild(el("pre", { text: f.snippet }));
     if (f.impact) { d.appendChild(el("h4", { text: "Impact" })); d.appendChild(el("p", { text: f.impact })); }
+    if (f.breach_reasons && f.breach_reasons.length) {
+      d.appendChild(el("h4", { text: "Breach intelligence" }));
+      var ul = el("ul");
+      f.breach_reasons.forEach(function (s) { ul.appendChild(el("li", { text: s })); });
+      d.appendChild(ul);
+    }
     d.appendChild(el("h4", { text: "What to do" }));
     var ol = el("ol");
     (f.remediation || []).forEach(function (s) { ol.appendChild(el("li", { text: s })); });
