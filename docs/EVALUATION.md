@@ -149,7 +149,8 @@ All other repositories and both other tools produced identical counts.
 Gitleaks and TruffleHog run in Docker, which adds about 0.4 s and 1.2 s of container start-up
 to each of their times; LeakLens runs natively. Even without start-up LeakLens was the fastest on
 every repository except gson, where TruffleHog (6.8 s without start-up) was faster. Peak memory
-was not recorded for LeakLens because `psutil` was not installed in this run.
+was not recorded for LeakLens in this run because `psutil` was not installed; it was measured
+separately on 2026-12-08 (below).
 
 ### Check after Breach Intelligence v2 (2026-12-08)
 
@@ -164,8 +165,33 @@ expected not to change, and it did not:
 
 Gitleaks and TruffleHog were not run again because they did not change.
 
+### Peak memory (2026-12-08)
+
+LeakLens was run once more with the `benchmark` extra installed (`psutil`), on `main` at
+`0a35ad6`. The runner samples the resident memory (RSS) of the LeakLens process and all of its
+child processes, including the `git` processes it starts. Gitleaks and TruffleHog numbers are
+from the 2026-12-03 run, measured with `docker stats` polling of their containers.
+
+| Repository | LeakLens (MiB) | Gitleaks (MiB) | TruffleHog (MiB) |
+|---|---:|---:|---:|
+| express | 150 | 115 | 415 |
+| flask | 163 | 120 | 427 |
+| symfony-console | 154 | 126 | 414 |
+| gson | 152 | 115 | 523 |
+| railsgoat | 90 | 71 | n/a |
+| gin | 100 | n/a | n/a |
+| NodeGoat | 91 | n/a | n/a |
+
+On the four repositories where all three tools were measured, LeakLens used 150-163 MiB:
+about 30-40 MiB more than Gitleaks (a single Go binary) and about a third of TruffleHog's
+memory. LeakLens memory does not grow with history size (express has 6,186 commits, gson
+2,289, both about 150 MiB) because the diff parser streams the history. "n/a" means the
+container finished before `docker stats` returned a sample. The two methods are not identical
+(process-tree RSS vs container memory), so small differences should not be over-read.
+Sampling the process tree every 20 ms slowed LeakLens down (gson 13.9 s instead of 8.7 s), so the
+times in this run are not used in the speed table.
+
 ## Still to do
 
 - Triage the public findings (true / false positive per finding) and report precision with
   confidence intervals: `python -m benchmark.metrics <out> --triage-summary`.
-- Record peak memory for LeakLens (install the `benchmark` optional extra for `psutil`).
