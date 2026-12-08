@@ -554,3 +554,24 @@ def test_hash_field_check_is_fast_on_long_lines() -> None:
     started = time.perf_counter()
     _ids([line], path="build/out.json")
     assert time.perf_counter() - started < 2.0
+
+
+def _rule_ids(path: str, line: str) -> list[str]:
+    return [c.rule.id for c in DetectionPipeline().scan(path, [(1, line)])]
+
+
+def test_asset_file_names_are_not_mailgun_keys() -> None:
+    # Rails asset manifests name files key-<md5>.png; same shape as a legacy Mailgun key
+    digest = "d3" + "9f0c1a7b2e4d6f8a0c1b3d5e7f9a2c"
+    assert _rule_ids("public/assets/manifest.yml", f"key.png: key-{digest}.png") == []
+    assert _rule_ids("public/assets/manifest.yml", f"app.css: key-{digest}.css") == []
+    # a real key keeps being reported, also at the end of a sentence or before .json
+    assert _rule_ids("config/mail.rb", f"api_key = 'key-{digest}'") == ["mailgun-api-key"]
+    assert _rule_ids("README.md", f"The key is key-{digest}. Rotate it.") == ["mailgun-api-key"]
+    assert _rule_ids("a.js", f"k='key-{digest}'.json") == ["mailgun-api-key"]
+
+
+def test_rfc6455_sample_websocket_key_is_a_documented_sample() -> None:
+    sample = "dGhlIHNhbXBsZSBub25j" + "ZQ=="  # base64("the sample nonce"), RFC 6455 section 1.3
+    line = f'req.Header.Set("Sec-WebSocket-Key", "{sample}")'
+    assert _rule_ids("ws_test.go", line) == []

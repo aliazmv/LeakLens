@@ -80,6 +80,9 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
 - `docs/CI.md` (formats, templates, permissions, tiers) and `docs/RELEASE.md`.
 
 ### Changed
+- Two more false-positive filters from the cross-tool triage: a value followed by a static
+  asset extension (`key-<digest>.png` in a Rails manifest) is a file name, and the RFC 6455
+  sample `Sec-WebSocket-Key` is a documented sample.
 - Policy evaluation ignores only explicitly baselined findings; JSON additions are backward
   compatible and old reports default to `baselined: false`.
 - Alerts list the 3 findings with the highest risk (previously 5, ordered by severity).

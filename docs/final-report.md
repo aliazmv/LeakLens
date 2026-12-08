@@ -501,11 +501,13 @@ archived finding open until rotation), and alerts to the owning team's chat.
 - **Coverage of intelligence:** password and account breach checks are opt-in and depend on
   public/offline providers; liveness checks cover a limited provider set.
 - **Evaluation bias:** filters were tuned on some measured corpora. The synthetic
-  head-to-head comparison with Gitleaks and TruffleHog is reproducible. The public findings
-  that only LeakLens reported were triaged by hand (precision 0.418, 0.739 after the filters
-  built from that triage, checked on five repositories outside the benchmark); findings shared
-  with other tools and the Gitleaks-only and TruffleHog-only findings are not yet triaged, so
-  there is no cross-tool public-corpus precision. Peak memory was measured (150-163 MiB on the
+  head-to-head comparison with Gitleaks and TruffleHog is reproducible. All public findings of
+  the three tools were triaged by hand. Before tuning, LeakLens' precision was 0.520 against
+  0.667 for Gitleaks and 0.711 for TruffleHog. LeakLens found the most real secrets: 65
+  distinct, against 28 and 27. After the filters built from that triage, its precision is
+  0.774, which is optimistic because they were tuned on the same corpus; they were checked on
+  five repositories outside the benchmark. By default LeakLens does not scan `node_modules/`
+  and `vendor/`, which is where TruffleHog found 8 secrets that LeakLens did not report. Peak memory was measured (150-163 MiB on the
   larger repositories, between Gitleaks and TruffleHog).
 - **Scale:** not yet benchmarked on histories of 50,000+ commits.
 
@@ -626,7 +628,7 @@ the open-source CLIs write report files and leave notification to the pipeline.
 | HIBP / OSV / liveness checks | Delivered (opt-in), 3 liveness providers |
 | Reusable GitHub Action and GitLab template | Delivered, plus Jenkins and a public Docker image |
 | Dashboard v2 | Delivered (KPIs, timeline, lifecycle, light/dark); later extended with scanning from the browser |
-| Evaluation corpus and precision/recall tables | Delivered: synthetic and public corpora, triage of LeakLens-only public findings (precision 0.418 -> 0.739 after filters; 158 -> 105 findings), peak memory. Cross-tool triage remains |
+| Evaluation corpus and precision/recall tables | Delivered: synthetic and public corpora, triage of all public findings of all three tools (LeakLens 0.520 -> 0.774 after filters, Gitleaks 0.667, TruffleHog 0.711; 158 -> 103 findings), peak memory |
 | Head-to-head run against gitleaks and TruffleHog | Delivered with pinned tools and inputs; synthetic metrics reported in `docs/EVALUATION.md` |
 | Baseline mode, pre-commit hook | Delivered: staged-only scan, safe hook lifecycle, strict reviewed-finding baseline and report/dashboard integration |
 | Exposure across all branch tips, 0-100 risk score | Delivered with configurable ref scope, explainable factors and severity/risk policy gates |
@@ -696,7 +698,7 @@ briefs, reviewed code and acceptance evidence rather than commit counts.
 
 ### 5.7 Opportunities for improvement
 
-- Triage the shared, Gitleaks-only and TruffleHog-only public findings to compare precision across tools.
+- Measure precision and recall on a labelled corpus that none of the filters were tuned on.
 - Use pull requests per member with review, and a project board linking roadmap items to
   commits.
 - Add a "what changed" check (version shown in every UI, restart after upgrade) to demos.

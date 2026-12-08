@@ -1,0 +1,29 @@
+fingerprint12,tools,rule,verdict,reason
+49ce41719c6f,gitleaks+leaklens+trufflehog,slack-token,TP,planted Slack user token
+94d319de0719,gitleaks+leaklens+trufflehog,npmrc-auth,TP,planted npm auth token
+cad0ceb7e536,gitleaks+leaklens+trufflehog,mailchimp-api-key,TP,planted Mailchimp API key
+be179744e834,gitleaks+leaklens+trufflehog,github-token,TP,planted GitHub token
+12f71894ff1d,gitleaks+leaklens+trufflehog,github-token,TP,planted GitHub token
+53de5baa315b,gitleaks+leaklens+trufflehog,aws-access-key-id,TP,planted AWS access key id
+bf838ec22b2e,gitleaks+leaklens+trufflehog,aws-access-key-id,TP,planted AWS access key id
+66744ebb9dc5,gitleaks+leaklens,generic-password,TP,planted AWS access key id in shell profile
+6c59c177eda1,gitleaks+leaklens,generic-password,TP,planted AWS secret key in shell profile
+062f4e87b077,gitleaks+leaklens,generic-password,TP,planted DigitalOcean API key (.tugboat)
+b6f2ad854ee2,gitleaks+leaklens,generic-password,TP,planted Heroku API key
+df7edb3221ef,gitleaks+leaklens,generic-password,TP,planted GitHub OAuth token (hub config)
+ba173cec4979,gitleaks+leaklens,generic-password,TP,Rails secret_key_base
+551617d8fe4a,gitleaks+leaklens,generic-password,TP,Rails secret_key_base
+7806794b7892,gitleaks+leaklens,generic-password,TP,Rails secret_key_base
+504fb3372455,gitleaks+leaklens,generic-high-entropy,TP,Docker registry auth (.dockercfg)
+e0f1906c2cc8,gitleaks+leaklens,generic-password,TP,hard-coded ZAP API key in app config
+58035825f798,gitleaks+leaklens,generic-password,TP,hard-coded Rails secret_key_base
+6ebc2dca00af,gitleaks+leaklens,aws-access-key-id,TP,AWS access key in sample code
+19c385e6e37d,gitleaks+leaklens,aws-secret-access-key,TP,planted AWS secret key
+385b6c3f818f,gitleaks+leaklens,aws-secret-access-key,TP,planted AWS secret key
+9cb335cb7b5f,gitleaks+leaklens,generic-password,FP,example FLASK_SECRET_KEY in Flask documentation
+2598f7d6adc1,gitleaks+leaklens,generic-password,FP,example SECRET_KEY in Flask documentation
+15cef4b629cc,gitleaks+leaklens,generic-high-entropy,FP,RFC 6455 sample Sec-WebSocket-Key (filtered after this triage)
+865b56d20722,leaklens+trufflehog,mailgun-api-key,FP,Rails asset file name key-<digest>.png (filtered after this triage)
+2ae3a365b926,gitleaks+leaklens,generic-password,FP,MD5 password hash in a tutorial JSON dump
+ef5740501eca,gitleaks+leaklens,generic-password,FP,MD5 password hash in a tutorial JSON dump
+daa3a98b4d71,gitleaks+leaklens,generic-high-entropy,FP,CSRF authenticity token in a request log
