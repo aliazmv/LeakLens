@@ -37,6 +37,8 @@ from leaklens.reporting.policy import GateResult, evaluate_gate
 MARKER = "<!-- leaklens-report -->"
 DEFAULT_API_URL = "https://api.github.com"
 DEFAULT_TIMEOUT = 15.0
+#: 100 comments per page: enough for any real pull request
+MAX_COMMENT_PAGES = 20
 
 
 def _headers(token: str) -> dict[str, str]:
@@ -79,12 +81,25 @@ def list_comments(
     number: int,
     api_url: str = DEFAULT_API_URL,
 ) -> list[dict[str, Any]]:
-    """List issue comments on the PR (issue) via the GitHub REST API."""
-    resp = client.get(
-        f"{api_url}/repos/{repository}/issues/{number}/comments", headers=_headers(token)
-    )
-    resp.raise_for_status()
-    return resp.json()
+    """List all issue comments on the PR (issue) via the GitHub REST API.
+
+    GitHub returns 30 comments per page by default. Every page is read (100 per request,
+    following the ``Link: rel="next"`` header), otherwise on a busy PR the previous LeakLens
+    comment is not found and a duplicate is posted on every push. At most
+    ``MAX_COMMENT_PAGES`` pages are read.
+    """
+    comments: list[dict[str, Any]] = []
+    url: str | None = f"{api_url}/repos/{repository}/issues/{number}/comments"
+    params: dict[str, int] | None = {"per_page": 100}
+    for _ in range(MAX_COMMENT_PAGES):
+        if url is None:
+            break
+        resp = client.get(url, headers=_headers(token), params=params)
+        resp.raise_for_status()
+        comments.extend(resp.json())
+        url = resp.links.get("next", {}).get("url")
+        params = None  # the "next" URL already carries per_page and page
+    return comments
 
 
 def create_comment(

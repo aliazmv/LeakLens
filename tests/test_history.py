@@ -88,3 +88,12 @@ def test_helpers() -> None:
     assert not is_git_url(".")
     assert _clean_path("b/src/app.py") == "src/app.py"
     assert _clean_path("/dev/null") is None
+
+
+def test_quoted_paths_keep_non_ascii_names() -> None:
+    """git C-quotes paths with ", \\ or a tab; other characters stay raw UTF-8."""
+    bs, q = "\\", '"'
+    assert _clean_path(f'{q}b/sənəd {bs}{q}x{bs}{q}.txt{q}') == 'sənəd "x".txt'
+    assert _clean_path(f"{q}b/a{bs}tb.txt{q}") == "a\tb.txt"
+    # core.quotepath=true style octal bytes: \303\274 is UTF-8 for u-umlaut
+    assert _clean_path(f"{q}b/{bs}303{bs}274ber.txt{q}") == "über.txt"

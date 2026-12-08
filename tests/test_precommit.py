@@ -157,6 +157,25 @@ def test_same_secret_staged_in_two_files_is_two_findings(make_repo) -> None:
 
 
 @requires_git
+@pytest.mark.parametrize("option", ["diff.mnemonicPrefix", "diff.noprefix"])
+def test_reported_paths_ignore_the_users_diff_prefix_config(make_repo, option: str) -> None:
+    """With diff.mnemonicPrefix git prints "+++ i/app.py" for a staged diff, and with
+    diff.noprefix "+++ b/x.py" for a file in a folder named b/. Paths must not change,
+    or baseline entries, allowlists and test paths no longer match."""
+    repo = make_repo("prefix")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    git(repo, "config", option, "true")
+    gh = fakes.make("github-pat", seed=39)
+    stage(repo, "src/config.py", f'TOKEN = "{gh}"\n')
+    stage(repo, "b/keys.py", f'TOKEN = "{gh}"\n')
+
+    assert {f.file for f in staged_scan(repo).findings} == {"src/config.py", "b/keys.py"}
+    git(repo, "commit", "-q", "-m", "add")
+    history = Scanner().scan(str(repo))
+    assert {f.file for f in history.findings} == {"src/config.py", "b/keys.py"}
+
+
+@requires_git
 def test_inline_ignore_suppresses_a_staged_finding(make_repo) -> None:
     repo = make_repo("ignore")
     git(repo, "commit", "-q", "--allow-empty", "-m", "base")
