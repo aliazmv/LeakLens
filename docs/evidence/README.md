@@ -20,7 +20,7 @@ only runtime-generated synthetic credentials from `leaklens.fakes`.
 | Scan after committing a second synthetic credential | blocked | `New: 1`; `Baselined: 1`; exit 1 |
 | Repository self-scan with `--fail-on high` | allowed | 0 high/critical; exit 0 |
 
-Local verification on the integrated `main` candidate: **416 passed, 1 skipped** in
+Local verification on the integrated `main` candidate after Breach Intelligence v2: **452 passed, 1 skipped** in
 the full suite, **90 passed** in the staged/baseline/report/dashboard subset, and Ruff
 passed. The single skip is the optional benchmark resource-measurement test because
 `psutil` is not installed in this local environment; it is unrelated to Lala's features.
