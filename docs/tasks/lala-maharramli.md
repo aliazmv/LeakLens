@@ -5,11 +5,11 @@
 **Status:** Merged in PR #4 on 2026-12-03
 **Reviewers:** Ali Azimzada for CLI/history; Fizuli Gasimov for reporting
 
-**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
+**CLEANUP ONLY — NO SCOPE CHANGE**
 
-Detailed technical specification (field and flag names, API endpoints, manual verification steps and
-the starter AI prompt): [`az/lala-maharramli.md`](az/lala-maharramli.md), the original Azerbaijani brief. This English brief
-defines the scope; where the two differ, this brief wins.
+This English brief is the distributable task record. Detailed implementation behavior is
+documented in the source, tests, [`../DEMO.md`](../DEMO.md) and
+[`../LALA_DEFENSE_GUIDE.md`](../LALA_DEFENSE_GUIDE.md).
 
 ## Responsibility
 
@@ -48,14 +48,35 @@ Lala owns five engineering milestones:
 - `pre-commit try-repo` is locally limited by managed Windows Application Control; the directly installed
   hook path has passed.
 
-## Remaining team-lead evidence
+## Completed team-lead evidence
 
-- Capture English-captioned screenshots of the blocked commit, baseline pass, new-finding failure, HTML
-  report and dashboard filters.
-- Include the evidence in the final English report and presentation.
-- Review cross-feature integration and approve releases only after all P0 work is green.
+- Synthetic acceptance run reproduced: blocked commit, baseline pass and new-finding failure.
+- English-captioned HTML and dashboard evidence is stored in [`../evidence/README.md`](../evidence/README.md).
+- Local full suite, targeted suite, Ruff and self-scan passed on the integrated main candidate.
+
+## Remaining personal preparation
+
+- Rehearse the live 30-second flow in [`../DEMO.md`](../DEMO.md), section 6A.
+- Add the two captured images to the final English report/presentation only after the six-member
+  implementation is integrated and the team starts the presentation phase.
+- Review cross-feature integration and approve a release only after every P0 PR is accepted.
+
+## Individual completion record (2026-12-08)
+
+| Status | Result | Evidence |
+|---|---|---|
+| IMPLEMENTATION COMPLETE | **COMPLETE** | Staged scan, hook, baseline, report and dashboard code merged in PR #4 |
+| DOCUMENTATION COMPLETE | **COMPLETE IN PR #18** | README guidance, demo runbook, defense guide, task acceptance record and evidence captions are prepared in English |
+| TESTS VERIFIED | **COMPLETE** | 457 passed, 0 skipped on revision `b17d94c` with the documented benchmark dependency installed; Lala-focused suite 90 passed; Ruff and self-scan passed |
+| DEMO VERIFIED | **COMPLETE** | Disposable synthetic run blocked the staged commit with unchanged `HEAD`, passed one baselined finding and failed one new finding; report and dashboard states matched |
+| PR REVIEWED | **BLOCKED BY HUMAN REVIEW** | Ali Azimzada is requested on PR #18; no approval or unresolved review thread exists yet |
+| MERGED INTO MAIN | **IMPLEMENTATION YES; EVIDENCE PR PENDING** | PR #4 is merged; PR #18 remains open and must not be merged without team-lead approval |
+| INTEGRATION VERIFIED | **CURRENT MAIN COMPLETE; FINAL TEAM INTEGRATION PENDING** | The individual features pass after merging current `main` through PR #21 into PR #18; later open PRs are not claimed as integrated |
+
+The final presentation and final product screenshots are deliberately deferred until all six P0
+assignments are integrated. That Phase 3 dependency does not add implementation work to this brief.
 
 ## Definition of Done
 
 Implementation is merged, CI is green, no credential material is stored in a baseline, English user
-documentation is current, screenshots exist, and Lala can demonstrate and explain the five milestones.
+documentation is current, evidence screenshots exist, and Lala can demonstrate and explain the five milestones.
