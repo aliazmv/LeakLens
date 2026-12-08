@@ -501,9 +501,12 @@ archived finding open until rotation), and alerts to the owning team's chat.
 - **Coverage of intelligence:** password and account breach checks are opt-in and depend on
   public/offline providers; liveness checks cover a limited provider set.
 - **Evaluation bias:** filters were tuned on some measured corpora. The synthetic
-  head-to-head comparison with Gitleaks and TruffleHog is reproducible, but the public
-  findings still require complete manual triage before the report can claim public-corpus
-  precision. Peak-memory evidence also remains open.
+  head-to-head comparison with Gitleaks and TruffleHog is reproducible. The public findings
+  that only LeakLens reported were triaged by hand (precision 0.418, 0.739 after the filters
+  built from that triage, checked on five repositories outside the benchmark); findings shared
+  with other tools and the Gitleaks-only and TruffleHog-only findings are not yet triaged, so
+  there is no cross-tool public-corpus precision. Peak memory was measured (150-163 MiB on the
+  larger repositories, between Gitleaks and TruffleHog).
 - **Scale:** not yet benchmarked on histories of 50,000+ commits.
 
 ---
@@ -623,7 +626,7 @@ the open-source CLIs write report files and leave notification to the pipeline.
 | HIBP / OSV / liveness checks | Delivered (opt-in), 3 liveness providers |
 | Reusable GitHub Action and GitLab template | Delivered, plus Jenkins and a public Docker image |
 | Dashboard v2 | Delivered (KPIs, timeline, lifecycle, light/dark); later extended with scanning from the browser |
-| Evaluation corpus and precision/recall tables | Deterministic synthetic and public corpora delivered; public triage and peak-memory evidence remain |
+| Evaluation corpus and precision/recall tables | Delivered: synthetic and public corpora, triage of LeakLens-only public findings (precision 0.418 -> 0.739 after filters; 158 -> 105 findings), peak memory. Cross-tool triage remains |
 | Head-to-head run against gitleaks and TruffleHog | Delivered with pinned tools and inputs; synthetic metrics reported in `docs/EVALUATION.md` |
 | Baseline mode, pre-commit hook | Delivered: staged-only scan, safe hook lifecycle, strict reviewed-finding baseline and report/dashboard integration |
 | Exposure across all branch tips, 0-100 risk score | Delivered with configurable ref scope, explainable factors and severity/risk policy gates |
@@ -693,7 +696,7 @@ briefs, reviewed code and acceptance evidence rather than commit counts.
 
 ### 5.7 Opportunities for improvement
 
-- Finish public-corpus triage and peak-memory measurement before publishing benchmark conclusions.
+- Triage the shared, Gitleaks-only and TruffleHog-only public findings to compare precision across tools.
 - Use pull requests per member with review, and a project board linking roadmap items to
   commits.
 - Add a "what changed" check (version shown in every UI, restart after upgrade) to demos.
