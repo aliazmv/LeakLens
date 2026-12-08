@@ -128,3 +128,28 @@ def test_head_index_on_repo(make_repo) -> None:
     commit_file(repo, "x.txt", f"{gh}\n", "c")
     idx = build_head_index(repo, {fingerprint(gh): gh})
     assert idx.locations[fingerprint(gh)] == ["x.txt:1"]
+
+
+def test_low_confidence_generic_findings_are_low_severity() -> None:
+    from leaklens.scoring.severity import is_low_confidence
+
+    # test data / dummy values: the filters already judged them unlikely (confidence < 0.2)
+    assert is_low_confidence("generic-password", 0.05)
+    assert is_low_confidence("generic-high-entropy", 0.15)
+    assert is_low_confidence("xml-password", 0.1)
+    # a normal generic finding, and any specific rule, keep their severity
+    assert not is_low_confidence("generic-password", 0.6)
+    assert not is_low_confidence("generic-password", 0.2)
+    assert not is_low_confidence("aws-access-key-id", 0.05)
+    assert not is_low_confidence("private-key", 0.0)
+
+    sev = compute_severity(Severity.HIGH, ExposureStatus.ACTIVE, low_confidence=True)
+    assert sev == Severity.LOW
+    assert compute_severity(Severity.HIGH, ExposureStatus.ACTIVE) == Severity.CRITICAL
+    # a breach hit or a live verification still wins
+    assert (
+        compute_severity(
+            Severity.HIGH, ExposureStatus.ACTIVE, BreachStatus.FOUND, low_confidence=True
+        )
+        == Severity.CRITICAL
+    )

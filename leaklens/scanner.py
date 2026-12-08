@@ -44,7 +44,12 @@ from leaklens.models import (
 )
 from leaklens.remediation.guides import remediation_steps
 from leaklens.scoring.risk import apply_risk
-from leaklens.scoring.severity import compute_radius, compute_severity, describe_impact
+from leaklens.scoring.severity import (
+    compute_radius,
+    compute_severity,
+    describe_impact,
+    is_low_confidence,
+)
 
 if TYPE_CHECKING:
     import httpx
@@ -429,6 +434,7 @@ class Scanner:
                         rule.base_severity,
                         exposure,
                         checksum_invalid="checksum-invalid" in o.cand.tags,
+                        low_confidence=is_low_confidence(rule.id, o.cand.confidence),
                     ),
                     exposure_status=exposure,
                     impact=describe_impact(
@@ -495,7 +501,12 @@ class Scanner:
                     commit_date=None,
                     entropy=cand.entropy,
                     confidence=cand.confidence,
-                    severity=compute_severity(rule.base_severity, ExposureStatus.ACTIVE),
+                    severity=compute_severity(
+                        rule.base_severity,
+                        ExposureStatus.ACTIVE,
+                        checksum_invalid="checksum-invalid" in cand.tags,
+                        low_confidence=is_low_confidence(rule.id, cand.confidence),
+                    ),
                     exposure_status=ExposureStatus.ACTIVE,
                     impact=impact,
                     remediation=steps,
@@ -649,6 +660,7 @@ class Scanner:
             finding.verification,
             checksum_invalid="checksum-invalid" in finding.tags,
             account_breach=finding.account_breach_status,
+            low_confidence=is_low_confidence(finding.rule_id, finding.confidence),
         )
         checks = self._account_results.get(finding.id, [])
         finding.breach_reasons = password_reasons(
