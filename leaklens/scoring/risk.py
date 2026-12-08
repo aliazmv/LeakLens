@@ -15,7 +15,7 @@ Component          Points
 =================  =====================================================================
 severity           critical 55, high 40, medium 25, low 10
 exposure           active in HEAD +20, active only at another branch/tag tip +15, archived 0
-breach_live        +15 if found in a breach corpus or verified live
+breach_live        +15 if the password or its account is in a breach corpus, or verified live
 age                ``min(10, round(log2(1 + days_exposed / 30) * 2))``
 spread             ``min(5, (authors - 1) + (files - 1) + refs // 2)``
 confidence         subtotal * (0.6 + 0.4 * confidence)
@@ -97,6 +97,7 @@ def compute_risk(finding: Finding) -> RiskScore:
         "exposure": exposure_points(finding),
         "breach_live": BREACH_OR_LIVE
         if finding.breach_status == BreachStatus.FOUND
+        or finding.account_breach_status == BreachStatus.FOUND
         or finding.verification == VerificationStatus.LIVE
         else 0,
         "age": age_points(radius.days_exposed),

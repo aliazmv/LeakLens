@@ -32,6 +32,8 @@ class Candidate:
     entropy: float
     confidence: float
     tags: list[str] = field(default_factory=list)
+    #: the login next to the secret (``user`` group of URI rules); in memory only, like secret
+    account: str = ""
 
     @property
     def masked(self) -> str:
@@ -123,6 +125,7 @@ class DetectionPipeline:
                     entropy=round(ent, 3),
                     confidence=round(confidence, 2),
                     tags=tags,
+                    account=m.groups.get("user") or "",
                 )
             )
         return out

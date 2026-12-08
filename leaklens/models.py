@@ -73,6 +73,22 @@ class VerificationStatus(StrEnum):
     UNSUPPORTED = "unsupported"
 
 
+class AccountBreach(BaseModel):
+    """One public breach an account appears in (from XposedOrNot or HIBP v3)."""
+
+    name: str
+    #: breach date: a year (XposedOrNot) or ``YYYY-MM-DD`` (HIBP)
+    date: str = ""
+    #: what leaked, e.g. ``Email addresses``, ``Passwords``
+    data_classes: list[str] = Field(default_factory=list)
+    records: int | None = None
+
+    @property
+    def leaked_passwords(self) -> bool:
+        """True when the breach exposed passwords (or hashes) of its accounts."""
+        return any("password" in c.lower() for c in self.data_classes)
+
+
 class ImpactRadius(BaseModel):
     """How far a leak has spread through the repository."""
 
@@ -106,6 +122,19 @@ class Finding(BaseModel):
     exposure_status: ExposureStatus = ExposureStatus.ACTIVE
     impact: str = ""
     breach_status: BreachStatus = BreachStatus.UNKNOWN
+    #: times the password appears in the Pwned Passwords corpus (None = not checked/absent)
+    breach_count: int | None = None
+    #: where the password answer came from: ``api`` | ``cache`` | ``offline-db`` | ``""``
+    breach_source: str = ""
+    #: opt-in account check (``--check-account-breach``) of the e-mail tied to this secret
+    account_breach_status: BreachStatus = BreachStatus.UNKNOWN
+    #: masked e-mail addresses that were checked, e.g. ``al***@gmail.com``
+    breached_accounts: list[str] = Field(default_factory=list)
+    #: breach names, most recent first (convenience copy of ``account_breach_details``)
+    account_breaches: list[str] = Field(default_factory=list)
+    account_breach_details: list[AccountBreach] = Field(default_factory=list)
+    #: human-readable explanation of every breach signal and why it matters
+    breach_reasons: list[str] = Field(default_factory=list)
     verification: VerificationStatus = VerificationStatus.NOT_CHECKED
     remediation: list[str] = Field(default_factory=list)
     remediation_key: str = "generic"
@@ -182,6 +211,8 @@ class RepoSummary(BaseModel):
     #: findings that are not baselined: the ones the gate evaluates
     new: int = 0
     breached: int = 0
+    #: findings whose account (e-mail) appears in a public breach
+    breached_accounts: int = 0
     verified_live: int = 0
     highest_severity: Severity | None = None
     max_risk: int = 0
@@ -243,6 +274,9 @@ def summarize(repo: str, findings: list[Finding]) -> RepoSummary:
         baselined=baselined,
         new=len(findings) - baselined,
         breached=sum(1 for f in findings if f.breach_status == BreachStatus.FOUND),
+        breached_accounts=sum(
+            1 for f in findings if f.account_breach_status == BreachStatus.FOUND
+        ),
         verified_live=sum(1 for f in findings if f.verification == VerificationStatus.LIVE),
         highest_severity=highest,
         max_risk=max((f.risk_score for f in findings), default=0),

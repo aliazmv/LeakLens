@@ -17,7 +17,7 @@ network access, so it is identical in every report, in CI and in the dashboard.
 |---|---|---|
 | `severity` | critical 55, high 40, medium 25, low 10 | What the credential can do stays the largest part. The steps are wide enough that one level of severity outweighs a year of age. |
 | `exposure` | active in `HEAD` +20, active only at another branch/tag tip +15, archived 0 | Active means anyone with the current code can use it. Another branch is slightly less exposed (someone has to check it out or merge it). Archived still has to be rotated, but finding it needs a history search. |
-| `breach_live` | +15 if `breach_status == found` or `verification == live` | Proof that the value is usable or already public. Added once, even when both are true. |
+| `breach_live` | +15 if `breach_status == found`, `account_breach_status == found` or `verification == live` | Proof that the value is usable or already public, or that its account is already targeted ([BREACH.md](BREACH.md)). Added once, even when several are true. |
 | `age` | `min(10, round(log2(1 + days_exposed / 30) * 2))` | The longer a secret has been exposed, the more clones, forks and CI logs hold it. Logarithmic: the first months matter most (1 month 2, 1 year 7, 4+ years 10). |
 | `spread` | `min(5, (authors - 1) + (files - 1) + refs // 2)` | More people, files and branches that hold the value make it harder to contain. Capped, so it can only break ties. |
 | `confidence` | subtotal × `(0.6 + 0.4 × confidence)` | A likely false positive should not outrank a certain one. Even at confidence 0 the finding keeps 60%, because low-confidence matches are still worth reviewing. |

@@ -10,7 +10,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from leaklens.models import ExposureStatus, ScanResult
+from leaklens.models import BreachStatus, ExposureStatus, Finding, ScanResult
 from leaklens.scoring.risk import risk_level
 
 SEV_STYLE = {
@@ -102,8 +102,10 @@ def print_summary(
     head.append(f"\nActive: {s.active}   Archived (history only): {s.archived}")
     if s.active_other_refs:
         head.append(f"   Active only on other branches: {s.active_other_refs}", style="red")
-    if s.breached or s.verified_live:
+    if s.breached or s.verified_live or s.breached_accounts:
         head.append(f"   Breached: {s.breached}   Verified live: {s.verified_live}", style="red")
+        if s.breached_accounts:
+            head.append(f"   Breached accounts: {s.breached_accounts}", style="red")
     if s.total:
         head.append(f"\nMax risk: {s.max_risk}", style=SEV_STYLE[risk_level(s.max_risk)])
         head.append(f"   Avg risk: {s.avg_risk:.0f}   ")
@@ -153,6 +155,7 @@ def print_summary(
     console.print(table)
     if len(findings) > top:
         console.print(f"[dim]... and {len(findings) - top} more (see the reports)[/dim]")
+    print_breach_reasons(findings, console, top=top)
     if s.baselined and not show_baselined:
         console.print(
             f"[dim]{s.baselined} baselined finding(s) hidden; --show-baselined lists "
@@ -163,3 +166,27 @@ def print_summary(
             f"[dim]One finding per file a secret appears in: {s.total} findings = "
             f"{s.unique_secrets} unique secrets (same #id = same secret).[/dim]"
         )
+
+
+def print_breach_reasons(findings: list[Finding], console: Console, top: int = 5) -> None:
+    """Explain every breach signal: what was found, where it came from, why it matters."""
+    hit = [
+        f
+        for f in findings
+        if f.breach_status == BreachStatus.FOUND or f.account_breach_status == BreachStatus.FOUND
+    ]
+    if not hit:
+        return
+    console.print()
+    console.print("[bold red]Breach intelligence[/bold red]")
+    for f in hit[:top]:
+        console.print(
+            f"[bold]{f.rule_id}[/bold] {f.file}:{f.line} "
+            f"[dim]{f.secret_masked} #{f.fingerprint[:6]}[/dim] -> "
+            f"{f.severity.value.upper()}, risk {f.risk_score}"
+        )
+        for reason in f.breach_reasons:
+            console.print(f"  - {reason}", highlight=False)
+    if len(hit) > top:
+        more = len(hit) - top
+        console.print(f"[dim]... and {more} more breached finding(s) in the reports[/dim]")
