@@ -301,6 +301,21 @@ def test_xposedornot_not_found_shapes(response: httpx.Response) -> None:
     assert checker.check("nobody@example.com").status == BreachStatus.NOT_FOUND
 
 
+@pytest.mark.parametrize("key", [None, "k" * 32])
+@pytest.mark.parametrize(
+    "body",
+    [["unexpected"], "text", {"ExposedBreaches": ["x"]},
+     {"ExposedBreaches": {"breaches_details": "x"}}, {"Name": "Adobe"}],
+)
+def test_unexpected_response_shapes_are_unknown_not_a_crash(key, body) -> None:
+    """A provider that changes its JSON must not abort the scan."""
+    checker = AccountChecker(
+        _client(lambda r: httpx.Response(200, json=body)), hibp_api_key=key, min_interval=0
+    )
+    result = checker.check("someone@example.com")
+    assert result.status in (BreachStatus.UNKNOWN, BreachStatus.NOT_FOUND)
+
+
 def test_hibp_v3_with_key_found_404_and_headers(monkeypatch) -> None:
     seen: list[httpx.Request] = []
 

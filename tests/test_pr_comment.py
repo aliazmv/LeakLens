@@ -119,6 +119,30 @@ def test_upsert_patches_existing_marker_comment(tmp_path: Path) -> None:
     assert calls[-1] == {"method": "PATCH", "path": "/repos/acme/demo/issues/comments/42"}
 
 
+def test_upsert_finds_marker_comment_on_a_later_page(tmp_path: Path) -> None:
+    """A busy PR: the LeakLens comment is on page 2, so it must be updated, not duplicated."""
+    report, _ = _report(tmp_path)
+    calls: list[tuple[str, str]] = []
+    page1 = [{"id": i, "body": "review comment"} for i in range(1, 101)]
+    page2 = [{"id": 142, "body": f"{MARKER} old report"}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, str(request.url)))
+        if request.method == "GET":
+            if request.url.params.get("page") == "2":
+                return httpx.Response(200, json=page2)
+            assert request.url.params.get("per_page") == "100"
+            nxt = "https://api.github.com/repos/acme/demo/issues/7/comments?per_page=100&page=2"
+            return httpx.Response(200, json=page1, headers={"Link": f'<{nxt}>; rel="next"'})
+        return httpx.Response(200, json={"id": 142})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        status = post_pr_comment(report, client=client, env=_env(tmp_path, PR_EVENT))
+    assert status == "updated"
+    assert [m for m, _ in calls] == ["GET", "GET", "PATCH"]
+    assert calls[-1][1].endswith("/repos/acme/demo/issues/comments/142")
+
+
 def test_comment_body_is_masked_and_has_marker(tmp_path: Path) -> None:
     secret = fakes.make("github-pat", seed=9)
     report, _ = _report(tmp_path, secret)

@@ -44,7 +44,7 @@ def render_markdown(results: list[ScanResult], gate: GateResult, top: int = 20) 
             lines.append(
                 f"| {f.risk_score} | {f.severity.value} | `{f.rule_id}` | "
                 f"`{_cell(f.file)}:{f.line}` | "
-                f"{f.exposure_label} | `{f.secret_masked}` | `{f.commit_sha[:8]}` |"
+                f"{_cell(f.exposure_label)} | `{f.secret_masked}` | `{f.commit_sha[:8]}` |"
             )
     return "\n".join(lines) + "\n"
 

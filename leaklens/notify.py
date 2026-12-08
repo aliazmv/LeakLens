@@ -222,7 +222,7 @@ def _finding_lines(f: Finding, style: str, multi: bool) -> list[str]:
     where = f"{f.repo}/{f.file}" if multi else f.file
     lines = [
         f"• {_bold(f.severity.value.upper(), style)} · risk {f.risk_score}"
-        f" · {_esc(f.rule_name, style)} · {exposure}",
+        f" · {_esc(f.rule_name, style)} · {_esc(exposure, style)}",
         f"   {_code(f'{where}:{f.line}', style)} {_code(f.secret_masked, style)} "
         f"#{f.fingerprint[:6]}",
     ]

@@ -121,7 +121,14 @@ class AccountChecker:
             return AccountResult(BreachStatus.NOT_FOUND, source="xposedornot")
         resp.raise_for_status()
         data = resp.json()
-        details = ((data or {}).get("ExposedBreaches") or {}).get("breaches_details") or []
+        if data is not None and not isinstance(data, dict):
+            raise ValueError("unexpected XposedOrNot response")  # -> UNKNOWN, scan goes on
+        exposed = (data or {}).get("ExposedBreaches") or {}
+        if not isinstance(exposed, dict):
+            raise ValueError("unexpected XposedOrNot response")
+        details = exposed.get("breaches_details") or []
+        if not isinstance(details, list):
+            raise ValueError("unexpected XposedOrNot response")
         breaches = [
             AccountBreach(
                 name=str(d.get("breach") or "unknown"),
@@ -151,7 +158,7 @@ class AccountChecker:
                 data_classes=[str(c) for c in d.get("DataClasses") or []],
                 records=_int(d.get("PwnCount")),
             )
-            for d in resp.json() or []
+            for d in _json_list(resp)
             if isinstance(d, dict)
         ]
         breaches = _dedupe(breaches)
@@ -190,6 +197,16 @@ def _dedupe(breaches: list[AccountBreach]) -> list[AccountBreach]:
     for b in breaches:
         seen.setdefault(b.name.lower(), b)
     return list(seen.values())
+
+
+def _json_list(resp: httpx.Response) -> list[object]:
+    """HIBP answers a JSON array; anything else is an unexpected response."""
+    data = resp.json()
+    if data is None:
+        return []
+    if not isinstance(data, list):
+        raise ValueError("unexpected HIBP response")
+    return data
 
 
 def _int(value: object) -> int | None:

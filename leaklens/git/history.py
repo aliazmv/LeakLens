@@ -10,6 +10,7 @@ ever committed is visible in history from the commit that added it.
 
 from __future__ import annotations
 
+import codecs
 import os
 import re
 import shutil
@@ -140,6 +141,11 @@ def clone_repo(url: str, dest: Path) -> Path:
     return dest
 
 
+#: fixed "a/" / "b/" path prefixes: the user's diff.mnemonicPrefix ("i/app.py" in a staged
+#: diff) or diff.noprefix config would otherwise change every reported file path
+_DIFF_PREFIXES: tuple[str, ...] = ("--src-prefix=a/", "--dst-prefix=b/")
+
+
 def _parse_date(value: str) -> datetime | None:
     try:
         return datetime.fromisoformat(value)
@@ -152,8 +158,9 @@ def _clean_path(raw: str) -> str | None:
     if raw == "/dev/null":
         return None
     if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
-        raw = raw[1:-1].encode("latin-1", "backslashreplace").decode("unicode_escape")
-        raw = raw.encode("latin-1", "replace").decode("utf-8", "replace")
+        # git C-quotes a path with \", \, 	 or octal bytes (Ã¼); other characters
+        # are raw UTF-8. Unescape at byte level so "sənəd" and "Ã¼ber" both survive.
+        raw = codecs.escape_decode(raw[1:-1].encode("utf-8"))[0].decode("utf-8", "replace")
     if raw.startswith("b/"):
         raw = raw[2:]
     return raw
@@ -303,6 +310,7 @@ def iter_file_diffs(
         "--unified=0",
         "--no-ext-diff",
         "--no-textconv",
+        *_DIFF_PREFIXES,
         f"--format={_LOG_FORMAT}",
     ]
     if since:
@@ -352,6 +360,7 @@ def iter_staged_diffs(
         "--unified=0",
         "--no-ext-diff",
         "--no-textconv",
+        *_DIFF_PREFIXES,
         "--diff-filter=ACMR",
     ]
     parser = _DiffParser(
