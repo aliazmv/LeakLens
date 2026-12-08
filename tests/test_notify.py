@@ -170,6 +170,30 @@ def test_repository_text_is_escaped_for_every_target() -> None:
     assert "`<b>x</b>_*@everyone*.py:2`" in render_text(alert, "discord")
 
 
+def test_branch_name_in_exposure_is_escaped() -> None:
+    """Git allows & < > in branch names; Telegram's HTML parser rejects a raw "&b"."""
+    f = _finding(1, "critical")
+    f.active_refs = ["feature/a&b<x>"]
+    f.impact_radius.in_head = False
+    alert = build_alert([_result([f])], True, "Policy gate FAILED", "high")
+    tg = render_text(alert, "telegram")
+    assert "active on feature/a&amp;b&lt;x&gt;" in tg and "a&b<x>" not in tg
+    assert "a&amp;b&lt;x&gt;" in render_text(alert, "slack")
+
+
+def test_branch_name_with_a_pipe_keeps_the_markdown_table() -> None:
+    from leaklens.reporting.markdown import render_markdown
+    from leaklens.reporting.policy import evaluate_gate
+
+    f = _finding(1, "critical")
+    f.active_refs = ["fix|table"]
+    f.impact_radius.in_head = False
+    result = _result([f])
+    md = render_markdown([result], evaluate_gate(result, "high"))
+    row = next(line for line in md.splitlines() if line.startswith("| ") and "app.py" in line)
+    assert r"active@fix\|table" in row and row.count(" | ") == 6
+
+
 def test_messages_fit_the_service_limits() -> None:
     many = [_finding(i, "critical", file="deep/" * 30 + f"f{i}.py") for i in range(60)]
     alert = build_alert([_result(many)], True, "Policy gate FAILED", "high", top=60)
