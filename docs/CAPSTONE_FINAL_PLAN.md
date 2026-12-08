@@ -73,7 +73,9 @@ evidence exist; final English report and presentation accurately describe the co
 5. Severity/model/reporter/dashboard/notification integration and `docs/BREACH.md`.
 6. Mock-network, cache, offline, privacy, reporter and end-to-end tests.
 
-**Implemented:** no verified v2 code.
+**Implemented and merged:** Breach Intelligence v2, reporting integration and the
+same-secret/multiple-file account-association regression fix landed through PR #16 with all
+six PR checks green.
 **Files:** `leaklens/intel/`, detector rule metadata, models/scanner/masking/severity, reporters and tests.
 **Dependencies:** consume the merged baseline-aware model; coordinate risk fields with Heydar.
 **Demo:** HIBP k-anonymity, cache hit, offline lookup and opt-in account check without exposing email/secret.
@@ -105,7 +107,10 @@ evidence exist; final English report and presentation accurately describe the co
 4. Regression tests that do not require Docker/network.
 5. Final merged-product run and `docs/EVALUATION.md`, including limitations and reproducibility.
 
-**Implemented and merged:** deterministic corpus, metrics, runner, tests and evaluation documentation through PR #10. The final merged-product benchmark rerun remains pending until all capstone features are integrated.
+**Implemented and merged:** deterministic corpus, metrics, runner, tests and evaluation
+documentation through PR #10. PR #17 reran the integrated candidate after PR #16 and
+confirmed unchanged detection, but peak-memory evidence and public-finding triage remain
+required before final benchmark acceptance.
 **Files:** top-level `benchmark/`, benchmark tests and `docs/EVALUATION.md`.
 **Dependencies:** run last after rules/risk/breach/CI integration; never persist raw competitor output.
 **Demo:** one corpus, three tools, normalized results and P/R/F1 without displaying secrets.

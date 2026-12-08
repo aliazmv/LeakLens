@@ -4,7 +4,10 @@
 
 Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov, Fizuli Gasimov, Ali Azimzada
 
-Repository: https://github.com/aliazmv/LeakLens · Release described: v0.7.1 (21 November 2026) · Docker image: `aliazmv/leaklens`
+Repository: https://github.com/aliazmv/LeakLens · Capstone candidate reviewed at `main` commit `0a35ad6` (8 December 2026) · Latest published release: v0.7.1 · Docker image: `aliazmv/leaklens`
+
+The capstone candidate has not been released. This report distinguishes verified merged
+features from the remaining benchmark, documentation and release-readiness work.
 
 ---
 
@@ -45,7 +48,7 @@ itself.
 
 ### 1.3 Objectives and intended outcomes
 
-| # | Objective | Intended outcome | Status (v0.7.1) |
+| # | Objective | Intended outcome | Status (capstone candidate) |
 |---|---|---|---|
 | 1 | Detect hardcoded secrets across the **entire Git history** (all branches, tags, unmerged work) | No secret hides in an old or unmerged commit | Achieved: streamed `git log --all -p` |
 | 2 | Useful precision with **rules + entropy + layered false-positive filters** | A list a team can triage in minutes, not hours | Achieved: 99.3 % of gitleaks' labelled non-secrets ignored; noise on four large projects down 87 % |
@@ -134,8 +137,9 @@ web dashboard where anyone can start a new check by pasting a project link.
 - **It is fast and easy to adopt.** It checks a project with more than 5,000 changes in about
   6 seconds, runs on Windows and Linux, and can be used without installing anything beyond
   a standard container.
-- **It is reliable.** 145 automated checks run on every change, and LeakLens checks its own
-  project on every change as well.
+- **It is reliable.** The integrated local suite passes 452 tests (with one optional
+  resource-measurement test skipped when `psutil` is absent), and GitHub checks Python
+  3.11–3.13 plus a full-history self-scan on every change.
 
 ### 2.4 Strategic value and real-world benefits
 
@@ -205,7 +209,7 @@ repository, and correctness of exposure labels.
 | Intelligence (opt-in) | Have I Been Pwned range API with k-anonymity and padding; OSV.dev batch API; read-only liveness endpoints for GitHub, Slack, Stripe |
 | Reporting | JSON, Jinja2 self-contained HTML, SARIF 2.1.0, DefectDojo Generic Findings Import, Markdown job summary |
 | Integrations | httpx (DefectDojo `reimport-scan`, Telegram Bot API, Slack / Discord / generic webhooks), FastAPI + vanilla-JS dashboard with a strict CSP |
-| Quality | pytest (145 tests), ruff, GitHub Actions on Python 3.11 / 3.12 / 3.13, self-scan gate |
+| Quality | pytest (452 passing tests on the integrated candidate), ruff, GitHub Actions on Python 3.11 / 3.12 / 3.13, self-scan gate |
 | Distribution | Docker (amd64 + arm64, non-root), docker compose, wrappers, GitHub Action, GitLab CI and Jenkins templates |
 | Lab | DefectDojo 3.5 (docker compose), headless browser checks, benchmark repositories |
 
@@ -217,17 +221,17 @@ repository, and correctness of exposure labels.
  [git/history.py]  git log --all -p --unified=0  --> stream of (commit, file, added lines)
           |
  [detectors/pipeline.py]
-     regex.py   : 37 rules, keyword prefilter, context words, PEM reassembly, overlap resolution
+     regex.py   : 47 rules, keyword prefilter, context words, PEM reassembly, overlap resolution
      entropy.py : Shannon entropy (base64/hex), identifier and path rejection
      filters.py : ~40 filter reasons: placeholders, templates, names, paths, code references,
                   dummy values, hashes, documented samples, certificates, test paths, allowlist
           |
  [scanner.py]  dedup by (fingerprint, file); first/last seen; commits; authors
           |
- [git/exposure.py]  HEAD tree via git cat-file --batch -> ACTIVE | ARCHIVED (+ locations)
+ [git/exposure.py]  HEAD + configured branch/tag tips -> ACTIVE | ARCHIVED (+ locations)
           |
  [scoring/]  severity policy, impact radius, impact narrative     [remediation/] steps
- [intel/]    (opt-in) HIBP k-anonymity | OSV.dev | liveness verification
+ [intel/]    (opt-in) HIBP k-anonymity/cache | offline breach DB | account checks | OSV.dev | liveness verification
           |
  ScanResult (Pydantic, masked) --> JSON | HTML | SARIF | DefectDojo | terminal | alerts
           |                                     |
@@ -242,7 +246,7 @@ repository, and correctness of exposure labels.
    added line, and every ref (branches, tags, unmerged work) is included. Remote URLs are
    cloned bare into a temporary directory (`git clone --bare -- <url>`, credential prompts
    disabled) and deleted afterwards.
-2. **Candidate detection.** Each added line passes a keyword prefilter, then the 37 YAML
+2. **Candidate detection.** Each added line passes a keyword prefilter, then the 47 YAML
    rules (named `secret` group, provider prefix and length, optional context words such as
    `openai` for a bare `sk-` key). Multi-line PEM private keys are reassembled. Lines with a
    secret-like key name are also checked by the entropy detector with length-aware
@@ -316,7 +320,7 @@ still missed, 14 produce no assignment-style match at all: password hashes (`/et
 
 #### 3.5.3 Noise corpus and false-positive reduction
 
-| Repository | Commits | Added lines | Findings, first version | `high`+ first | Findings, v0.7.1 | `high`+ v0.7.1 |
+| Repository | Commits | Added lines | Findings, first version | `high`+ first | Findings, tuned MVP | `high`+ tuned MVP |
 |---|---:|---:|---:|---:|---:|---:|
 | pallets/flask | 5,607 | 119,612 | 45 | 7 | 6 | 5 |
 | psf/requests | 6,738 | 166,677 | 93 | 6 | 12 | 4 |
@@ -442,7 +446,7 @@ For every leaked credential, in this order:
    ask collaborators to re-clone, and ask the hosting provider to clear cached views. Treat
    forks as out of reach: rotation (step 1) is what actually ends the exposure.
 5. **Prevent recurrence:** the CI gate on every push (GitHub, GitLab, Jenkins templates),
-   GitHub push protection where available, pre-commit scanning (planned), and developer
+   GitHub push protection where available, staged pre-commit scanning, and developer
    guidance (OWASP Secrets Management Cheat Sheet).
 
 Organizational mitigations: a one-time scan across all repositories (`scan-multi`), triage in
@@ -492,13 +496,14 @@ archived finding open until rotation), and alerts to the owning team's chat.
 
 - **Detection trade-off:** pattern and entropy detection can miss unusual formats; formats
   without a key name and password hashes are not reported.
-- **"Active" means present in HEAD;** a secret alive only on another long-lived branch is
-  labelled archived.
-- **Coverage of intelligence:** HIBP covers passwords only; liveness checks cover three
-  providers.
-- **Evaluation bias:** filters were tuned on the same corpora they are measured on; the
-  noise corpus measures triage load, not true precision; leaky-repo is scored per file. A
-  held-out corpus and a head-to-head run against gitleaks and TruffleHog are still needed.
+- **Exposure scope is configurable.** The default checks HEAD and branch tips; tag tips
+  require `exposure_refs: all`, and a safety cap limits unusually large ref sets.
+- **Coverage of intelligence:** password and account breach checks are opt-in and depend on
+  public/offline providers; liveness checks cover a limited provider set.
+- **Evaluation bias:** filters were tuned on some measured corpora. The synthetic
+  head-to-head comparison with Gitleaks and TruffleHog is reproducible, but the public
+  findings still require complete manual triage before the report can claim public-corpus
+  precision. Peak-memory evidence also remains open.
 - **Scale:** not yet benchmarked on histories of 50,000+ commits.
 
 ---
@@ -618,11 +623,13 @@ the open-source CLIs write report files and leave notification to the pipeline.
 | HIBP / OSV / liveness checks | Delivered (opt-in), 3 liveness providers |
 | Reusable GitHub Action and GitLab template | Delivered, plus Jenkins and a public Docker image |
 | Dashboard v2 | Delivered (KPIs, timeline, lifecycle, light/dark); later extended with scanning from the browser |
-| Evaluation corpus and precision/recall tables | Partly: noise corpus, two ground-truth corpora and gitleaks' labelled corpus; no held-out split yet |
-| Head-to-head run against gitleaks and TruffleHog | Not done |
-| Baseline mode, pre-commit hook | Not done |
-| Exposure across all branch tips, 0-100 risk score | Not done |
-| Not planned, added on request | DefectDojo import with lifecycle tracking; Telegram / Slack / Discord / webhook alerts; browser-initiated scans; seven tagged releases (v0.2.0 to v0.7.1) |
+| Evaluation corpus and precision/recall tables | Deterministic synthetic and public corpora delivered; public triage and peak-memory evidence remain |
+| Head-to-head run against gitleaks and TruffleHog | Delivered with pinned tools and inputs; synthetic metrics reported in `docs/EVALUATION.md` |
+| Baseline mode, pre-commit hook | Delivered: staged-only scan, safe hook lifecycle, strict reviewed-finding baseline and report/dashboard integration |
+| Exposure across all branch tips, 0-100 risk score | Delivered with configurable ref scope, explainable factors and severity/risk policy gates |
+| CI/CD Integrations v2 | Delivered: Code Quality, JUnit, GitLab template, sticky PR-comment implementation and non-publishing release dry-run |
+| Breach Intelligence v2 | Delivered: password counts/cache, offline database, opt-in account checks, reasons and regression coverage |
+| Not planned, added on request | DefectDojo import with lifecycle tracking; Telegram / Slack / Discord / webhook alerts; browser-initiated scans; seven hackathon releases (v0.2.0 to v0.7.1) |
 
 ### 5.2 Technical learnings
 
@@ -653,9 +660,10 @@ the open-source CLIs write report files and leave notification to the pipeline.
 
 ### 5.4 Time management, performance and issues
 
-The project was compressed into a 24-hour hackathon followed by an intensive integration
-period. Releases were cut whenever a feature was complete and tested (v0.2.0 to v0.7.1), with
-`CHANGELOG.md`, tags and pinned Docker images so that pipelines were never surprised. The
+The project was compressed into a 24-hour hackathon followed by an intensive capstone integration
+period. Hackathon releases were cut as features stabilized (v0.2.0 to v0.7.1). Capstone work
+uses pull requests and has not produced a release. The non-publishing release dry-run passed
+build, package validation and clean-wheel smoke testing. The
 main time sinks were environment issues (Windows ports and paths, DefectDojo setup),
 false-positive triage on public corpora, and late feature requests (alerts, browser scans).
 One late issue was self-inflicted: a long-running dashboard process kept an older version in
@@ -664,13 +672,12 @@ inconsistent results.
 
 ### 5.5 Team dynamics and communication
 
-Work was split by module ownership (Appendix A), each module carries an `Author/Owner` line,
-and conventions were written down early (`CONTRIBUTING.md`: Conventional Commits, tests
+Work was split by current capstone ownership (Appendix A), and conventions were written down early (`CONTRIBUTING.md`: Conventional Commits, tests
 first for detection changes, no literal secrets). CI on every push (lint, tests on three
 Python versions, demo scan, self-scan) acted as a shared definition of "done". Integration
-happened through one maintainer account, which kept history linear and releases consistent,
-but it hides individual authorship in Git; in a future project each member should commit
-from their own account through pull requests with review.
+happened through a shared account during the hackathon, so those commit identities do not
+prove personal authorship. Capstone ownership therefore follows the approved plan, task
+briefs, reviewed code and acceptance evidence rather than commit counts.
 
 ### 5.6 Challenges, risks and how they were addressed
 
@@ -686,8 +693,7 @@ from their own account through pull requests with review.
 
 ### 5.7 Opportunities for improvement
 
-- Reserve time for the unbiased evaluation (held-out corpus, head-to-head comparison) before
-  adding integrations.
+- Finish public-corpus triage and peak-memory measurement before publishing benchmark conclusions.
 - Use pull requests per member with review, and a project board linking roadmap items to
   commits.
 - Add a "what changed" check (version shown in every UI, restart after upgrade) to demos.
@@ -697,11 +703,10 @@ from their own account through pull requests with review.
 ### 5.8 Lessons on execution and leadership
 
 Clear ownership plus a shared, automated definition of done (CI gate, self-scan) let six
-people change the same codebase quickly without breaking it. Saying "no" or "later" to
-attractive features is part of leadership: the features we added were valuable, but the
-items we postponed (baseline mode, head-to-head evaluation) are the ones a security team
-would ask for first. Finally, measuring before claiming, and publishing the limits next to
-the results, is what turns a prototype into something a team can trust.
+people change the same codebase without dropping existing interfaces. Leadership required
+separating historical roles from current assignments, stopping PR #16 for a reproducible
+correctness defect, and keeping PR #17 open until its stated benchmark acceptance evidence
+is complete. Measured claims and explicit limitations make the result defensible.
 
 ---
 
@@ -709,18 +714,18 @@ the results, is what turns a prototype into something a team can trust.
 
 | Member | Role | Responsibilities (owned modules) |
 |---|---|---|
-| Lala Maharramli | Team Lead / Core Architect | Architecture, CLI (`cli.py`, `config.py`), Git history engine (`git/history.py`), scanner and multi-repo integration, code reviews, releases |
-| Lala Aliyeva | Detection Rules Engineer | Regex rule library (`detectors/rules.yaml`, `detectors/regex.py`), provider patterns, `docs/RULES.md` |
-| Khayyam Sharbatli | Entropy & Quality Engineer | Entropy analysis (`detectors/entropy.py`), false-positive filters (`detectors/filters.py`), test suite, demo repository |
-| Heydar Ibrahimov | Risk & Threat Intelligence | Severity and impact scoring (`scoring/`), exposure (`git/exposure.py`), HIBP / OSV / verification (`intel/`) |
-| Fizuli Gasimov | Reporting & CI/CD Engineer | JSON / HTML / SARIF / DefectDojo reports (`reporting/`), alerts (`notify.py`), GitHub Action, CI templates, Docker |
-| Ali Azimzada | UX, Dashboard & Documentation | Dashboard and browser scans (`dashboard/`), HTML report UX, remediation guides, presentations and this report |
+| Lala Maharramli | Team Lead / Pre-commit and Baseline | Staged scanning, safe pre-commit hook lifecycle, baseline engine, baseline-aware reports/dashboard, coordination and acceptance evidence |
+| Ali Azimzada | Core Architect / Breach Intelligence | Breach Intelligence v2, privacy-safe online/offline checks, account association, architecture and integration |
+| Lala Aliyeva | Detection Rules Engineer | Detection Rules v2, provider patterns, runtime fakes, remediation guidance and GitHub/npm checksum validation |
+| Khayyam Sharbatli | Benchmark and Evaluation | Deterministic corpus, tool normalization, accuracy/performance metrics and final integrated evaluation |
+| Heydar Ibrahimov | Risk and Policy | Explainable 0–100 risk score, risk factors and risk-based policy across reports and CI |
+| Fizuli Gasimov | Reporting and CI/CD | Code Quality/JUnit, GitLab template, GitHub Action/PR reporting and release engineering; original reporting work preserved historically |
 
 ## Appendix B: Reproducing the results
 
 ```bash
 pip install -e ".[dev]"
-pytest                                    # 145 tests
+pytest                                    # 452 passed on the integrated candidate; optional resource test needs psutil
 bash scripts/make_demo_repo.sh ./demo-repo
 leaklens scan ./demo-repo --format json,html,sarif --out reports/   # exit code 1 expected
 leaklens dashboard --reports reports/

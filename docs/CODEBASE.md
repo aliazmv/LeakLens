@@ -145,7 +145,8 @@ d7f7720 feat(defectdojo): DefectDojo export and auto-creating upload (v0.3.0)
 c2f5cb6 chore: scaffold LeakLens package, CLI skeleton, models and CI
 ```
 
-- **`main` is the release branch** and is green: lint, 145 tests on Python 3.11 / 3.12 / 3.13,
+- **`main` is the release branch** and is green: lint, 452 passing tests on the integrated
+  candidate (with one optional resource-measurement skip when `psutil` is absent) on Python 3.11 / 3.12 / 3.13,
   the self-scan gate and the Docker build all pass on the latest commit.
 - **Tags and releases:** v0.2.0, v0.3.0, v0.4.0, v0.5.0, v0.6.0, v0.7.0, v0.7.1, each with a
   GitHub release, a `CHANGELOG.md` entry and a matching Docker image tag.
