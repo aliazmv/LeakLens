@@ -36,7 +36,7 @@ Verified on 2026-12-08 after `git fetch origin`, local acceptance runs and GitHu
 | Lala A. | Rules v2, checksum validation, 47 rules and regression coverage merged through PR #11 with green CI |
 | Heydar | Risk formula, policy, reports/dashboard integration and baseline/staged composition merged through PR #13 with green main CI |
 | Khayyam | Benchmark corpus, metrics, runner and evaluation are merged through PR #10; PR #17 confirms unchanged detection after PR #16 and is green, but peak-memory evidence and public-finding triage remain open in its own document |
-| Fizuli | CI/CD Integrations v2 merged through PR #15 with Code Quality/JUnit, GitLab, GitHub Action, PR-comment and release-workflow implementation; real-environment evidence remains a release-readiness item |
+| Fizuli | CI/CD Integrations v2 merged through PR #15; release dry-run 48028500356 passed build, tests, package checks and wheel smoke test without publishing; GitLab MR and sticky PR-comment evidence remain |
 | Releases | Hackathon releases `v0.2.0` through `v0.7.1` exist; no capstone release is authorized |
 
 ## 3. Member delivery plans
@@ -204,7 +204,7 @@ Current snapshot after 2026-12-08 local and GitHub verification:
 | Team-plan documentation | **ready in PR #19** | central plan and all six tracked task briefs are aligned and English-only; earlier drafts remain preserved in Git history |
 | CI readiness | **green** | `main` and open PRs #17–#19 pass their available Python 3.11–3.13, self-scan and Action checks |
 | Demo readiness | **Lala milestone ready; final team demo pending** | synthetic hook/baseline runbook and English-captioned HTML/dashboard evidence pass; team-wide rehearsal and external CI evidence remain |
-| Release readiness | **not ready** | PRs #17–#19, benchmark evidence, external CI evidence and the distribution-name decision remain open; no release is authorized |
+| Release readiness | **not ready** | non-publishing release dry-run 48028500356 passed; PRs #17–#19, benchmark evidence, GitLab/PR-comment evidence, a Node.js action deprecation annotation and the distribution-name decision remain open; no release is authorized |
 
 Update these figures only when acceptance groups meet their evidence rule.
 
@@ -217,7 +217,7 @@ Update these figures only when acceptance groups meet their evidence rule.
 | Lala Aliyeva | Rules v2, checksum validation, provider coverage, tests and docs merged in PR #11 | Final integrated false-positive review | No current implementation blocker | Review final integrated benchmark/rule results before release |
 | Khayyam Sharbatli | Benchmark implementation merged in PR #10; PR #17 rerun after corrected PR #16 is green | Peak-memory measurement and public-finding triage required by the existing brief | PR #17 documents both items as still open | Complete both items or request explicit scope approval before merge |
 | Heydar Ibrahimov | Risk scoring and policy merged in PR #13 | Review breach/CI compatibility and final defense evidence | No implementation blocker | Review Ali's breach-risk integration and Fizuli's risk fields |
-| Fizuli Gasimov | Hackathon reporting/CI foundation and CI/CD v2 merged through PR #15 | Provide GitLab MR, PR-comment and release dry-run evidence | Real-environment evidence is not attached; no publication is authorized | Run and document external checks without creating a release or publishing a package |
+| Fizuli Gasimov | Hackathon reporting/CI foundation and CI/CD v2 merged through PR #15; release dry-run 48028500356 passed without publishing | Provide GitLab MR and sticky PR-comment evidence | External GitLab/PR-comment evidence is not attached; no publication is authorized | Run and document the two remaining external checks |
 
 ## 8. Final quality gates and future backlog
 

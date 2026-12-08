@@ -2,7 +2,8 @@
 
 **Owner:** Fizuli Gasimov, Reporting and CI/CD Engineer
 **Branch:** `feat/ci-integrations` (original), `feat/ci-integrations-v2` (PR #15)
-**Status:** Merged in PR #15; external GitLab MR, PR-comment and release dry-run evidence remains
+**Status:** Merged in PR #15; release dry-run 48028500356 passed without publishing;
+external GitLab MR and sticky PR-comment evidence remains
 **Reviewers:** Ali Azimzada and Lala Maharramli
 
 **CLEANUP ONLY — NO SCOPE CHANGE**
@@ -43,8 +44,10 @@ P2 and must not delay P0.
 Commit `43d5723` includes Code Quality/JUnit reporters, PR comment support, GitLab/release material and tests.
 It was cherry-picked onto `main` (authorship kept) in PR #15, which also resolves the `cli.py` conflict with
 baseline (#4) and risk (#13), adds `risk_score`/`baselined` to the new formats and makes JUnit failures and the
-PR comment honour `--fail-on-risk`. Still required from Fizuli: GitLab MR widget screenshot, PR comment
-create/update screenshot, `release.yml` dry-run and the TestPyPI Trusted Publisher values.
+PR comment honour `--fail-on-risk`. The `release.yml` workflow-dispatch dry-run passed build,
+tests, `twine check`, clean-wheel installation and the demo smoke test without running the
+publish job. Still required from Fizuli: GitLab MR widget evidence, PR-comment create/update
+evidence and the TestPyPI Trusted Publisher values.
 
 ## Relevant files
 
