@@ -465,3 +465,92 @@ def test_random_keys_uuids_and_passphrases_are_still_found() -> None:
     assert "generic-password" in _ids([f"password: {passphrase}"], path="deploy/values.yaml")
     chunk = "".join(rng.choice("0123456789abcdef") for _ in range(32))
     assert "generic-password" in _ids([f"secret: quickstart-{chunk}"], path="deploy/values.yaml")
+
+
+def test_benchmark_false_positive_patterns_are_not_secrets() -> None:
+    """Shapes found by the 2026-12-08 public-benchmark triage (docs/EVALUATION.md)."""
+    rng = random.Random(1208)
+    hexval = "".join(rng.choice("0123456789abcdef") for _ in range(32))
+    basic = base64.b64encode(b"admin:password").decode()
+    cases = [
+        # generated parser code and a Java class name: identifiers, not tokens
+        ("private final int jjMoveStringLiteralDfa0_3(long active0)  // token", "src/P.java"),
+        ('"name":"com.example.Java17RecordReflectionTest$PrivateRecord", "key": 1', "r.json"),
+        # the value of a hash field in a minified library
+        ('loader({"api_key":"x","JSHash":"' + hexval + '"})', "assets/jsapi.js"),
+        # HTTP Basic header of dummy credentials in a test
+        ('assert.Equal(t, authorizationHeader(user, pass), "Basic ' + basic + '")',
+         "pkg/auth_test.go"),
+        # Rails routes, references and scaffolds
+        # (built at runtime so LeakLens' own self-scan does not report these fixtures)
+        ('  match "forgot_' + 'password" => "password_resets#forgot_' + 'password"',
+         "config/routes.rb"),
+        ("  :password => @normal_user.clear_password,", "spec/features/a_spec.rb"),
+        ("  self.password_salt = BCrypt::Engine.generate_salt", "app/models/user.rb"),
+        ("  password: MyString", "test/fixtures/users.yml"),
+        ("google.loader.ApiKey = 'notsupplied';", "assets/jsapi.js"),
+        # Firefox logins.json: a timestamp under a password-named key
+        ('      "timePasswordChanged": 1515902314887,', "profile/logins.json"),
+        # documentation example in a README
+        ("//    <pass" + "word>" + "123" + "</pass" + "word>", "README.md"),
+    ]
+    for line, path in cases:
+        assert _ids([line], path=path) == [], line
+
+
+def test_benchmark_filters_keep_real_secrets() -> None:
+    rng = random.Random(1209)
+    token = fakes.high_entropy(rng)
+    # a random token is still found (not mistaken for a word identifier)
+    assert "generic-password" in _ids([f'api_key = "{token}"'])
+    # a random hex value under a non-hash key is still a secret
+    hexval = "".join(rng.choice("0123456789abcdef") for _ in range(40))
+    assert _ids([f'"api_secret": "{hexval}"'], path="settings.json") != []
+    # HTTP Basic header with a real-looking password is still reported
+    pw = "".join(rng.choice("abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+                 for _ in range(18))
+    basic = base64.b64encode(f"deploy:{pw}".encode()).decode()
+    assert _ids([f'auth_header = "Basic {basic}"']) != []
+    # a numeric password (not a timestamp key) is still reported in config
+    pin = "".join(rng.choice("0123456789") for _ in range(8))
+    assert "generic-password" in _ids([f"db_password={pin}"], path="config/.env")
+    # a route-like string with upper case / symbols is not a route
+    assert "generic-password" in _ids([f'password = "Pa#{token[:12]}"'])
+
+
+def test_benchmark_filters_stay_narrow() -> None:
+    """Real secrets that resemble the filtered shapes (code review of PR #21)."""
+    rng = random.Random(1210)
+    token = fakes.high_entropy(rng)
+    q = chr(34)
+    # a hash word next to a credential word: an HMAC / webhook signing secret
+    assert _ids([f"HMAC_SHA256_SECRET = {q}{token}{q}"]) != []
+    assert _ids([f"WEBHOOK_SHA256_KEY = {q}{token}{q}"]) != []
+    # a PIN under a key that merely contains "count" / "date" (account, candidate)
+    pin = "".join(rng.choice("0123456789") for _ in range(8))
+    assert "generic-password" in _ids([f"ACCOUNT_PASSWORD={pin}"], path="config/.env")
+    # "#" in a password outside a Rails routes file
+    assert "generic-password" in _ids([f"DB_PASSWORD={q}admin#prod{q}"], path="config/.env")
+    # leetspeak password starting with "@" (no member access, so not a Ruby reference)
+    assert "generic-password" in _ids(["DB_PASSWORD=@dmin" + "2024"], path="config/.env")
+    # 123456 in a connection URL in code is a real credential
+    url = "mysql://root:" + "123456" + "@10.0.0.5/prod"
+    assert "database-uri" in _ids([f"engine = create_engine('{url}')"], path="app.py")
+    # a quoted word passphrase under a secret key is still checked by the entropy rule
+    phrase = "Purple" + "Monkey" + "Dishwasher" + "42"
+    assert _ids([f"SECRET_KEY = {q}{phrase}{q}"]) != []
+    # Basic credentials of dummy words are only dropped in tests
+    basic = base64.b64encode(b"admin:password").decode()
+    line = 'assert.Equal(t, authorizationHeader(user, pass), "Basic ' + basic + '")'
+    assert _ids([line], path="pkg/auth_test.go") == []
+    assert _ids([line], path="pkg/auth.go") != []
+
+
+def test_hash_field_check_is_fast_on_long_lines() -> None:
+    import time
+
+    token = fakes.high_entropy(random.Random(1211))
+    line = "token " + "a" * 100_000 + f' x = "{token}"'
+    started = time.perf_counter()
+    _ids([line], path="build/out.json")
+    assert time.perf_counter() - started < 2.0

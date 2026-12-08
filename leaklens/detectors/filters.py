@@ -31,7 +31,7 @@ PLACEHOLDER_SUBSTRINGS: tuple[str, ...] = (
     "todo", "fixme", "****", "...", "foobar", "lorem", "notreal", "not_real", "not-a-real",
     "fake", "mock", "secret_here", "key_here", "token_here", "password_here",
     "not-real", "notactually", "not-actually", "not_actually", "to_replace", "to-replace",
-    "toreplace",
+    "toreplace", "notsupplied", "not_supplied", "not-supplied",
     "sizin", "senin", "acar", "numune", "ornek",
 )
 _SHORT_PLACEHOLDER_WORDS = frozenset(
@@ -51,6 +51,7 @@ PLACEHOLDER_EXACT: frozenset[str] = frozenset(
         "undefined", "empty", "string", "value", "required", "optional", "default", "env",
         "test", "testing", "demo", "username", "user", "admin", "token", "apikey", "api_key",
         "focus", "hover", "active", "visited", "button", "input", "base64string",
+        "mystring", "mytext",  # Rails scaffold / fixture defaults
     }
 )
 STYLE_SUFFIXES: frozenset[str] = frozenset(
@@ -122,7 +123,19 @@ _PASSWORD_HASH = re.compile(
     r"|pbkdf2[\w-]*\$[^\s\"'`]+|scrypt\$[^\s\"'`]+|[156]\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{20,})"
 )
 _HASH_KEY_WORDS: tuple[str, ...] = ("hash", "digest", "checksum", "fingerprint", "salted")
+#: whole key segments naming a hash / checksum field (``JSHash``, ``sha256``, ``etag``)
+_HASH_SEGMENTS: frozenset[str] = frozenset(
+    {"hash", "digest", "checksum", "fingerprint", "sha1", "sha256", "sha512", "md5", "etag"}
+)
+#: segments that make a key a credential even next to a hash word (``HMAC_SHA256_SECRET``)
+_CREDENTIAL_SEGMENTS: frozenset[str] = frozenset(
+    {"secret", "key", "token", "password", "passwd", "pass", "pwd", "salt", "auth", "api",
+     "hmac", "private", "credential", "credentials", "signing", "webhook", "vault"}
+)
+_KEY_SEGMENT = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 _ALPHA_RUN = re.compile(r"[a-z]+")
+#: the key a value is assigned to: ``"JSHash":"``, ``sha256 = '``, ``checksum: ``
+_KEY_BEFORE = re.compile(r"([A-Za-z_][\w.\-]{0,63})[\"']?\s*(?::|=|=>)\s*[\"']?$")
 #: extensionless credential / config files (``~/.aws/credentials``, ``.s3cfg``, ``.netrc``)
 CREDENTIAL_FILENAMES: frozenset[str] = frozenset(
     {
@@ -140,6 +153,19 @@ _NOT_PEM_BODY = re.compile(r"[\[\]\"'$(){}|\\<>;,]")
 _CONSTANT_PLACEHOLDER = re.compile(r"^[A-Z][A-Z0-9_]*(?:TOKEN|SECRET|KEY|PASSWORD|PASS)[A-Z0-9_]*$")
 _CODE_REF_CHARS = set("()[]{}$%")
 _DOTTED_IDENT = re.compile(r"^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+$")
+#: member access on a Ruby instance variable or a namespaced class: @user.password,
+#: BCrypt::Engine.generate_salt (``@dmin2024`` alone is a password, not a reference)
+_RUBY_OR_NAMESPACE_REF = re.compile(
+    r"^@{1,2}[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$|^[A-Za-z_]\w*(?:::[A-Za-z_]\w*)+(?:\.[A-Za-z_]\w*)+$"
+)
+#: Rails route target "controller#action" ("password_resets#forgot_password")
+_ROUTE_TARGET = re.compile(r"^[a-z_][a-z0-9_/]*#[a-z_][a-z0-9_]*[!?]?$")
+#: key words that make a password-named field a time stamp (timePasswordChanged)
+_TIME_KEY_WORDS: tuple[str, ...] = ("time", "changed", "created", "updated", "modified", "expir")
+#: Unix time in seconds or milliseconds, 2001-2033
+DOC_SUFFIXES: frozenset[str] = frozenset({".md", ".rst", ".adoc", ".asciidoc"})
+_ASCENDING_DIGITS = re.compile(r"^(?:123|1234|12345|123456|1234567|12345678|123456789)$")
+_EPOCH = re.compile(r"^1\d{9}(?:\d{3})?$")
 _BARE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 #: f-string / format / shell / batch interpolation: {name}, {0}, $VAR, %VAR%
 _INTERPOLATION = re.compile(r"\{[A-Za-z_0-9][\w.\[\]'\"]*\}|^\$[A-Za-z_]\w*$|^%[A-Za-z_]\w*%$")
@@ -233,7 +259,7 @@ def looks_like_code_reference(value: str) -> bool:
     value = strip_trailing_escapes(value)
     if any(c in _CODE_REF_CHARS for c in value):
         return True
-    return bool(_DOTTED_IDENT.match(value))
+    return bool(_DOTTED_IDENT.match(value) or _RUBY_OR_NAMESPACE_REF.match(value))
 
 
 def is_config_path(path: str) -> bool:
@@ -308,6 +334,29 @@ def is_encoded_placeholder(value: str) -> bool:
     return text.isprintable() and any(m in text.lower() for m in _DECODED_MARKERS)
 
 
+def is_encoded_dummy_credential(value: str) -> bool:
+    """True if a base64 value is HTTP Basic ``user:password`` made of dummy words only."""
+    if not _BASE64_VALUE.match(value) or len(value) % 4:
+        return False
+    try:
+        text = base64.b64decode(value, validate=True).decode("ascii")
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return False
+    user, sep, password = text.partition(":")
+    return bool(sep and user and password and text.isprintable()
+                and is_dummy_password(user) and is_dummy_password(password))
+
+
+def _key_segments(key: str) -> set[str]:
+    """``JSHash`` -> {js, hash}; ``HMAC_SHA256_SECRET`` -> {hmac, sha, 256, secret}."""
+    out: set[str] = set()
+    for part in re.split(r"[_.\-\s]+", key):
+        segs = [x.lower() for x in _KEY_SEGMENT.findall(part)]
+        out.update(segs)
+        out.update(a + b for a, b in pairwise(segs) if b.isdigit())  # sha + 256 -> sha256
+    return out
+
+
 def non_secret_value(
     value: str, key_name: str, line: str, start: int, end: int, quoted: bool
 ) -> str | None:
@@ -337,6 +386,8 @@ def non_secret_value(
         return "placeholder-name"
     if v.startswith("#!"):
         return "shebang"
+    if _EPOCH.match(v) and any(w in key_name for w in _TIME_KEY_WORDS):
+        return "timestamp-value"  # "timePasswordChanged": 1515902314887
     if _METHOD_CALL.search(v):
         return "code-fragment"
     if _ALTERNATION.match(v):
@@ -441,6 +492,13 @@ class FindingFilter:
         if rule.id == "generic-high-entropy" and path_ext in CERTIFICATE_SUFFIXES:
             return FilterDecision(False, "certificate-body")
 
+        # {"JSHash": "ee93f9aa..."}, sha256 = "...": the value of a hash / checksum field
+        if rule.id == "generic-high-entropy":
+            key = _KEY_BEFORE.search(match.line[max(0, match.start - 96) : match.start])
+            segs = _key_segments(key.group(1)) if key else set()
+            if segs & _HASH_SEGMENTS and not segs & _CREDENTIAL_SEGMENTS:
+                return FilterDecision(False, "hash-value")
+
         # Password hashes ($2b$..., $argon2id$...) are not usable credentials
         if rule.id in _GENERIC_RULES and is_password_hash(match.secret, match.line):
             return FilterDecision(False, "password-hash")
@@ -449,9 +507,25 @@ class FindingFilter:
         if rule.id in _GENERIC_RULES and is_encoded_placeholder(match.secret.strip("\"'`")):
             return FilterDecision(False, "encoded-placeholder")
 
+        # base64("admin:password") in a test: an HTTP Basic test vector
+        if (
+            rule.id == "generic-high-entropy"
+            and self.is_test_path(path)
+            and is_encoded_dummy_credential(match.secret.strip("\"'`"))
+        ):
+            return FilterDecision(False, "encoded-dummy-credential")
+
         # Ignore mock REST Client API fixtures (.rest / .http)
         if rule.id in _GENERIC_RULES and path_ext in {".rest", ".http"}:
             return FilterDecision(False, "rest-client-fixture")
+
+        # an ascending-digit password (123, 123456) in a Markdown / reST example
+        if (
+            rule.id in ("xml-password", "generic-password")
+            and path_ext in DOC_SUFFIXES
+            and _ASCENDING_DIGITS.match(match.secret.strip("\"'`"))
+        ):
+            return FilterDecision(False, "documentation-example")
 
         if rule.id in ("url-credentials", "xml-password"):
             host = str(match.groups.get("host") or "").lower()
@@ -480,6 +554,10 @@ class FindingFilter:
 
             if _CONSTANT_PLACEHOLDER.match(secret_val):
                 return FilterDecision(False, "placeholder-constant")
+
+            # get "x" => "password_resets#confirm_token" in config/routes.rb
+            if PurePosixPath(path_posix).name == "routes.rb" and _ROUTE_TARGET.match(secret_val):
+                return FilterDecision(False, "route-target")
 
             # names, paths, templates and code: they point at a secret, they are not one
             reason = non_secret_value(

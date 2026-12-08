@@ -88,6 +88,17 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
 - `examples/ci/gitlab-ci.yml` now includes `ci/gitlab/leaklens.yml`; the Jenkins template
   publishes a JUnit report with the `junit` step. The GitHub Action counts findings from
   JSON reports only (ignoring the new `.codequality.json` array).
+- Fewer false positives from the generic rules, from the public-benchmark triage
+  (`docs/EVALUATION.md`). Each filter is narrow on purpose: names followed by `(` and
+  word-built camelCase names used as code (`jjMoveStringLiteralDfa0_3`, not a quoted or
+  assigned passphrase); values of hash fields (`"JSHash": ...`, but not
+  `HMAC_SHA256_SECRET`); base64 Basic `admin:password` in tests only; Rails route targets in
+  `routes.rb` only; `@ivar.member` / `Module::Class.method` references; `MyString` /
+  `notsupplied`; epoch timestamps under time keys (`timePasswordChanged`); `123` / `123456`
+  in Markdown/reST examples only. On the public corpus this removes 53 findings, all reviewed
+  as false positives (158 -> 105); synthetic recall is unchanged (1.000). On five
+  repositories outside the corpus (WrongSecrets, DVWA, dvna, juice-shop, WebGoat) it removes
+  3 findings, all Java identifiers, and no planted WrongSecrets secret.
 
 ## [0.7.1] - 2026-11-21
 
