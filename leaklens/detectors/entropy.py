@@ -106,6 +106,40 @@ def looks_random(value: str, charset: str) -> bool:
     return digits >= 2 and upper >= 1 and lower >= 1
 
 
+_IDENT_CHARS = re.compile(r"[A-Za-z0-9_]+")
+_IDENT_HUMPS = re.compile(r"[A-Z]*[a-z]+|[A-Z]+|\d+")
+_WORD_HUMP = re.compile(r"[A-Z]?[a-z]{2,}")
+_VOWEL = re.compile(r"[aeiouyAEIOUY]")
+_CONSONANT_RUN = re.compile(r"[^aeiouyAEIOUY\d]{4,}")
+
+
+def is_word_identifier(value: str) -> bool:
+    """True for a camelCase / PascalCase name built from words (``jjMoveStringLiteralDfa0_3``).
+
+    Every letter run must be a word (``Move``, ``jj``, optionally one leading capital) and at
+    least three must have three or more letters; longer words need a vowel and no run of four
+    consonants. Random tokens fail quickly: they contain single letters, runs of capitals
+    and unpronounceable runs (``yFj7FrCeddvBz``).
+    """
+    if not _IDENT_CHARS.fullmatch(value):
+        return False
+    humps = _IDENT_HUMPS.findall(value.replace("_", ""))
+    words = [h for h in humps if not h.isdigit()]
+    if not words or not all(_WORD_HUMP.fullmatch(w) for w in words):
+        return False
+    if any(_CONSONANT_RUN.search(w) or not _VOWEL.search(w) for w in words if len(w) >= 3):
+        return False  # "Fiqmx", "Cllza": not pronounceable, so not a word
+    digits = sum(len(h) for h in humps if h.isdigit())
+    return sum(len(w) >= 3 for w in words) >= 3 and digits <= 4
+
+
+def _is_assigned_value(text: str, start: int, end: int) -> bool:
+    """True if the token is quoted or follows ``=`` / ``:`` / ``=>``."""
+    prev = text[:start].rstrip()[-1:]
+    nxt = text[end : end + 1]
+    return prev in ("=", ":", ">", '"', "'", "`") or nxt in ('"', "'", "`")
+
+
 def is_high_entropy(value: str, settings: EntropySettings) -> tuple[bool, float]:
     """Return ``(is_secret_like, entropy)`` for a candidate token."""
     charset = charset_of(value)
@@ -152,6 +186,14 @@ class EntropyDetector:
             before = text[start - 1] if start else ""
             after = text[end] if end < len(text) else ""
             if "\\" in (before, after) or (before == "{" and after == "}"):
+                continue
+            # A name directly followed by "(" is a function being defined or called
+            if after == "(":
+                continue
+            # A word-built name used as code (com.x.Java17RecordReflectionTest$Inner,
+            # String serviceAccountKeyBase64;), not as an assigned value. A quoted or
+            # assigned passphrase (SECRET_KEY = "PurpleMonkeyDishwasher42") is still checked.
+            if is_word_identifier(m.group(0)) and not _is_assigned_value(text, start, end):
                 continue
             # Drop candidate if it is a filename with common extension
             after_span = text[start : min(len(text), end + 10)]
