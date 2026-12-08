@@ -162,8 +162,9 @@ Accurate defense statement:
 
 ## 11. Final acceptance record (2026-12-08)
 
-- Full local test suite after Breach Intelligence v2 integration: 453 passed, 0 skipped after
-  installing the documented optional `benchmark` dependency (`psutil`).
+- Full local test suite on PR #18 revision `b17d94c`, synchronized with `main` through
+  benchmark PR #17 and detection follow-up PR #21: 457 passed, 0 skipped after installing
+  the documented optional `benchmark` dependency (`psutil`).
 - Lala-specific staged/baseline/report/dashboard test set: 90 passed.
 - Ruff: passed with no findings.
 - GitHub CI on PR #18: Python 3.11-3.13, Action self-test and self-scan passed.

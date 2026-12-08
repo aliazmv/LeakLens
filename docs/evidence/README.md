@@ -20,12 +20,13 @@ only runtime-generated synthetic credentials from `leaklens.fakes`.
 | Scan after committing a second synthetic credential | blocked | `New: 1`; `Baselined: 1`; exit 1 |
 | Repository self-scan with `--fail-on high` | allowed | 0 high/critical; exit 0 |
 
-Local verification on the integrated candidate after Breach Intelligence v2: **453 passed,
-0 skipped** in the full suite after installing the documented optional `benchmark`
-dependency (`psutil`), **90 passed** in the staged/baseline/report/dashboard subset, and
-Ruff passed. PR #18 also passed Python 3.11-3.13, Action self-test and self-scan checks.
+Local verification on PR #18 revision `b17d94c`, synchronized with `main` through benchmark
+PR #17 and detection follow-up PR #21: **457 passed, 0 skipped** in the full suite after
+installing the documented optional `benchmark` dependency (`psutil`), **90 passed** in the
+staged/baseline/report/dashboard subset, and Ruff/self-scan passed. GitHub CI results must
+be read from the latest PR #18 run after this synchronization.
 
-The full disposable demonstration was repeated on 2026-12-08. SARIF contained one
+The full disposable demonstration was repeated on revision `b17d94c` on 2026-12-08. SARIF contained one
 `unchanged` and one `new` result; DefectDojo JSON contained one accepted-risk and one new
 finding; dashboard API filters returned one finding each. Microsoft Edge rendered the
 dashboard with **New: 1** and **Baselined: 1**. The complete synthetic values were absent

@@ -67,11 +67,11 @@ Lala owns five engineering milestones:
 |---|---|---|
 | IMPLEMENTATION COMPLETE | **COMPLETE** | Staged scan, hook, baseline, report and dashboard code merged in PR #4 |
 | DOCUMENTATION COMPLETE | **COMPLETE IN PR #18** | README guidance, demo runbook, defense guide, task acceptance record and evidence captions are prepared in English |
-| TESTS VERIFIED | **COMPLETE** | 453 passed, 0 skipped with the documented benchmark dependency installed; Lala-focused suite 90 passed; Ruff passed |
+| TESTS VERIFIED | **COMPLETE** | 457 passed, 0 skipped on revision `b17d94c` with the documented benchmark dependency installed; Lala-focused suite 90 passed; Ruff and self-scan passed |
 | DEMO VERIFIED | **COMPLETE** | Disposable synthetic run blocked the staged commit with unchanged `HEAD`, passed one baselined finding and failed one new finding; report and dashboard states matched |
 | PR REVIEWED | **BLOCKED BY HUMAN REVIEW** | Ali Azimzada is requested on PR #18; no approval or unresolved review thread exists yet |
 | MERGED INTO MAIN | **IMPLEMENTATION YES; EVIDENCE PR PENDING** | PR #4 is merged; PR #18 remains open and must not be merged without team-lead approval |
-| INTEGRATION VERIFIED | **CURRENT MAIN COMPLETE; FINAL TEAM INTEGRATION PENDING** | The individual features pass against `main` through corrected PR #16; later open team PRs were tested only as a local candidate and are not claimed as merged |
+| INTEGRATION VERIFIED | **CURRENT MAIN COMPLETE; FINAL TEAM INTEGRATION PENDING** | The individual features pass after merging current `main` through PR #21 into PR #18; later open PRs are not claimed as integrated |
 
 The final presentation and final product screenshots are deliberately deferred until all six P0
 assignments are integrated. That Phase 3 dependency does not add implementation work to this brief.
