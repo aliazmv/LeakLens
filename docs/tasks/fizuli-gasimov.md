@@ -2,14 +2,14 @@
 
 **Owner:** Fizuli Gasimov, Reporting and CI/CD Engineer
 **Branch:** `feat/ci-integrations` (original), `feat/ci-integrations-v2` (PR #15)
-**Status:** Commit `43d5723` rebased onto `main` with risk/baseline support in PR #15 (`feat/ci-integrations-v2`), CI green; environment evidence pending
+**Status:** Merged in PR #15; release dry-run 48028500356 passed without publishing;
+external GitLab MR and sticky PR-comment evidence remains
 **Reviewers:** Ali Azimzada and Lala Maharramli
 
-**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
+**CLEANUP ONLY — NO SCOPE CHANGE**
 
-Detailed technical specification (field and flag names, API endpoints, manual verification steps and
-the starter AI prompt): [`az/fizuli-gasimov.md`](az/fizuli-gasimov.md), the original Azerbaijani brief. This English brief
-defines the scope; where the two differ, this brief wins.
+This English brief is the distributable task record. Detailed behavior is documented in
+the source, tests, project documentation and the current capstone plan.
 
 Fizuli's original hackathon reporting/CI contributions are preserved. This brief describes the capstone v2
 work and does not claim that documentation written for Fizuli was implemented by Fizuli until the code is
@@ -44,8 +44,10 @@ P2 and must not delay P0.
 Commit `43d5723` includes Code Quality/JUnit reporters, PR comment support, GitLab/release material and tests.
 It was cherry-picked onto `main` (authorship kept) in PR #15, which also resolves the `cli.py` conflict with
 baseline (#4) and risk (#13), adds `risk_score`/`baselined` to the new formats and makes JUnit failures and the
-PR comment honour `--fail-on-risk`. Still required from Fizuli: GitLab MR widget screenshot, PR comment
-create/update screenshot, `release.yml` dry-run and the TestPyPI Trusted Publisher values.
+PR comment honour `--fail-on-risk`. The `release.yml` workflow-dispatch dry-run passed build,
+tests, `twine check`, clean-wheel installation and the demo smoke test without running the
+publish job. Still required from Fizuli: GitLab MR widget evidence, PR-comment create/update
+evidence and the TestPyPI Trusted Publisher values.
 
 ## Relevant files
 

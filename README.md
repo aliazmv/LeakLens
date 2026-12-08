@@ -860,14 +860,18 @@ Other documents: [Architecture](docs/ARCHITECTURE.md) · [Adding rules](docs/RUL
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ## Team & Contributions
-| Member | Role | Responsibilities (owned modules) |
+This table records the **current capstone ownership**. Hackathon commits used a shared
+account, so commit identity alone does not establish individual authorship; historical
+roles remain documented in the roadmap and reconciliation log.
+
+| Member | Current role | Current capstone responsibility |
 |---|---|---|
-| Lala Maharramli | Team Lead / UX, Dashboard & Documentation | Team coordination, dashboard (`dashboard/`), HTML report UX, remediation guides (`remediation/`), presentation and final report |
-| Lala Aliyeva | Detection Rules Engineer | Regex rule library (`detectors/rules.yaml`, `detectors/regex.py`), provider-specific patterns, `docs/RULES.md` |
-| Khayyam Sharbatli | Entropy & Quality Engineer | Entropy analysis (`detectors/entropy.py`), false-positive filters (`detectors/filters.py`), test suite, demo repo script |
-| Heydar Ibrahimov | Risk & Threat Intelligence | Severity/impact scoring (`scoring/`), active vs archived exposure (`git/exposure.py`), breach/OSV/verification (`intel/`) |
-| Fizuli Gasimov | Reporting & CI/CD Engineer | JSON/HTML/SARIF reports (`reporting/`), GitHub Actions workflow and reusable action, policy gates |
-| Ali Azimzada | Core Architect | Overall architecture, CLI (`cli.py`, `config.py`), Git history engine (`git/history.py`), integration, code reviews, release |
+| Lala Maharramli | Team Lead / Pre-commit and Baseline | Staged scanning, pre-commit hook, baseline engine, baseline-aware reporting/dashboard and team acceptance |
+| Ali Azimzada | Core Architect / Breach Intelligence | Breach Intelligence v2, architecture and integration |
+| Lala Aliyeva | Detection Rules Engineer | Detection Rules v2 and token checksum validation |
+| Khayyam Sharbatli | Benchmark and Evaluation | Deterministic benchmark, tool comparison and detection evaluation |
+| Heydar Ibrahimov | Risk and Policy | Explainable risk scoring and risk-based policy |
+| Fizuli Gasimov | Reporting and CI/CD | Code Quality/JUnit, GitLab, GitHub Action/PR reporting and release engineering |
 
 ## License
 

@@ -5,11 +5,10 @@
 **Status:** Merged in PR #13
 **Reviewers:** Fizuli Gasimov for reporting/policy; Lala Maharramli for dashboard integration
 
-**ENGLISH STANDARDIZATION — NO SCOPE CHANGE**
+**CLEANUP ONLY — NO SCOPE CHANGE**
 
-Detailed technical specification (field and flag names, API endpoints, manual verification steps and
-the starter AI prompt): [`az/heydar-ibrahimov.md`](az/heydar-ibrahimov.md), the original Azerbaijani brief. This English brief
-defines the scope; where the two differ, this brief wins.
+This English brief is the distributable task record. Detailed behavior is documented in
+the source, tests, project documentation and the current capstone plan.
 
 ## Responsibility
 
