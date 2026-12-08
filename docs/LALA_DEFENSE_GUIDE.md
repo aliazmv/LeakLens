@@ -155,20 +155,25 @@ New fields are additive and old JSON defaults to `baselined=False`.
 
 Accurate defense statement:
 
-> I implemented and prepared the staged scanning, pre-commit, baseline, reporting and dashboard milestones,
-> verified their security and integration behavior, and coordinated the team plan. I do not claim personal
-> authorship of shared-account hackathon commits or other members' capstone work.
+> My assigned capstone milestones are staged scanning, the pre-commit hook, baseline management,
+> baseline-aware reporting and the dashboard. I verified their security and integration behavior,
+> prepared the evidence and coordinated the team plan. I do not claim personal authorship of
+> shared-account hackathon commits, tool-assisted work or other members' capstone work.
 
-## 11. Final acceptance record (2026-12-04)
+## 11. Final acceptance record (2026-12-08)
 
-- Full local test suite after Breach Intelligence v2 integration: 452 passed, 1 optional benchmark test skipped because local
-  `psutil` is not installed.
+- Full local test suite after Breach Intelligence v2 integration: 453 passed, 0 skipped after
+  installing the documented optional `benchmark` dependency (`psutil`).
 - Lala-specific staged/baseline/report/dashboard test set: 90 passed.
 - Ruff: passed with no findings.
-- Full-history self-scan with `--fail-on high`: passed (no high or critical finding).
+- GitHub CI on PR #18: Python 3.11-3.13, Action self-test and self-scan passed.
 - Disposable synthetic demo: blocked commit exit 1 with unchanged `HEAD`; baseline scan
-  `New: 0` exit 0; second finding `New: 1` exit 1.
-- Dashboard and HTML screenshots: captured and visually checked; both display masked values.
+  `New: 0`, `Baselined: 1`, exit 0; second finding `New: 1`, `Baselined: 1`, exit 1.
+- SARIF produced `unchanged` and `new`; DefectDojo JSON produced one `risk_accepted=true`
+  and one `false`; full synthetic values were absent from every generated report.
+- Dashboard HTTP/API checks returned `New: 1` and `Baselined: 1`. Microsoft Edge rendered
+  the dashboard successfully in a headless browser; the stored dashboard and HTML screenshots
+  remain the review evidence in this branch.
 
 GitHub CI evidence for this documentation branch must be taken from the PR checks after push;
 local results do not replace the remote Python 3.11–3.13 jobs.

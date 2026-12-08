@@ -20,10 +20,16 @@ only runtime-generated synthetic credentials from `leaklens.fakes`.
 | Scan after committing a second synthetic credential | blocked | `New: 1`; `Baselined: 1`; exit 1 |
 | Repository self-scan with `--fail-on high` | allowed | 0 high/critical; exit 0 |
 
-Local verification on the integrated `main` candidate after Breach Intelligence v2: **452 passed, 1 skipped** in
-the full suite, **90 passed** in the staged/baseline/report/dashboard subset, and Ruff
-passed. The single skip is the optional benchmark resource-measurement test because
-`psutil` is not installed in this local environment; it is unrelated to Lala's features.
+Local verification on the integrated candidate after Breach Intelligence v2: **453 passed,
+0 skipped** in the full suite after installing the documented optional `benchmark`
+dependency (`psutil`), **90 passed** in the staged/baseline/report/dashboard subset, and
+Ruff passed. PR #18 also passed Python 3.11-3.13, Action self-test and self-scan checks.
+
+The full disposable demonstration was repeated on 2026-12-08. SARIF contained one
+`unchanged` and one `new` result; DefectDojo JSON contained one accepted-risk and one new
+finding; dashboard API filters returned one finding each. Microsoft Edge rendered the
+dashboard with **New: 1** and **Baselined: 1**. The complete synthetic values were absent
+from JSON, HTML, SARIF and DefectDojo output.
 
 The disposable repository is not part of LeakLens. No raw credential is stored in these
 images or in the baseline; values are masked and the baseline contains identity/review
