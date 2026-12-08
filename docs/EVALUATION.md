@@ -87,8 +87,8 @@ better until the findings are triaged.
 | symfony-console | 1 / 1 | 0 / 0 | 0 / 0 |
 
 Cells are *findings / unique secrets*. LeakLens reports findings in ordinary projects where the
-other tools report none (`gson` 17, `express` 6). Until they are triaged they should be read as
-possible false positives, not as extra true detections.
+other tools report none (`gson` 17, `express` 6). The triage below (2026-12-08) confirmed
+that these gson and express findings are false positives (identifiers and test vectors).
 
 ## Rerun on the integrated `main` (2026-12-03)
 
@@ -191,7 +191,50 @@ container finished before `docker stats` returned a sample. The two methods are 
 Sampling the process tree every 20 ms slowed LeakLens down (gson 13.9 s instead of 8.7 s), so the
 times in this run are not used in the speed table.
 
+### Triage of LeakLens-only findings (2026-12-08)
+
+The 122 public findings that only LeakLens reported (97 distinct values) were reviewed by hand
+in their source context and marked TP or FP in [`benchmark/triage.csv`](../benchmark/triage.csv)
+(short fingerprint, verdict and a one-line reason; no secret values). Rule used: **TP** = a
+value that would give access if it were live, including test private keys, hard-coded
+application secrets, seeded application passwords and database URIs with credentials;
+**FP** = not a credential (identifiers, timestamps, route strings, test vectors, placeholders,
+documentation examples). Findings reported by more than one tool, and the Gitleaks-only and
+TruffleHog-only findings, are not yet reviewed.
+
+`python -m benchmark.metrics benchmark/out/public --triage-summary`:
+
+| Rule | Reviewed | TP | FP | Precision (95% Wilson) |
+|---|---:|---:|---:|---|
+| private-key | 9 | 9 | 0 | 1.000 [0.701, 1.000] |
+| database-uri | 5 | 5 | 0 | 1.000 [0.566, 1.000] |
+| npmrc-auth, url-credentials | 2 | 2 | 0 | 1.000 (1 each) |
+| generic-password | 58 | 32 | 26 | 0.552 [0.425, 0.673] |
+| xml-password | 4 | 1 | 3 | 0.250 [0.046, 0.699] |
+| generic-high-entropy | 44 | 2 | 42 | 0.045 [0.013, 0.152] |
+| **All LeakLens-only** | **122** | **51** | **71** | **0.418 [0.334, 0.507]** |
+
+What this shows:
+
+- The extra findings from the **specific rules** (keys, database URIs, npm auth, URL
+  credentials) are all real. Some of them may be the same secret that another tool reported at
+  a different line (Gitleaks-only and TruffleHog-only also contain private keys), so "only
+  LeakLens" means "not matched", not always "missed by the others".
+- Almost all false positives come from the two **generic** rules:
+  - `generic-high-entropy` (42 FP): generated Java parser method names in gson
+    (`jjMoveStringLiteralDfa…`, 26), version hashes in a minified Google loader in railsgoat
+    (9), a Java class name, a CSRF token in a tutorial, test vectors (base64 test credentials,
+    signed cookies).
+  - `generic-password` (26 FP): Rails route strings (`"forgot_password" =>
+    "password_resets#…"`, 5), Firefox `timePasswordChanged` timestamps (4), variable
+    references (`@normal_user.clear_password`), code (`BCrypt::Engine.generate_salt`), test
+    data and placeholders (`MyString`, `notsupplied`).
+- These patterns are concrete false-positive filters for future work (numeric timestamps,
+  `controller#action` route strings, member/variable references, identifiers in generated
+  code). They were found on this corpus, so after any fix the corpus can no longer measure it
+  without bias; a fix should be validated on repositories that are not in this benchmark.
+
 ## Still to do
 
-- Triage the public findings (true / false positive per finding) and report precision with
-  confidence intervals: `python -m benchmark.metrics <out> --triage-summary`.
+- Triage the findings reported by more than one tool and the Gitleaks-only and
+  TruffleHog-only findings, to compare precision across tools.

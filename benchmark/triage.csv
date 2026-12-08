@@ -1,0 +1,143 @@
+fingerprint12,tool,rule,verdict,reason
+12d6d725c0c5,gitleaks,generic-api-key,,
+177c28e2a804,gitleaks,private-key,,
+1faf43e42686,gitleaks,private-key,,
+29c182ae3d4d,gitleaks,private-key,,
+35d806492cfe,gitleaks,private-key,,
+46b828eb0b66,gitleaks,generic-api-key,,
+4881af2b4a39,gitleaks,generic-api-key,,
+5f536d4a342e,gitleaks,private-key,,
+6a56c34b09e2,gitleaks,private-key,,
+73f36ec5eb24,gitleaks,generic-api-key,,
+8263220d8cf2,gitleaks,generic-api-key,,
+d41dc8e389a3,gitleaks,generic-api-key,,
+e05677048ff6,gitleaks,private-key,,
+eb55910a858d,gitleaks,generic-api-key,,
+f11ab0509ca9,gitleaks,generic-api-key,,
+011798cb2f04,leaklens,private-key,TP,PuTTY private key
+028414f596a9,leaklens,generic-password,TP,hardcoded token salt
+045babdcd211,leaklens,generic-password,FP,test assertion data
+06922e4971ce,leaklens,private-key,TP,private key material
+09811643f4ed,leaklens,generic-password,FP,timestamp under a password-named key
+09f15a664791,leaklens,generic-high-entropy,FP,generated parser method name
+103ed6c61879,leaklens,database-uri,TP,database URI with credentials
+11d7743e0ae0,leaklens,generic-password,TP,stored browser password (encrypted blob)
+12d8d9ea56a1,leaklens,npmrc-auth,TP,npm _auth credential
+13d249f2cb41,leaklens,database-uri,TP,database URI with credentials
+16ff8b15121a,leaklens,generic-password,TP,hardcoded password
+19ee679c6cfc,leaklens,generic-high-entropy,FP,CSRF token in a tutorial example
+1ec32ca39b42,leaklens,database-uri,TP,database URI with credentials
+20d2fe5e369d,leaklens,generic-password,TP,hardcoded password
+224db3ae38dc,leaklens,generic-high-entropy,FP,generated parser method name
+23173b77bf76,leaklens,generic-high-entropy,FP,generated parser method name
+240be518fabd,leaklens,generic-password,TP,hardcoded password
+2494886a82a0,leaklens,generic-high-entropy,FP,version hash in a minified library
+28398553c09b,leaklens,generic-high-entropy,FP,test vector: signed cookie
+2f183a4e6449,leaklens,xml-password,FP,"anonymous FTP login, not a secret"
+2f368dcee067,leaklens,generic-password,TP,stored browser password (encrypted blob)
+31d47e4ece91,leaklens,generic-password,FP,timestamp under a password-named key
+3605118d766e,leaklens,xml-password,TP,stored FTP password (base64)
+375921947517,leaklens,generic-high-entropy,TP,hardcoded API client key
+38f92ff0761e,leaklens,generic-password,FP,Rails scaffold placeholder
+3e529e889126,leaklens,private-key,TP,private key material (test fixture)
+405ca08d6656,leaklens,generic-password,TP,seeded application credential
+44354a90be2c,leaklens,generic-password,FP,timestamp under a password-named key
+488685d76e1e,leaklens,generic-password,TP,seeded application credential
+49d298e1a9d7,leaklens,generic-high-entropy,FP,generated parser method name
+4a0b446ef556,leaklens,generic-password,FP,route string
+525872f644e3,leaklens,generic-high-entropy,FP,test vector: signed cookie
+55b01ecaa09a,leaklens,generic-high-entropy,FP,version hash in a minified library
+5a6a98aa8664,leaklens,generic-password,FP,attacker-chosen value in a tutorial example
+5f4427a387aa,leaklens,generic-high-entropy,FP,generated parser method name
+61d3e83943b2,leaklens,generic-high-entropy,FP,generated parser method name
+696a63e2409e,leaklens,generic-high-entropy,FP,test vector: base64 of admin:password
+6bc06cce2c7f,leaklens,generic-high-entropy,FP,generated parser method name
+6d594f4cca0d,leaklens,generic-password,FP,test assertion data
+70f82b795cd1,leaklens,generic-high-entropy,TP,Coveralls repo token hardcoded in CI config
+738fc3e02179,leaklens,generic-password,FP,placeholder value
+75ef3fb6c9a0,leaklens,generic-password,FP,"code expression, not a value"
+76390370d69c,leaklens,generic-password,FP,timestamp under a password-named key
+764231832a72,leaklens,generic-high-entropy,FP,version hash in a minified library
+7764af85dca0,leaklens,generic-password,TP,hardcoded API key (vendored example)
+7bc281b7f50b,leaklens,generic-password,TP,hardcoded password
+8052c8f32d90,leaklens,generic-high-entropy,FP,generated parser method name
+86477ffd4850,leaklens,generic-high-entropy,FP,generated parser method name
+883b34269506,leaklens,generic-password,FP,route string
+886d92276c4a,leaklens,generic-high-entropy,FP,version hash in a minified library
+89f8bd6a5d0b,leaklens,private-key,TP,private key material
+8a24058e8e45,leaklens,generic-password,TP,stored browser password (encrypted blob)
+8da6e5bc2eeb,leaklens,generic-password,TP,stored browser password (encrypted blob)
+9e94a7295334,leaklens,generic-high-entropy,FP,version hash in a minified library
+9f755466e3f2,leaklens,generic-high-entropy,FP,test vector: signed cookie
+a274c61fac37,leaklens,private-key,TP,private key material
+a2e3a34e4fe0,leaklens,private-key,TP,private key material
+a32d22494c6c,leaklens,generic-password,FP,route string
+a665a4592042,leaklens,xml-password,FP,documentation example value
+a7c09f451f22,leaklens,generic-high-entropy,FP,generated parser method name
+a8548a7c4446,leaklens,generic-high-entropy,FP,version hash in a minified library
+ac227e4d4716,leaklens,private-key,TP,private key material (test fixture)
+ae10c9097be1,leaklens,generic-password,FP,test fixture data
+aecd2330eb2a,leaklens,generic-password,TP,hardcoded password
+b25e7faf605a,leaklens,generic-password,TP,hardcoded password
+b5f7faaca58c,leaklens,generic-high-entropy,FP,test vector: base64 of test credentials
+b79606fb3afe,leaklens,generic-password,FP,test configuration value
+befba5d55b96,leaklens,private-key,TP,private key material
+c0fa1a08ba8f,leaklens,generic-password,FP,test assertion data
+c2938820e707,leaklens,generic-password,FP,route string
+c3768b9b6591,leaklens,generic-password,TP,seeded application credential
+c3c464330c57,leaklens,generic-password,TP,password hash exposed in docs
+c9d5f1bf5eaf,leaklens,generic-password,TP,hardcoded password
+cc7229c2a470,leaklens,generic-password,TP,seeded application credential shown in tutorial
+cfa26ccdca5a,leaklens,url-credentials,TP,URL with credentials
+d0890ce20e67,leaklens,generic-password,TP,Django SECRET_KEY
+d7bdd2530f32,leaklens,generic-password,FP,"variable reference, not a value"
+da62b2de95af,leaklens,generic-high-entropy,FP,version hash in a minified library
+dc3e877ffe27,leaklens,generic-password,TP,seeded application credential
+df8d881c50a6,leaklens,generic-password,TP,hardcoded password
+e003835665ec,leaklens,generic-high-entropy,FP,generated parser method name
+e383621f9eda,leaklens,generic-password,TP,hardcoded password
+e48a36409ff7,leaklens,generic-high-entropy,FP,generated parser method name
+e49725c00d04,leaklens,generic-password,TP,seeded application credential
+e533f8cecbcb,leaklens,generic-password,TP,stored FTP password (obfuscated)
+e99cd6f9c57b,leaklens,generic-password,FP,test configuration value
+ebf51a8e2d37,leaklens,generic-password,TP,hardcoded password
+ef3d64d7b73d,leaklens,generic-password,TP,hardcoded session secret
+f11d46ce1719,leaklens,generic-password,TP,seeded application credential
+f19be8479ede,leaklens,generic-high-entropy,FP,Java class name
+f4932bd24fbf,leaklens,generic-high-entropy,FP,version hash in a minified library
+f5ab0f2bfa76,leaklens,generic-password,TP,Laravel APP_KEY
+f6ce8b2ae27d,leaklens,generic-high-entropy,FP,version hash in a minified library
+facefff1d83d,leaklens,generic-high-entropy,FP,generated parser method name
+fc5661604eb3,leaklens,generic-password,FP,test assertion data
+fc5de06fd7a8,leaklens,generic-high-entropy,FP,generated parser method name
+fec7b60a2de3,leaklens,generic-password,FP,route string
+001b96912582,trufflehog,MongoDB,,
+073d2d0248a4,trufflehog,PrivateKey,,
+16fd50acba18,trufflehog,PrivateKey,,
+237568408e13,trufflehog,PrivateKey,,
+2636d492d532,trufflehog,PrivateKey,,
+3d1292697c42,trufflehog,Box,,
+467cd4e4394f,trufflehog,URI,,
+4c114c2771d9,trufflehog,AWS,,
+4db95638f260,trufflehog,PrivateKey,,
+62f70fbe735c,trufflehog,JDBC,,
+7657ab6dd4ff,trufflehog,PrivateKey,,
+7baa7e6ff619,trufflehog,MongoDB,,
+895dce3f53da,trufflehog,MongoDB,,
+8b91f7a43cf5,trufflehog,URI,,
+91bc3f848bf8,trufflehog,MongoDB,,
+94428da4e804,trufflehog,Box,,
+996474a676ce,trufflehog,MongoDB,,
+a9e1d14d1612,trufflehog,Dockerhub,,
+bb4038843e4b,trufflehog,PrivateKey,,
+c2c06632f7bb,trufflehog,Dockerhub,,
+cc64deced93c,trufflehog,URI,,
+cf76d6ba6feb,trufflehog,URI,,
+d0f7c929dd69,trufflehog,PrivateKey,,
+d607218aeaf3,trufflehog,PrivateKey,,
+d7d731710d8d,trufflehog,MongoDB,,
+dcecb9a3d751,trufflehog,PrivateKey,,
+e06cbb69202c,trufflehog,PrivateKey,,
+e151d5dc924a,trufflehog,PrivateKey,,
+e632e1723859,trufflehog,MongoDB,,
+ff026fd2358a,trufflehog,PrivateKey,,
