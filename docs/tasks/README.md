@@ -10,19 +10,19 @@ The current plan and integration order are maintained in
 [`CAPSTONE_FINAL_PLAN.md`](../CAPSTONE_FINAL_PLAN.md). Historical disagreements are recorded in
 [`TASK_RECONCILIATION.md`](../TASK_RECONCILIATION.md).
 
-The original, more detailed Azerbaijani briefs (exact field and flag names, API endpoints, manual checks
-and starter AI prompts) are kept in [`az/`](az/README.md) as an implementation reference.
+The six English briefs in this directory are the distributable task records. Earlier drafts
+remain available through Git history; tracked repository documentation is English-only.
 
 ## Team ownership
 
-| Member | Branch | Current responsibility | Verified state on 2026-12-03 |
+| Member | Branch | Current responsibility | Verified state on 2026-12-08 |
 |---|---|---|---|
 | Lala Maharramli | `feat/precommit-baseline` | Staged scanning, pre-commit hook, baseline engine, baseline-aware reports/dashboard | Merged in PR #4; main CI is green |
-| Ali Azimzada | `feat/breach-intel` | Breach Intelligence v2, architecture and integration | No verified v2 implementation on the remote branch |
+| Ali Azimzada | `feat/breach-intel` | Breach Intelligence v2, architecture and integration | Corrected implementation merged in PR #16; all six PR checks passed |
 | Lala Aliyeva | `feat/rules-v2` | Detection Rules v2 and token validation | Merged in PR #11 |
-| Khayyam Sharbatli | `feat/benchmark` | Benchmarking and detection evaluation | Merged in PR #10; final integrated rerun remains |
+| Khayyam Sharbatli | `feat/benchmark` | Benchmarking and detection evaluation | Core merged in PR #10; PR #17 rerun is green, but peak memory and public triage remain |
 | Heydar Ibrahimov | `feat/risk-score-v2` | Risk scoring and risk-based policy | Merged in PR #13 |
-| Fizuli Gasimov | `feat/ci-integrations-v2` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Commit `43d5723` rebased onto main in PR #15, CI green; GitLab/PR-comment/release evidence pending |
+| Fizuli Gasimov | `feat/ci-integrations-v2` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Merged in PR #15; release dry-run passed without publishing; GitLab/PR-comment evidence remains |
 
 Only work visible on GitHub with reproducible tests or CI is considered verified. Local, unpushed work is
 **NOT VERIFIED**, not assumed absent.
@@ -73,12 +73,12 @@ adding a broad allowlist.
 
 ## Integration order
 
-The baseline, rules, benchmark and risk milestones are already merged. The remaining functional sequence is:
+The baseline, rules, benchmark core, risk, CI/CD and Breach Intelligence milestones are already merged. The remaining functional sequence is:
 
-1. Breach Intelligence v2.
-2. CI/CD Integrations v2 after synchronizing with the merged baseline and risk interfaces.
-3. Final benchmark rerun against the complete product.
-4. Final report, presentation, release-readiness review, and only then an explicitly approved release.
+1. Complete PR #17 peak-memory and public-finding triage evidence without reducing the existing scope.
+2. Review and merge PR #18, then retarget the English-only cleanup PR #19 to `main`.
+3. Complete the final English report, presentation, external CI evidence and release-readiness review.
+4. Create a release only after explicit team-lead approval.
 
 Every member must be able to demonstrate their own feature, explain the relevant files and security choices,
 and show the tests that prove acceptance.
