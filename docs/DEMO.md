@@ -163,6 +163,29 @@ git commit -q -m "add second synthetic finding"
 The final command returns exit code 1 by design. Do not delete or modify a real repository while
 practising this sequence.
 
+### Record the report and dashboard states
+
+Still inside the disposable repository, create every baseline-aware report format:
+
+```powershell
+& $leaklens scan . --format json,html,sarif,defectdojo --out reports-final
+# expected: New: 1; Baselined: 1; exit 1
+
+& $leaklens dashboard --reports reports-final --no-scan
+# open http://127.0.0.1:8000 and stop with Ctrl+C
+```
+
+Verify the following without displaying a complete synthetic value:
+
+- JSON contains one `baselined: true` and one `baselined: false` finding.
+- SARIF contains one `baselineState: unchanged` and one `baselineState: new` result.
+- DefectDojo JSON contains one `risk_accepted: true` and one `risk_accepted: false` finding.
+- HTML and the dashboard show **New: 1** and **Baselined: 1**.
+- Dashboard **New only** and **Baselined only** filters each return one finding.
+
+This command only writes a DefectDojo-compatible JSON file. It does not contact or upload to a
+DefectDojo server unless the separate `--defectdojo` upload option and credentials are supplied.
+
 ### What to say
 
 *"The hook scans only staged additions and stops a synthetic credential before it enters history.
