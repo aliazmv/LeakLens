@@ -151,6 +151,19 @@ to each of their times; LeakLens runs natively. Even without start-up LeakLens w
 every repository except gson, where TruffleHog (6.8 s without start-up) was faster. Peak memory
 was not recorded for LeakLens because `psutil` was not installed in this run.
 
+### Check after Breach Intelligence v2 (2026-12-08)
+
+LeakLens was run again on `main` at `0a35ad6`, after Breach Intelligence v2 (#16), on the same
+corpus. Breach checks are opt-in and send no requests in a default scan, so detection was
+expected not to change, and it did not:
+
+- synthetic: precision and recall 1.000 on all four repositories (unchanged);
+- public: 158 findings in total, and the findings of every repository are identical to the
+  `7bbe28c` run (same rule, file, commit and fingerprint for each finding);
+- speed: within about 0.2 s of the table above on every repository.
+
+Gitleaks and TruffleHog were not run again because they did not change.
+
 ## Still to do
 
 - Triage the public findings (true / false positive per finding) and report precision with
