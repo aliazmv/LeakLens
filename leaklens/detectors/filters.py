@@ -383,6 +383,10 @@ def non_secret_value(
         and not _PASSWORD_KEY.search(key_name)
     ):
         return "key-echo-value"
+    # $ok ? 'pass' : 'cancel': the "key" is the other branch of a ternary, not a field name
+    ternary = r"\?\s*[\"'`]?" + re.escape(key_name) + r"[\"'`]?\s*:\s*[\"'`]?$"
+    if re.search(ternary, line[:start], re.IGNORECASE):
+        return "ternary-branch"
     if any(m in v for m in _TEMPLATE_MARKERS) or _PAIRED_TEMPLATE.search(v):
         return "template-expression"
     if _ENV_REFERENCE.match(v):

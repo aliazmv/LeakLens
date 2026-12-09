@@ -439,7 +439,7 @@ rules:
   - id: generic-password
     name: Hardcoded Password / Secret Assignment
     category: password
-    regex: '(?i)(?<![$\w.\-])(?P<key>[a-z0-9_.\-]*(?:password|passwd|passwort|pwd|secret|api[_\-]?key|apikey|access[_\-]?token|access[_\-]?key|auth[_\-]?token|app[_\-]?key|application[_\-]?key|client[_\-]?secret|private[_\-]?key)[a-z0-9_.\-]*)["'']?\s*(?:=|:=|:|=>)\s*(?P<q>["''`]?)(?P<secret>[^\s"''`;,<>]{6,200})(?P=q)'
+    regex: '(?i)(?<![$\w.\-])(?P<key>[a-z0-9_.\-]*(?:password|passwd|passwort|pwd|secret|api[_\-]?key|apikey|access[_\-]?token|access[_\-]?key|auth[_\-]?token|app[_\-]?key|application[_\-]?key|client[_\-]?secret|private[_\-]?key)[a-z0-9_.\-]*|(?:[a-z0-9_.\-]*(?:[_.\-]|(?-i:[a-z0-9])(?=(?-i:P))))?pass(?:[_.\-][a-z0-9_.\-]*)?)["'']?\s*(?:=|:=|:(?!:)|=>)\s*(?P<q>["''`]?)(?P<secret>[^\s"''`;,<>]{6,200})(?P=q)'
     keywords: [pass, pwd, secret, key, token]
     breach_check: true
     base_severity: medium
