@@ -438,6 +438,28 @@ def test_value_repeating_a_word_of_its_key_is_a_label() -> None:
     assert "generic-password" in _ids([weak], path="config/db.ini")
 
 
+def test_pass_as_a_whole_key_segment_is_a_password_key() -> None:
+    # sample_secrets' postgres_model.js, leaky-repo's .ftpconfig / .bash_profile
+    ent = fakes.high_entropy(random.Random(61))
+    for key in ('var pg_pass=', "DB_PASS=", "smtp.pass: ", 'const dbPass = ', '"pass": ',
+                "export MLAB_PASS=", "mail_pass_prod = "):
+        assert "generic-password" in _ids([f'{key}"{ent}"'], path="app/config.js"), key
+    # "pass" inside a longer word is not a password key
+    for key in ("bypass = ", "compass_heading = ", "passthrough = ", "surpass: ",
+                "passenger = ", "classpass = ", "bypassCache = "):
+        assert _ids([f'{key}"{ent}"'], path="app/config.js") == [], key
+
+
+def test_php_scope_operator_and_ternary_are_not_assignments() -> None:
+    ent = fakes.high_entropy(random.Random(62))
+    # symfony-console: AddEventAliasesPass::class, $ok ? 'pass' : 'cancel'
+    assert _ids(["$c->addCompilerPass(AddEventAliasesPass::class, [1]);"]) == []
+    assert _ids(["$this->assertSame($ok ? 'pass' : 'cancelled', $out);"]) == []
+    assert _ids([f"$x = $ok ? 'password' : '{ent}';"]) == []
+    # a plain PHP array entry is still an assignment
+    assert "generic-password" in _ids([f"'pass' => '{ent}',"], path="app/config.php")
+
+
 def test_other_tools_not_a_secret_comments_only_silence_generic_rules() -> None:
     ent = fakes.high_entropy(random.Random(41))
     for marker in ("# nosec", "//nolint:gosec", "# notsecret", "# not a secret"):

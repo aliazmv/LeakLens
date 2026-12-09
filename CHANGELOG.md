@@ -80,6 +80,17 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
 - `docs/CI.md` (formats, templates, permissions, tiers) and `docs/RELEASE.md`.
 
 ### Changed
+- `generic-password` now treats `pass` as a password key when it is a whole key segment
+  (`pg_pass`, `DB_PASS`, `smtp.pass`, `dbPass`, `"pass":`), not inside a word (`bypass`,
+  `compass`, `passthrough`, `passenger`). Found while demoing on GitGuardian's
+  `sample_secrets`, where `var pg_pass="..."` was missed. Two false positives this exposed
+  are fixed for every password key: PHP's `::` is not an assignment
+  (`AddEventAliasesPass::class`), and a key that is a ternary branch
+  (`$ok ? 'pass' : 'cancelled'`) is not a field name. On the 10 public benchmark
+  repositories plus WrongSecrets, DVWA, dvna, juice-shop and WebGoat: 2,893 -> 2,910
+  findings (+17, 0 removed), among them `pg_pass` in sample_secrets, three planted
+  leaky-repo secrets (`.ftpconfig`, `.bash_profile`, `.docker/config`), `DB_PASS` in
+  WrongSecrets and DVWA's `pass=` config. Synthetic recall unchanged (1.000).
 - Two more false-positive filters from the cross-tool triage: a value followed by a static
   asset extension (`key-<digest>.png` in a Rails manifest) is a file name, and the RFC 6455
   sample `Sec-WebSocket-Key` is a documented sample.
