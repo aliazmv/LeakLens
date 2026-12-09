@@ -91,6 +91,9 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
   findings (+17, 0 removed), among them `pg_pass` in sample_secrets, three planted
   leaky-repo secrets (`.ftpconfig`, `.bash_profile`, `.docker/config`), `DB_PASS` in
   WrongSecrets and DVWA's `pass=` config. Synthetic recall unchanged (1.000).
+- Generic findings with confidence below 0.2 (test data, dummy values) are reported as
+  `low` instead of the rule's base severity, so they no longer fail a `--fail-on high` gate. On
+  the public corpus this removed 3 of 8 false positives from the gate and no real secret.
 - Two more false-positive filters from the cross-tool triage: a value followed by a static
   asset extension (`key-<digest>.png` in a Rails manifest) is a file name, and the RFC 6455
   sample `Sec-WebSocket-Key` is a documented sample.

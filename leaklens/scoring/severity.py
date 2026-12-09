@@ -13,6 +13,10 @@ Severity policy
 5. Provider checksum does not match (``checksum-invalid``): ``low``. The value has the
    token's shape but the provider would never have issued it, so it is reported for review
    and never fails a ``--fail-on medium/high`` gate. Rule 4 still wins.
+   The same applies to a finding of a generic rule (``generic-password``,
+   ``generic-high-entropy``, ``xml-password``) whose confidence is below
+   ``LOW_CONFIDENCE`` (test data, dummy values, low entropy): it stays in the report but
+   does not fail a medium/high gate or rank above real secrets.
 6. The account tied to the secret (e-mail in a DB/URL credential, or the committer with
    ``--include-authors``) appears in a public breach: raise one more level. The attacker
    already knows the login is real and may hold its older passwords.
@@ -30,6 +34,15 @@ from leaklens.models import (
     VerificationStatus,
 )
 
+#: generic findings below this confidence are reported as ``low`` (see rule 5)
+LOW_CONFIDENCE = 0.2
+_GENERIC_RULE_IDS = frozenset({"generic-password", "generic-high-entropy", "xml-password"})
+
+
+def is_low_confidence(rule_id: str, confidence: float) -> bool:
+    """True for a generic-rule finding that the filters already judged unlikely."""
+    return rule_id in _GENERIC_RULE_IDS and confidence < LOW_CONFIDENCE
+
 
 def compute_severity(
     base: Severity,
@@ -38,11 +51,12 @@ def compute_severity(
     verification: VerificationStatus = VerificationStatus.NOT_CHECKED,
     checksum_invalid: bool = False,
     account_breach: BreachStatus = BreachStatus.UNKNOWN,
+    low_confidence: bool = False,
 ) -> Severity:
     """Apply the LeakLens severity policy (see module docstring)."""
     if breach == BreachStatus.FOUND or verification == VerificationStatus.LIVE:
         return Severity.CRITICAL
-    if checksum_invalid:
+    if checksum_invalid or low_confidence:
         return Severity.LOW
     active = exposure == ExposureStatus.ACTIVE
     sev = base.raised(1) if active else base.at_least(Severity.MEDIUM)

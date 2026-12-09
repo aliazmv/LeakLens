@@ -346,6 +346,27 @@ What this shows:
   0.520 for LeakLens against 0.667 and 0.711. LeakLens reported more values than either tool
   (125 against 42 and 38), and more of them were real (65 against 28 and 27).
 
+### Severity of low-confidence findings (2026-12-08)
+
+Some generic findings were kept with very low confidence (test assertions, signed-cookie test
+vectors, dummy values in test configuration), but still had severity `high` and failed the CI
+gate. Severity now ignores the rule's base level for a generic finding (`generic-password`,
+`generic-high-entropy`, `xml-password`) with confidence below 0.2. Such a finding is reported
+as `low`, the same treatment as a token whose checksum is invalid. A breach hit or a live
+verification still makes it `critical`. Nothing is removed from the report.
+
+On the public corpus (103 LeakLens findings, counted per finding, all triaged), all 13 findings
+below 0.2 were FP and none was TP:
+
+| Severity | TP before | FP before | TP after | FP after |
+|---|---:|---:|---:|---:|
+| critical + high (fails `--fail-on high`) | 70 | 8 | 70 | **5** |
+| medium | 9 | 16 | 9 | 6 |
+| low | 0 | 0 | 0 | 13 |
+
+93% of the findings that fail the gate are now real secrets (70 of 75). The synthetic corpus
+is unchanged: precision and recall are 1.000 on all four repositories.
+
 ## Still to do
 
 - A labelled corpus that none of the filters were tuned on, to measure precision and recall
