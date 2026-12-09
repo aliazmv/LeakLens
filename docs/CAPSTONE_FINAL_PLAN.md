@@ -209,7 +209,7 @@ Current snapshot after 2026-12-08 local and GitHub verification:
 | Team-plan documentation | **ready in PR #19** | central plan and all six tracked task briefs are aligned and English-only; earlier drafts remain preserved in Git history |
 | CI readiness | **green** | `main` and open PRs #17–#19 pass their available Python 3.11–3.13, self-scan and Action checks |
 | Demo readiness | **Lala milestone ready; final team demo pending** | synthetic hook/baseline runbook and English-captioned HTML/dashboard evidence pass; team-wide rehearsal and external CI evidence remain |
-| Release readiness | **released v1.0.0 (2026-12-09)** | team-lead approved; PRs #17–#19 merged; GitHub Release + Docker image published. TestPyPI upload is off because `leaklens` is taken there (distribution-name decision still open); GitLab/PR-comment evidence and the Node.js action deprecation annotation remain open |
+| Release readiness | **released v1.0.0 (2026-12-09)** | team-lead approved; PRs #17–#19 merged; GitHub Release + Docker image published. TestPyPI upload is off because `leaklens` is taken there (distribution-name decision still open); the Node.js 20 annotation is fixed (Node 24 action majors); GitLab/PR-comment evidence remains open |
 
 Update these figures only when acceptance groups meet their evidence rule.
 

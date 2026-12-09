@@ -41,8 +41,8 @@ Latest verified dry-run: GitHub Actions run
 [`48028500356`](https://github.com/aliazmv/LeakLens/actions/runs/48028500356) on 2026-12-08.
 The build, test suite, package build, `twine check`, clean-wheel installation and demo smoke
 test passed. The publish job was skipped because the run used `workflow_dispatch` rather
-than a version tag. GitHub emitted a non-blocking Node.js action-runtime deprecation annotation;
-update the affected action majors during release maintenance after core capstone integration.
+than a version tag. GitHub emitted a non-blocking Node.js 20 deprecation annotation; the actions were moved to
+their Node 24 majors after v1.0.0.
 
 ## 3. Trusted publishing (one time)
 

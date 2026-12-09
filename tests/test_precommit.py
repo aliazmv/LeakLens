@@ -56,7 +56,8 @@ def try_commit(repo: Path, message: str = "commit") -> subprocess.CompletedProce
     """Run a real ``git commit`` (hooks included) without raising on failure."""
     return subprocess.run(
         ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", message],
-        cwd=repo, capture_output=True, text=True, env={**os.environ, **GIT_ENV},
+        cwd=repo, capture_output=True, encoding="utf-8", errors="replace",
+        env={**os.environ, **GIT_ENV},
     )
 
 
@@ -429,7 +430,9 @@ def test_hook_script_has_no_secret_and_no_configuration(make_repo) -> None:
 def test_hook_is_valid_posix_shell(make_repo) -> None:
     repo = make_repo("hooksyntax")
     path, _ = hooks.install(repo)
-    checked = subprocess.run([BASH, "-n", str(path)], capture_output=True, text=True)
+    checked = subprocess.run(
+        [BASH, "-n", str(path)], capture_output=True, encoding="utf-8", errors="replace"
+    )
     assert checked.returncode == 0, checked.stderr
 
 
@@ -443,7 +446,9 @@ def test_git_bash_execution_blocks_a_staged_secret(make_repo) -> None:
     gh = fakes.make("github-pat", seed=52)
     stage(repo, "leak.py", f'TOKEN = "{gh}"\n')
 
-    ran = subprocess.run([BASH, str(path)], cwd=repo, capture_output=True, text=True)
+    ran = subprocess.run(
+        [BASH, str(path)], cwd=repo, capture_output=True, encoding="utf-8", errors="replace"
+    )
     assert ran.returncode == 1
     assert "github-pat" in ran.stdout + ran.stderr
     assert_no_leak(ran.stdout + ran.stderr, gh)

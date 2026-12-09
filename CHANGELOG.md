@@ -4,6 +4,16 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+### Changed
+- GitLab template: the Code Quality and JUnit reports are copied to fixed names
+  (`leaklens.codequality.json`, `leaklens.junit.xml`), so the merge request widgets work even
+  when the project name differs from its path.
+- GitHub Actions on Node 24: `checkout@v5`, `setup-python@v6`, `upload-artifact@v6`,
+  `download-artifact@v7`, `codeql-action/upload-sarif@v4` (workflows, `action.yml`, examples).
+
+### Fixed
+- The Git Bash pre-commit tests decode hook output as UTF-8, so they pass on Windows too.
+
 ## [1.0.0] - 2026-12-09
 
 Capstone release. Pre-commit prevention, reviewed-finding baselines, exposure across every
