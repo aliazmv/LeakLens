@@ -14,7 +14,8 @@
 #       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
 #       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 #
-# Requires `permissions: security-events: write` for the SARIF upload.
+# Requires `permissions: security-events: write` (and `actions: read` in private repos)
+# for the SARIF upload.
 # `comment-on-pr: true` additionally needs `permissions: pull-requests: write`.
 name: "LeakLens Secret Scan"
 description: "Scan the full Git history for secrets, prioritize active vs archived leaks and enforce a severity gate."

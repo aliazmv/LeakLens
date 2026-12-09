@@ -16,6 +16,7 @@ on:
 permissions:
   contents: read
   security-events: write   # only needed for the SARIF upload step
+  actions: read            # private repos: upload-sarif reads the workflow run
 
 jobs:
   leaklens:

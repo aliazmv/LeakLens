@@ -610,6 +610,7 @@ on: [push, pull_request]
 permissions:
   contents: read
   security-events: write          # SARIF upload
+  actions: read                   # private repos: upload-sarif reads the workflow run
 jobs:
   leaklens:
     runs-on: ubuntu-latest

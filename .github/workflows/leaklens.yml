@@ -49,6 +49,8 @@ jobs:
     permissions:
       contents: read
       security-events: write   # SARIF upload to code scanning
+      actions: read            # CodeQL upload-sarif reads the run (private repo)
+      pull-requests: write     # sticky LeakLens report comment on pull requests
     steps:
       - uses: actions/checkout@v5
         with:
@@ -60,6 +62,7 @@ jobs:
           fail-on: high
           format: json,html,sarif
           output-dir: leaklens-reports
+          comment-on-pr: "true"   # one comment per PR, updated on every push
 
   action-test:
     name: Action self-test (demo repo -> exit 1)

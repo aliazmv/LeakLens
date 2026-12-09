@@ -8,6 +8,8 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 - GitLab template: the Code Quality and JUnit reports are copied to fixed names
   (`leaklens.codequality.json`, `leaklens.junit.xml`), so the merge request widgets work even
   when the project name differs from its path.
+- The self-scan job posts the sticky LeakLens report comment on every pull request
+  (`comment-on-pr: "true"`, `pull-requests: write`); SARIF upload also gets `actions: read`.
 - GitHub Actions on Node 24: `checkout@v5`, `setup-python@v6`, `upload-artifact@v6`,
   `download-artifact@v7`, `codeql-action/upload-sarif@v4` (workflows, `action.yml`, examples).
 

@@ -76,6 +76,7 @@ on: [push, pull_request]
 permissions:
   contents: read
   security-events: write        # SARIF upload
+  actions: read                 # private repos: upload-sarif reads the workflow run
   pull-requests: write          # only for comment-on-pr: true
 jobs:
   leaklens:
@@ -183,7 +184,7 @@ so findings appear in the build's test results even when the gate fails the buil
 
 | Integration | Permission |
 |---|---|
-| GitHub SARIF upload | `security-events: write` |
+| GitHub SARIF upload | `security-events: write` (+ `actions: read` in private repos) |
 | GitHub PR comment | `pull-requests: write` (on a fork PR the token stays read-only) |
 | TestPyPI trusted publishing | `id-token: write` (job-level) |
 | GitHub Release | `contents: write` |
