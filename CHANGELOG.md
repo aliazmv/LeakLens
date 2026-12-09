@@ -80,6 +80,17 @@ Pre-commit prevention, reviewed-finding baselines, exposure across every branch 
 - `docs/CI.md` (formats, templates, permissions, tiers) and `docs/RELEASE.md`.
 
 ### Changed
+- `generic-password` now treats `pass` as a password key when it is a whole key segment
+  (`pg_pass`, `DB_PASS`, `smtp.pass`, `dbPass`, `"pass":`), not inside a word (`bypass`,
+  `compass`, `passthrough`, `passenger`). Found while demoing on GitGuardian's
+  `sample_secrets`, where `var pg_pass="..."` was missed. Two false positives this exposed
+  are fixed for every password key: PHP's `::` is not an assignment
+  (`AddEventAliasesPass::class`), and a key that is a ternary branch
+  (`$ok ? 'pass' : 'cancelled'`) is not a field name. On the 10 public benchmark
+  repositories plus WrongSecrets, DVWA, dvna, juice-shop and WebGoat: 2,893 -> 2,910
+  findings (+17, 0 removed), among them `pg_pass` in sample_secrets, three planted
+  leaky-repo secrets (`.ftpconfig`, `.bash_profile`, `.docker/config`), `DB_PASS` in
+  WrongSecrets and DVWA's `pass=` config. Synthetic recall unchanged (1.000).
 - Generic findings with confidence below 0.2 (test data, dummy values) are reported as
   `low` instead of the rule's base severity, so they no longer fail a `--fail-on high` gate. On
   the public corpus this removed 3 of 8 false positives from the gate and no real secret.
