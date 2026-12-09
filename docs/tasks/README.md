@@ -22,7 +22,7 @@ remain available through Git history; tracked repository documentation is Englis
 | Lala Aliyeva | `feat/rules-v2` | Detection Rules v2 and token validation | Merged in PR #11 |
 | Khayyam Sharbatli | `feat/benchmark` | Benchmarking and detection evaluation | Core merged in PR #10; PR #17 rerun is green, but peak memory and public triage remain |
 | Heydar Ibrahimov | `feat/risk-score-v2` | Risk scoring and risk-based policy | Merged in PR #13 |
-| Fizuli Gasimov | `feat/ci-integrations-v2` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Merged in PR #15; release dry-run passed without publishing; GitLab/PR-comment evidence remains |
+| Fizuli Gasimov | `feat/ci-integrations-v2` | CI/CD Integrations v2, Code Quality/JUnit, GitLab, PR reporting and release engineering | Merged in PR #15; v1.0.0 released by tag; sticky PR comment verified on PR #29; GitLab MR evidence remains |
 
 Only work visible on GitHub with reproducible tests or CI is considered verified. Local, unpushed work is
 **NOT VERIFIED**, not assumed absent.

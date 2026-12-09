@@ -633,7 +633,7 @@ the open-source CLIs write report files and leave notification to the pipeline.
 | Head-to-head run against gitleaks and TruffleHog | Delivered with pinned tools and inputs; synthetic metrics reported in `docs/EVALUATION.md` |
 | Baseline mode, pre-commit hook | Delivered: staged-only scan, safe hook lifecycle, strict reviewed-finding baseline and report/dashboard integration |
 | Exposure across all branch tips, 0-100 risk score | Delivered with configurable ref scope, explainable factors and severity/risk policy gates |
-| CI/CD Integrations v2 | Delivered: Code Quality, JUnit, GitLab template, sticky PR-comment implementation and non-publishing release dry-run |
+| CI/CD Integrations v2 | Delivered: Code Quality, JUnit, GitLab template, sticky PR comment (verified on PR #29, posted by the self-scan job), non-publishing release dry-run and the tag-gated v1.0.0 release |
 | Breach Intelligence v2 | Delivered: password counts/cache, offline database, opt-in account checks, reasons and regression coverage |
 | Not planned, added on request | DefectDojo import with lifecycle tracking; Telegram / Slack / Discord / webhook alerts; browser-initiated scans; seven hackathon releases (v0.2.0 to v0.7.1) |
 
