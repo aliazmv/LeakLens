@@ -617,7 +617,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
-      - uses: aliazmv/LeakLens@v0.7.1
+      - uses: aliazmv/LeakLens@v1.0.0
         with:
           fail-on: high             # critical|high|medium|low|none
           fail-on-risk: "80"        # optional: also fail on risk score >= 80

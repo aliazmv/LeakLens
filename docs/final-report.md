@@ -4,10 +4,11 @@
 
 Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov, Fizuli Gasimov, Ali Azimzada
 
-Repository: https://github.com/aliazmv/LeakLens · Capstone candidate reviewed at `main` commit `0a35ad6` (8 December 2026) · Latest published release: v0.7.1 · Docker image: `aliazmv/leaklens`
+Repository: https://github.com/aliazmv/LeakLens · Capstone candidate reviewed at `main` commit `0a35ad6` (8 December 2026) · Latest published release: v1.0.0 (9 December 2026) · Docker image: `aliazmv/leaklens`
 
-The capstone candidate has not been released. This report distinguishes verified merged
-features from the remaining benchmark, documentation and release-readiness work.
+The capstone work was released as v1.0.0 on 9 December 2026 (GitHub Release and Docker image).
+This report distinguishes verified merged features from the remaining benchmark and
+documentation work.
 
 ---
 
@@ -667,8 +668,8 @@ the open-source CLIs write report files and leave notification to the pipeline.
 
 The project was compressed into a 24-hour hackathon followed by an intensive capstone integration
 period. Hackathon releases were cut as features stabilized (v0.2.0 to v0.7.1). Capstone work
-uses pull requests and has not produced a release. The non-publishing release dry-run passed
-build, package validation and clean-wheel smoke testing. The
+used pull requests and was released as v1.0.0 through the tag-gated release pipeline, after a
+non-publishing dry-run passed build, package validation and clean-wheel smoke testing. The
 main time sinks were environment issues (Windows ports and paths, DefectDojo setup),
 false-positive triage on public corpora, and late feature requests (alerts, browser scans).
 One late issue was self-inflicted: a long-running dashboard process kept an older version in
@@ -739,7 +740,7 @@ leaklens dashboard --reports reports/
 With Docker only:
 
 ```bash
-docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.7.1 scan .
+docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:1.0.0 scan .
 docker compose up        # demo repo -> scan -> dashboard at http://localhost:8000
 ```
 

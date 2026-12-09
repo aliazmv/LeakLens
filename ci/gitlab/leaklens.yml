@@ -26,7 +26,7 @@ spec:
       default: test
       description: Pipeline stage for the scan job.
     image:
-      default: aliazmv/leaklens:0.7.1
+      default: aliazmv/leaklens:1.0.0
       description: LeakLens Docker image (pin a version, never `latest`).
     fail-on:
       default: high

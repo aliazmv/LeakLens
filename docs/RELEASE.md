@@ -2,8 +2,8 @@
 
 *Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)*
 
-A release is a `v*` tag on green `main`, a GitHub Release, a TestPyPI upload and (by hand)
-a Docker Hub image. The pipeline is `.github/workflows/release.yml`; run a `workflow_dispatch`
+A release is a `v*` tag on green `main`, a GitHub Release, an optional TestPyPI upload and
+(by hand) a Docker Hub image. The pipeline is `.github/workflows/release.yml`; run a `workflow_dispatch`
 first as a dry-run — it builds, checks and smoke-tests but publishes nothing.
 
 ## 1. Prepare
@@ -28,9 +28,12 @@ Pushing the tag triggers `release.yml`, which:
 3. builds the sdist and wheel (`python -m build`) and checks them (`twine check`);
 4. smoke-tests the wheel in a clean venv (`leaklens --version` and a demo scan that must
    exit 1);
-5. publishes to **TestPyPI** with trusted publishing (OIDC) — no API token exists;
-6. creates a **GitHub Release** with the release notes taken from the CHANGELOG section
-   and the wheel + sdist attached.
+5. creates a **GitHub Release** with the release notes taken from the CHANGELOG section
+   and the wheel + sdist attached (job `github-release`);
+6. publishes to **TestPyPI** with trusted publishing (OIDC), no API token, only when the
+   repository variable `TESTPYPI_PUBLISH` is `true` (job `testpypi`). It is off: the
+   `leaklens` name on TestPyPI belongs to another project, so the upload would fail. The
+   GitHub Release does not depend on it.
 
 `workflow_dispatch` runs the same build/test steps and publishes nothing (dry-run).
 
@@ -55,8 +58,9 @@ so no token secret is ever stored in CI. Before the first real release the repo 
 | Workflow name | `release.yml` |
 | Environment name | `testpypi` |
 
-Check that `leaklens` is not already taken on TestPyPI first; if it is, agree an
-alternative name with the team. The first tag push creates the project automatically.
+`leaklens` is already taken on TestPyPI (checked 2026-12-09), so agree an alternative
+distribution name with the team first, configure the pending publisher for it and then set
+the repository variable `TESTPYPI_PUBLISH=true`. The first tag push creates the project.
 
 For the `v1.0.0rc1` verification (before `v1.0.0`, with Lala Maharramli), the release
 pipeline must show only the dry-run green.

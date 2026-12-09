@@ -3,7 +3,7 @@
 # Add this repository to your .pre-commit-config.yaml:
 #
 #   - repo: https://github.com/aliazmv/LeakLens
-#     rev: v0.7.1          # pin a tag: the hook then updates only when you bump it
+#     rev: v1.0.0          # pin a tag: the hook then updates only when you bump it
 #     hooks:
 #       - id: leaklens
 #

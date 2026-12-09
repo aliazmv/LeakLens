@@ -13,6 +13,6 @@
 include:
   - local: ci/gitlab/leaklens.yml
     inputs:
-      image: aliazmv/leaklens:0.7.1   # pin a version; bump once codequality/junit ship
+      image: aliazmv/leaklens:1.0.0   # pin a version
       fail-on: high
       formats: json,html,sarif,codequality,junit
