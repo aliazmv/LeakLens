@@ -4,11 +4,11 @@
 
 Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov, Fizuli Gasimov, Ali Azimzada
 
-Repository: https://github.com/aliazmv/LeakLens · Capstone candidate reviewed at `main` commit `0a35ad6` (8 December 2026) · Latest published release: v1.0.0 (9 December 2026) · Docker image: `aliazmv/leaklens`
+Repository: https://github.com/aliazmv/LeakLens · Final version: release v1.0.0, `main` commit `808a0ca` (9 December 2026) · Docker image: `aliazmv/leaklens`
 
 The capstone work was released as v1.0.0 on 9 December 2026 (GitHub Release and Docker image).
-This report distinguishes verified merged features from the remaining benchmark and
-documentation work.
+This report describes that release. Figures are measured on it unless a section names an
+earlier snapshot (the hackathon MVP or the benchmark run).
 
 ---
 
@@ -49,7 +49,7 @@ itself.
 
 ### 1.3 Objectives and intended outcomes
 
-| # | Objective | Intended outcome | Status (capstone candidate) |
+| # | Objective | Intended outcome | Status (v1.0.0) |
 |---|---|---|---|
 | 1 | Detect hardcoded secrets across the **entire Git history** (all branches, tags, unmerged work) | No secret hides in an old or unmerged commit | Achieved: streamed `git log --all -p` |
 | 2 | Useful precision with **rules + entropy + layered false-positive filters** | A list a team can triage in minutes, not hours | Achieved: 99.3 % of gitleaks' labelled non-secrets ignored; noise on four large projects down 87 % |
@@ -138,8 +138,8 @@ web dashboard where anyone can start a new check by pasting a project link.
 - **It is fast and easy to adopt.** It checks a project with more than 5,000 changes in about
   6 seconds, runs on Windows and Linux, and can be used without installing anything beyond
   a standard container.
-- **It is reliable.** The integrated local suite passes 452 tests (with one optional
-  resource-measurement test skipped when `psutil` is absent), and GitHub checks Python
+- **It is reliable.** 477 automated tests pass on Windows and on Linux (one optional
+  resource-measurement test is skipped when `psutil` is absent), and GitHub checks Python
   3.11–3.13 plus a full-history self-scan on every change.
 
 ### 2.4 Strategic value and real-world benefits
@@ -210,7 +210,7 @@ repository, and correctness of exposure labels.
 | Intelligence (opt-in) | Have I Been Pwned range API with k-anonymity and padding; OSV.dev batch API; read-only liveness endpoints for GitHub, Slack, Stripe |
 | Reporting | JSON, Jinja2 self-contained HTML, SARIF 2.1.0, DefectDojo Generic Findings Import, Markdown job summary |
 | Integrations | httpx (DefectDojo `reimport-scan`, Telegram Bot API, Slack / Discord / generic webhooks), FastAPI + vanilla-JS dashboard with a strict CSP |
-| Quality | pytest (452 passing tests on the integrated candidate), ruff, GitHub Actions on Python 3.11 / 3.12 / 3.13, self-scan gate |
+| Quality | pytest (477 passing tests in v1.0.0), ruff, GitHub Actions on Python 3.11 / 3.12 / 3.13, self-scan gate |
 | Distribution | Docker (amd64 + arm64, non-root), docker compose, wrappers, GitHub Action, GitLab CI and Jenkins templates |
 | Lab | DefectDojo 3.5 (docker compose), headless browser checks, benchmark repositories |
 
@@ -383,21 +383,24 @@ alert with masked values only.
 
 | Test module | Focus | Tests |
 |---|---|---:|
-| `test_entropy_filters.py` | entropy, masking, placeholders, every false-positive filter, regression tests for corpus findings, recall guards | 41 |
-| `test_regex_rules.py` | one generated fake per provider rule, negatives, PEM variants, context gating | 32 |
-| `test_reports_cli.py` | JSON / HTML / SARIF / DefectDojo structure, CLI exit codes, no-leak checks | 13 |
-| `test_notify.py` | Telegram, Slack, Discord, webhook: masking, escaping, token never in errors, end-to-end over local HTTP | 12 |
-| `test_scoring_exposure.py` | severity policy, active vs archived on real Git repositories | 9 |
-| `test_dashboard.py`, `test_dashboard_scan.py` | API, path traversal, scan guards (header, Host, Origin), full scan flow | 6 + 6 |
-| `test_history.py`, `test_e2e_demo.py`, `test_intel.py` | streaming parser, demo end-to-end, HIBP / OSV / verifiers with mocked HTTP | 6 + 6 + 6 |
-| `test_models.py`, `test_multi.py` | models, multi-repository aggregation, action input injection guard | 4 + 4 |
-| **Total** | runs on Python 3.11, 3.12 and 3.13 in CI | **145** |
+| `test_regex_rules.py`, `test_checksums.py`, `test_checksum_pipeline.py` | one generated fake per provider rule, negatives, PEM variants, context gating, GitHub/npm checksum validation | 53 + 13 + 8 |
+| `test_entropy_filters.py` | entropy, masking, placeholders, every false-positive filter, regression tests for corpus findings, recall guards | 53 |
+| `test_breach_v2.py`, `test_intel.py` | Pwned Passwords counts, cache, offline database, account breaches, reasons; HIBP / OSV / verifiers with mocked HTTP | 46 + 6 |
+| `test_baseline*.py`, `test_precommit.py` | baseline create/update/match, baselined findings in every report and the dashboard; staged scans, hook install and real `git commit` blocking | 57 + 35 |
+| `test_risk.py`, `test_scoring_exposure.py`, `test_branch_exposure.py` | 0-100 risk score and gate, severity policy, active vs archived and branch-tip exposure on real Git repositories | 27 + 10 + 8 |
+| `test_ci_formats.py`, `test_pr_comment.py`, `test_reports_cli.py` | Code Quality, JUnit, sticky PR comment, release version check; JSON / HTML / SARIF / DefectDojo structure, CLI exit codes, no-leak checks | 20 + 14 + 13 |
+| `test_benchmark_*.py` | benchmark corpus, synthetic repositories, runner and metrics | 68 |
+| `test_notify.py` | Telegram, Slack, Discord, webhook: masking, escaping, token never in errors | 14 |
+| other (`dashboard`, `history`, `e2e_demo`, `models`, `multi`) | dashboard API and scan guards, streaming parser, demo end to end, aggregation | 33 |
+| **Total** | runs on Python 3.11, 3.12 and 3.13 in CI (one optional test skipped without `psutil`) | **478** |
 
 Secrets in tests are **generated at runtime** (`leaklens/fakes.py`), and leak assertions use
 `assert_no_leak()`, which fails without echoing the value. LeakLens scans its own full
-history on every CI run with `--fail-on high`; the only remaining finding is one archived
-`medium` (confidence 0.15): a public Windows registry GUID from an earlier regression test,
-kept in history forever, which is exactly the case LeakLens is designed to report.
+history on every CI run with `--fail-on high` and posts the result on every pull request.
+In v1.0.0 it reports two archived findings below the gate, both from earlier test files: a
+`medium` Datadog-shaped test value (confidence 0.10) and a `low` public Windows registry
+GUID (confidence 0.15). Both stay in history forever, which is exactly the case LeakLens is
+designed to report.
 
 #### 3.5.7 Performance
 
@@ -507,7 +510,11 @@ archived finding open until rotation), and alerts to the owning team's chat.
   0.667 for Gitleaks and 0.711 for TruffleHog. LeakLens found the most real secrets: 65
   distinct, against 28 and 27. After the filters built from that triage, its precision is
   0.774, which is optimistic because they were tuned on the same corpus; they were checked on
-  five repositories outside the benchmark. By default LeakLens does not scan `node_modules/`
+  five repositories outside the benchmark. Two later changes are not in these numbers:
+  low-confidence generic findings are now `low` (on the public corpus the `--fail-on high`
+  gate went from 70 TP + 8 FP to 70 TP + 5 FP), and `pass` is now a password key segment
+  (+17 findings on the benchmark and five extra repositories, among them planted secrets in
+  leaky-repo and GitGuardian's sample_secrets, 0 removed). By default LeakLens does not scan `node_modules/`
   and `vendor/`, which is where TruffleHog found 8 secrets that LeakLens did not report. Peak memory was measured (150-163 MiB on the
   larger repositories, between Gitleaks and TruffleHog).
 - **Scale:** not yet benchmarked on histories of 50,000+ commits.
@@ -731,7 +738,7 @@ is complete. Measured claims and explicit limitations make the result defensible
 
 ```bash
 pip install -e ".[dev]"
-pytest                                    # 452 passed on the integrated candidate; optional resource test needs psutil
+pytest                                    # 477 passed, 1 skipped in v1.0.0; the skipped resource test needs psutil
 bash scripts/make_demo_repo.sh ./demo-repo
 leaklens scan ./demo-repo --format json,html,sarif --out reports/   # exit code 1 expected
 leaklens dashboard --reports reports/

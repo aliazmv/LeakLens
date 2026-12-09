@@ -35,7 +35,7 @@ Verified on 2026-12-08 after `git fetch origin`, local acceptance runs and GitHu
 | Ali | Breach Intelligence v2 and the account-association regression fix are merged through PR #16; all six PR checks passed |
 | Lala A. | Rules v2, checksum validation, 47 rules and regression coverage merged through PR #11 with green CI |
 | Heydar | Risk formula, policy, reports/dashboard integration and baseline/staged composition merged through PR #13 with green main CI |
-| Khayyam | Benchmark corpus, metrics, runner and evaluation are merged through PR #10; PR #17 confirms unchanged detection after PR #16 and is green, but peak-memory evidence and public-finding triage remain open in its own document |
+| Khayyam | Benchmark corpus, metrics, runner and evaluation are merged through PR #10; PR #17 (merged) confirms unchanged detection after PR #16; peak memory and the triage of every public finding of all three tools are recorded in `EVALUATION.md` (PRs #17, #25) |
 | Fizuli | CI/CD Integrations v2 merged through PR #15; release dry-run 48028500356 passed build, tests, package checks and wheel smoke test without publishing; v1.0.0 released by tag; sticky PR comment verified on PR #29 (one `github-actions[bot]` comment, updated in place on every push); GitLab MR evidence remains |
 | Releases | Hackathon releases `v0.2.0` through `v0.7.1`; capstone release `v1.0.0` (2026-12-09, approved by the team lead): GitHub Release + Docker image, no TestPyPI upload |
 
@@ -108,9 +108,9 @@ six PR checks green.
 5. Final merged-product run and `docs/EVALUATION.md`, including limitations and reproducibility.
 
 **Implemented and merged:** deterministic corpus, metrics, runner, tests and evaluation
-documentation through PR #10. PR #17 reran the integrated candidate after PR #16 and
-confirmed unchanged detection, but peak-memory evidence and public-finding triage remain
-required before final benchmark acceptance.
+documentation through PR #10. PR #17 (merged) reran the integrated candidate after PR #16 and
+confirmed unchanged detection. Peak memory and the triage of every public finding (all three
+tools) were added afterwards (`EVALUATION.md`), which completes benchmark acceptance.
 **Files:** top-level `benchmark/`, benchmark tests and `docs/EVALUATION.md`.
 **Dependencies:** run last after rules/risk/breach/CI integration; never persist raw competitor output.
 **Demo:** one corpus, three tools, normalized results and P/R/F1 without displaying secrets.
@@ -198,17 +198,17 @@ Progress uses **39 functional acceptance groups**, not commits or lines of code:
 - “Implemented candidate” means code exists remotely but CI/review is incomplete.
 - “Integrated” requires merge into `main`.
 
-Current snapshot after 2026-12-08 local and GitHub verification:
+Snapshot at release v1.0.0 (2026-12-09, `main` green; the 2026-12-08 figures are in Git history):
 
 | Metric | Result | Calculation / evidence |
 |---|---:|---|
 | Hackathon MVP | **100%** | v0.7.1 released with its documented MVP suite |
-| Capstone P0 verified | **92%** | 36/39 groups: Lala 10, Ali 6, Rules v2 5, benchmark 4, risk 5 and CI/CD 6; final benchmark acceptance and Lala's evidence merge remain |
-| Capstone candidate implementation | **97%** | 38/39 groups have visible, green candidates including Lala's two evidence groups; benchmark peak-memory/triage acceptance remains incomplete |
-| Capstone integrated | **92%** | 36/39 verified groups are merged into `main`; PR #17, PR #18 and the dependent cleanup PR #19 remain unmerged |
-| Team-plan documentation | **ready in PR #19** | central plan and all six tracked task briefs are aligned and English-only; earlier drafts remain preserved in Git history |
-| CI readiness | **green** | `main` and open PRs #17–#19 pass their available Python 3.11–3.13, self-scan and Action checks |
-| Demo readiness | **Lala milestone ready; final team demo pending** | synthetic hook/baseline runbook and English-captioned HTML/dashboard evidence pass; team-wide rehearsal and external CI evidence remain |
+| Capstone P0 verified | **100%** | 39/39 groups: Lala 12, Ali 6, Rules v2 5, benchmark 5, risk 5 and CI/CD 6; benchmark peak memory and full public-finding triage are in `EVALUATION.md`, Lala's evidence is merged |
+| Capstone candidate implementation | **100%** | 39/39 groups implemented and green |
+| Capstone integrated | **100%** | 39/39 groups merged into `main` (PRs up to #29) and released as v1.0.0 |
+| Team-plan documentation | **merged (PR #19)** | central plan and all six tracked task briefs are aligned and English-only; earlier drafts remain preserved in Git history |
+| CI readiness | **green** | `main` passes Python 3.11–3.13 (477 tests), self-scan, Action self-test, Docker build and the release dry-run; the self-scan posts a sticky PR comment |
+| Demo readiness | **ready; GitLab demo pending** | synthetic hook/baseline runbook and English-captioned HTML/dashboard evidence pass; the GitLab template was verified in a simulated job with the 1.0.0 image, the live GitLab MR run remains |
 | Release readiness | **released v1.0.0 (2026-12-09)** | team-lead approved; PRs #17–#19 merged; GitHub Release + Docker image published. TestPyPI upload is off because `leaklens` is taken there (distribution-name decision still open); the Node.js 20 annotation is fixed (Node 24 action majors); sticky PR comment verified on PR #29; GitLab MR evidence remains open |
 
 Update these figures only when acceptance groups meet their evidence rule.
@@ -220,7 +220,7 @@ Update these figures only when acceptance groups meet their evidence rule.
 | Lala Maharramli | Five engineering milestones, documentation, green CI and English-captioned dashboard/HTML evidence | Live defense rehearsal and final-slide insertion | No implementation blocker | Rehearse the synthetic demo and coordinate remaining team integration |
 | Ali Azimzada | Breach Intelligence v2 and account-association regression fix merged in PR #16 | Final defense evidence and integration review | No implementation blocker | Review final report and demonstrate privacy-safe online/offline behavior |
 | Lala Aliyeva | Rules v2, checksum validation, provider coverage, tests and docs merged in PR #11 | Final integrated false-positive review | No current implementation blocker | Review final integrated benchmark/rule results before release |
-| Khayyam Sharbatli | Benchmark implementation merged in PR #10; PR #17 rerun after corrected PR #16 is green | Peak-memory measurement and public-finding triage required by the existing brief | PR #17 documents both items as still open | Complete both items or request explicit scope approval before merge |
+| Khayyam Sharbatli | Benchmark merged (PR #10), rerun (PR #17), peak memory and full public-finding triage in `EVALUATION.md` | Final defense evidence | No blocker | Present the three-tool comparison and its limitations |
 | Heydar Ibrahimov | Risk scoring and policy merged in PR #13 | Review breach/CI compatibility and final defense evidence | No implementation blocker | Review Ali's breach-risk integration and Fizuli's risk fields |
 | Fizuli Gasimov | Hackathon reporting/CI foundation and CI/CD v2 merged through PR #15; release dry-run 48028500356 passed without publishing | Provide GitLab MR evidence | Sticky PR comment verified on PR #29; v1.0.0 released (team-lead approved); GitLab MR evidence not yet attached | Run the GitLab demo MR and attach screenshots |
 
