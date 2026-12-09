@@ -4,7 +4,7 @@
 
 Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov, Fizuli Gasimov, Ali Azimzada
 
-Repository: https://github.com/aliazmv/LeakLens · Final version: release v1.0.0, `main` commit `808a0ca` (9 December 2026) · Docker image: `aliazmv/leaklens`
+Repository: https://github.com/aliazmv/LeakLens · Final version: release v1.0.0 (tag `v1.0.0`, 9 December 2026; later CI and documentation updates on `main`) · Docker image: `aliazmv/leaklens`
 
 The capstone work was released as v1.0.0 on 9 December 2026 (GitHub Release and Docker image).
 This report describes that release. Figures are measured on it unless a section names an
