@@ -138,7 +138,7 @@
   <div class="cols">
     <ul>
       <li><b>47 detection rules</b> (37 in Phase 1): 10 new providers, each tested with a fake generated at run time, never a real key.</li>
-      <li><b>Checksum validation</b> for GitHub and npm tokens: a string with the right shape but a wrong checksum is not reported.</li>
+      <li><b>Checksum validation</b> for GitHub and npm tokens: a string with the right shape but a wrong checksum drops to <i>low</i> and never fails the gate.</li>
       <li><b>Layered false-positive filters</b>, each built from a measured root cause: lock-file hashes, password hashes, placeholders, documented samples, names and paths.</li>
       <li>A key that is <b>still in the current code</b> is flagged differently from one that only lives in history.</li>
     </ul>

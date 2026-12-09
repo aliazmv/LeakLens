@@ -11,13 +11,15 @@
 | Prioritize what matters now | Classify every secret **active** (in HEAD) vs **archived** (history only), then compute severity + impact radius |
 | Never become a leak source itself | Raw values live only in memory during a scan; every output carries mask + SHA-256 fingerprint |
 | Safe by default | All network calls opt-in, with timeouts, caching and an offline circuit breaker |
-| Fit DevSecOps pipelines | Exit codes 0/1/2, SARIF 2.1.0, reusable GitHub Action, Markdown job summary |
+| Fit DevSecOps pipelines | Exit codes 0/1/2, SARIF 2.1.0, reusable GitHub Action, Markdown job summary, GitLab Code Quality / JUnit, sticky PR comment |
+| Stop leaks before they exist | `--staged` scan of the index, installed as a pre-commit hook |
+| Only new leaks interrupt work | Baselines of reviewed findings (fingerprint + file) that stay visible but do not fail the gate |
 
 ## 2. Component view
 
 ```text
                          +---------------------------+
-   path / URL / list --> |  cli.py  (Typer)          |  scan | scan-multi | report | dashboard | rules
+   path / URL / list --> |  cli.py  (Typer)          |  scan | scan-multi | baseline | install-hook | pr-comment | report | dashboard | rules
                          +-------------+-------------+
                                        |
                          +-------------v-------------+        +--------------------+
@@ -46,11 +48,25 @@
    dashboard (FastAPI + SPA)    GitHub code scanning              GitHub Action / CI
 ```
 
+### 2.1 Components added in the capstone (v1.0.0)
+
+| Component | Module | Role |
+|---|---|---|
+| Staged scanning and hooks | `scanner.py` (`--staged`), `git/history.py` (staged diff parser), `hooks.py` | scan only what is about to be committed; install/uninstall a pre-commit hook safely (foreign hooks backed up) |
+| Baselines | `baseline.py` | `leaklens-baseline/1` file; matches by fingerprint + file; an accepted archived finding that becomes active is not accepted |
+| Branch-tip exposure | `git/exposure.py` | a secret alive on another branch or tag tip is `active`, with the refs in `active_refs` |
+| Checksums | `detectors/checksums.py` | GitHub and npm token checksums (CRC32, Base62): a look-alike string is tagged `checksum-invalid` and reported as `low` |
+| Risk score | `scoring/risk.py` | explainable 0-100 score with per-factor breakdown; `--fail-on-risk` gate |
+| Breach Intelligence v2 | `intel/breach.py`, `intel/accounts.py`, `intel/reasons.py` | breach counts, 7-day cache, offline corpus, account breaches, plain-language reasons |
+| CI formats | `reporting/codequality.py`, `reporting/junit.py`, `reporting/pr_comment.py` | GitLab Code Quality, JUnit, sticky GitHub pull-request comment |
+| Evaluation | `benchmark/` | synthetic and public corpora, LeakLens vs Gitleaks vs TruffleHog, metrics |
+
 ## 3. Data flow of one scan
 
 1. **Resolve the target** (`scanner.Scanner.scan`). A git URL is bare-cloned into a
    temporary directory, which is deleted afterwards. A path that is not a git
-   repository falls back to a filesystem scan (`--no-git`). Configuration comes from
+   repository falls back to a filesystem scan (`--no-git`). With `--staged`, only the
+   additions in the index are read (pre-commit hook). Configuration comes from
    `--config` or the repository's `.leaklens.yml`.
 2. **Stream history** (`git/history.iter_file_diffs`). The command is
    `git log --all -p --no-color --unified=0 --no-ext-diff --no-textconv
@@ -70,6 +86,7 @@
      chars from the base64/hex alphabets are checked with character-class heuristics
      and a length-aware Shannon entropy threshold. Spans already claimed by a regex
      rule are skipped.
+   - `checksums` validates GitHub and npm tokens; a wrong checksum is tagged `checksum-invalid`.
    - `filters.FindingFilter.evaluate` decides keep/drop and adjusts confidence (see §5).
 4. **Aggregate** (`scanner._record`). Findings are keyed by `(fingerprint, file)`. Each
    key tracks all commits, authors, and the earliest and latest sighting, comparing
@@ -78,15 +95,20 @@
 5. **Exposure** (`git/exposure.build_head_index`). `git ls-tree -r HEAD` plus one
    `git cat-file --batch` process stream every text blob of the HEAD tree. One combined
    regex of all escaped history secrets finds which ones still exist in HEAD and where
-   (`path:line`). PEM bodies are compared against a whitespace-normalized copy. Present
-   means `active`; absent means `archived`.
-6. **Score** (`scoring/severity`): severity policy (§4), impact radius (commits,
-   authors, files, days exposed), and an impact narrative.
-7. **Enrich (opt-in)**: HIBP for `password`/`database` categories, liveness for
-   supported tokens, OSV for `requirements*.txt` / `package.json` in HEAD. Breached or
-   live findings are re-scored.
-8. **Report and gate**: JSON / HTML / SARIF writers, Rich summary, Markdown job summary,
-   and `policy.evaluate_gate(fail_on, min_confidence)` mapped to exit codes.
+   (`path:line`). PEM bodies are compared against a whitespace-normalized copy. The same
+   check runs on the other branch tips (and tag tips with `exposure_refs: all`). Present
+   in HEAD or at a tip means `active`; absent everywhere means `archived`.
+6. **Score** (`scoring/severity`, `scoring/risk`): severity policy (§4), impact radius
+   (commits, authors, files, days exposed), an impact narrative, and the 0-100 risk score
+   with its factors (`docs/RISK.md`).
+7. **Enrich (opt-in)**: Pwned Passwords counts (k-anonymity, cache or offline corpus)
+   for rules with `breach_check`, account breaches for e-mails next to leaked passwords,
+   liveness for supported tokens, OSV for `requirements*.txt` / `package.json` in HEAD.
+   Breached or live findings are re-scored and get plain-language reasons.
+8. **Baseline, report and gate**: findings matching the baseline are marked `baselined`;
+   JSON / HTML / SARIF / Code Quality / JUnit / DefectDojo writers, Rich summary, Markdown
+   job summary, PR comment; `policy.evaluate_gate` (severity, confidence, risk) over the
+   non-baselined findings, mapped to exit codes.
 
 ## 4. Severity model
 
@@ -96,6 +118,8 @@ if breach_status == found or verification == live:  severity = critical
 elif exposure == active:                             severity = base + 1 level
 else (archived):                                     severity = max(base, medium)
 confidence = rule.confidence - 0.3 (test/fixture path) - 0.2 (generic + entropy < 2.5)
+if checksum-invalid, or generic rule with confidence < 0.2: severity = low (unless breached/live)
+if account_breach_status == found:                   severity = one level higher
 ```
 
 Rationale: an archived secret is still public to anyone with a clone or fork, so it never

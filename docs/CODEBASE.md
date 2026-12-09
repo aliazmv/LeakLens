@@ -67,6 +67,7 @@ LeakLens/
 ├── Dockerfile, docker-compose.yml, .dockerignore
 ├── pyproject.toml               packaging, ruff and pytest configuration
 ├── .leaklens.yml                example configuration (thresholds, excludes, allowlist)
+├── .env.example                 integration variables to fill in (copy to .env, git-ignored)
 ├── .editorconfig, .gitattributes, .gitignore
 ├── README.md, CONTRIBUTING.md, CHANGELOG.md, LICENSE
 ```
@@ -112,7 +113,8 @@ LeakLens/
 
 `.leaklens.yml` (example in the repository root) sets the gate threshold, entropy thresholds,
 excluded paths and an allowlist by fingerprint, path, rule, regex or commit. Integrations are
-configured only through environment variables:
+configured only through environment variables; `.env.example` lists them all, marks the ones
+that must be filled in, and is copied to a git-ignored `.env`:
 
 | Variable | Used by | Must be changed by the user |
 |---|---|---|
