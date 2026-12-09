@@ -76,12 +76,13 @@ on: [push, pull_request]
 permissions:
   contents: read
   security-events: write        # SARIF upload
+  actions: read                 # private repos: upload-sarif reads the workflow run
   pull-requests: write          # only for comment-on-pr: true
 jobs:
   leaklens:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0         # REQUIRED: full history
       - uses: aliazmv/LeakLens@v1.0.0
@@ -141,17 +142,19 @@ not work. Two ways to use it:
 
 2. **`include: remote:` (once the repo is public)** — reference the raw file directly.
 
-The `artifacts:reports` paths use `$CI_PROJECT_NAME`, which matches the report file stem
-LeakLens derives from the checkout directory for a normal GitLab project.
+LeakLens names its reports after the checkout directory (the project path), which can
+differ from `$CI_PROJECT_NAME`, so the job copies the Code Quality and JUnit reports to fixed
+names (`leaklens.codequality.json`, `leaklens.junit.xml`) for `artifacts:reports`.
 
-The Code Quality and JUnit formats must be present in the image for the widgets to work;
-until the public image is rebuilt, build it locally, push it to your project's
-[Container Registry](https://docs.gitlab.com/ee/user/packages/container_registry/) and
-point the template's `image` input at it:
+The public image has the Code Quality and JUnit formats since `1.0.0`. If the runner cannot
+reach Docker Hub, push the image to a registry it can reach (your project's
+[Container Registry](https://docs.gitlab.com/ee/user/packages/container_registry/), Nexus, ...)
+and point the template's `image` input at it:
 
 ```bash
-docker build -t registry.gitlab.com/<namespace>/<project>/leaklens:ci .
-docker push registry.gitlab.com/<namespace>/<project>/leaklens:ci
+docker pull aliazmv/leaklens:1.0.0
+docker tag aliazmv/leaklens:1.0.0 registry.example.com/<namespace>/leaklens:1.0.0
+docker push registry.example.com/<namespace>/leaklens:1.0.0
 ```
 
 Optional DefectDojo upload (`DD_URL` / `DD_API_KEY`) and alert (`ALERT_TO` +
@@ -181,7 +184,7 @@ so findings appear in the build's test results even when the gate fails the buil
 
 | Integration | Permission |
 |---|---|
-| GitHub SARIF upload | `security-events: write` |
+| GitHub SARIF upload | `security-events: write` (+ `actions: read` in private repos) |
 | GitHub PR comment | `pull-requests: write` (on a fork PR the token stays read-only) |
 | TestPyPI trusted publishing | `id-token: write` (job-level) |
 | GitHub Release | `contents: write` |

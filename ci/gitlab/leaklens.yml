@@ -17,9 +17,9 @@
 #   * Alert:       ALERT_TO (e.g. telegram) + TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
 # Without them those lines are skipped; the job still fails on findings >= fail-on.
 #
-# NOTE: the image tag is pinned (never `latest`). Bump it once the image with the
-# codequality/junit formats is published, or point `image` at your own registry
-# build (docs/CI.md).
+# NOTE: the image tag is pinned (never `latest`). Since 1.0.0 the public image has the
+# codequality/junit formats; point `image` at your own registry if the runner cannot
+# reach Docker Hub (docs/CI.md).
 spec:
   inputs:
     stage:
@@ -54,6 +54,10 @@ leaklens:
     - git fetch --unshallow || true
     - code=0; leaklens scan . --format "$[[ inputs.formats ]]" --out "$[[ inputs.output-dir ]]" --fail-on "$[[ inputs.fail-on ]]" || code=$?
     - name="$(basename "$CI_PROJECT_DIR")"
+    # LeakLens names reports after the checkout directory (the project path), which can
+    # differ from $CI_PROJECT_NAME: copy the widget reports to fixed names.
+    - cp "$[[ inputs.output-dir ]]/$name.codequality.json" "$[[ inputs.output-dir ]]/leaklens.codequality.json" || true
+    - cp "$[[ inputs.output-dir ]]/$name.junit.xml" "$[[ inputs.output-dir ]]/leaklens.junit.xml" || true
     - if [ -n "${DD_URL:-}" ]; then leaklens defectdojo-upload "$[[ inputs.output-dir ]]/$name.defectdojo.json" --product "$name"; fi
     - if [ -n "${ALERT_TO:-}" ]; then leaklens notify "$[[ inputs.output-dir ]]/$name.json" --to "$ALERT_TO" --fail-on "$[[ inputs.fail-on ]]" || true; fi
     - exit "$code"
@@ -62,5 +66,5 @@ leaklens:
     paths:
       - $[[ inputs.output-dir ]]/
     reports:
-      codequality: $[[ inputs.output-dir ]]/$CI_PROJECT_NAME.codequality.json
-      junit: $[[ inputs.output-dir ]]/$CI_PROJECT_NAME.junit.xml
+      codequality: $[[ inputs.output-dir ]]/leaklens.codequality.json
+      junit: $[[ inputs.output-dir ]]/leaklens.junit.xml

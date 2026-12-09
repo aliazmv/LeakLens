@@ -610,11 +610,12 @@ on: [push, pull_request]
 permissions:
   contents: read
   security-events: write          # SARIF upload
+  actions: read                   # private repos: upload-sarif reads the workflow run
 jobs:
   leaklens:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0            # REQUIRED: scan the full history
       - uses: aliazmv/LeakLens@v1.0.0

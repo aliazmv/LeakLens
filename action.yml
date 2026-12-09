@@ -3,7 +3,7 @@
 #
 # Usage in another repository:
 #
-#   - uses: actions/checkout@v4
+#   - uses: actions/checkout@v5
 #     with:
 #       fetch-depth: 0              # full history is required!
 #   - uses: aliazmv/LeakLens@v1.0.0
@@ -14,7 +14,8 @@
 #       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
 #       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 #
-# Requires `permissions: security-events: write` for the SARIF upload.
+# Requires `permissions: security-events: write` (and `actions: read` in private repos)
+# for the SARIF upload.
 # `comment-on-pr: true` additionally needs `permissions: pull-requests: write`.
 name: "LeakLens Secret Scan"
 description: "Scan the full Git history for secrets, prioritize active vs archived leaks and enforce a severity gate."
@@ -87,7 +88,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v6
       with:
         python-version: ${{ inputs.python-version }}
 
@@ -147,7 +148,7 @@ runs:
 
     - name: Upload SARIF to code scanning
       if: ${{ always() && inputs.upload-sarif == 'true' && contains(inputs.format, 'sarif') && steps.scan.outputs.exit-code != '2' }}
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@v4
       continue-on-error: true
       with:
         sarif_file: ${{ inputs.output-dir }}
@@ -155,7 +156,7 @@ runs:
 
     - name: Upload reports artifact
       if: ${{ always() && inputs.upload-artifact == 'true' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v6
       with:
         name: leaklens-reports
         path: ${{ inputs.output-dir }}

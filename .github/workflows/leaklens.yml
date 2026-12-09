@@ -21,10 +21,10 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
@@ -49,8 +49,10 @@ jobs:
     permissions:
       contents: read
       security-events: write   # SARIF upload to code scanning
+      actions: read            # CodeQL upload-sarif reads the run (private repo)
+      pull-requests: write     # sticky LeakLens report comment on pull requests
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0       # full history: LeakLens scans every commit
       - name: Scan this repository's full history
@@ -60,16 +62,17 @@ jobs:
           fail-on: high
           format: json,html,sarif
           output-dir: leaklens-reports
+          comment-on-pr: "true"   # one comment per PR, updated on every push
 
   action-test:
     name: Action self-test (demo repo -> exit 1)
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Build the demo repository (14 planted FAKE secrets)
