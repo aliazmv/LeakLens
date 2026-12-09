@@ -129,28 +129,37 @@ command: which secrets leaked, whether they are still active, and what to fix fi
 - [x] **CI/CD Integration:** Enforce automated policy gates in CI/CD pipelines via a reusable **GitHub Action** (`action.yml`) with configurable failure thresholds (`--fail-on critical|high|medium`), standard exit codes (`0` clean, `1` breach, `2` error), and ready-to-use GitLab CI / Jenkins templates.
 - [x] **Results Dashboard:** Provide a modern web-based results dashboard (FastAPI + client-side rendered SPA) with real-time filtering, repository overviews, and actionable, provider-specific remediation guides (`remediation/guides.yaml`).
 
+### Capstone additions (v1.0.0)
+- [x] **Prevention:** `leaklens scan --staged` and `leaklens install-hook` block a secret before it is committed; works with the pre-commit framework (`.pre-commit-hooks.yaml`), Git Bash and Docker.
+- [x] **Baselines:** `leaklens baseline create/update/show` records reviewed findings, so only new leaks fail the gate.
+- [x] **Risk score:** an explainable 0-100 score per finding and a `--fail-on-risk` gate ([docs/RISK.md](docs/RISK.md)).
+- [x] **Detection Rules v2:** 47 rules (10 new providers) and GitHub/npm checksum validation ([docs/RULES.md](docs/RULES.md)).
+- [x] **CI/CD Integrations v2:** GitLab Code Quality and JUnit reports, an include-able GitLab template, a sticky GitHub PR comment and a tag-gated release pipeline ([docs/CI.md](docs/CI.md), [docs/RELEASE.md](docs/RELEASE.md)).
+- [x] **Evaluation:** a reproducible benchmark against Gitleaks and TruffleHog with every public finding triaged by hand ([docs/EVALUATION.md](docs/EVALUATION.md)).
+
 ---
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A["Target: path / git URL / repos.txt"] --> B["git/history.py<br/>streaming git log --all -p"]
+    A["Target: path / git URL / repos.txt / staged index"] --> B["git/history.py<br/>streaming git log --all -p or staged diff"]
     B -->|added lines per file| C[detectors/pipeline.py]
     C --> C1["regex.py<br/>47 rules + keyword prefilter + PEM"]
     C --> C2["entropy.py<br/>Shannon base64/hex"]
     C1 & C2 --> C3["filters.py<br/>placeholders, test paths, allowlist, ignore"]
     C3 --> D["scanner.py<br/>dedup fingerprint+file, first/last seen"]
     D --> E["git/exposure.py<br/>HEAD + branch tip index: active vs archived"]
-    E --> F["scoring/severity.py<br/>severity, confidence, impact radius"]
+    E --> F["scoring/severity.py + risk.py<br/>severity, confidence, impact, 0-100 risk"]
     F --> G{opt-in intel}
-    G --> G1[intel/breach.py HIBP k-anon]
+    G --> G1["intel/breach.py + accounts.py<br/>Pwned Passwords, account breaches"]
     G --> G2[intel/osv.py OSV.dev]
     G --> G3[intel/verify.py liveness]
     F --> H[remediation/guides.yaml]
     G1 & G2 & G3 & H --> I["ScanResult (masked values only)"]
-    I --> R1[JSON] & R2[HTML] & R3[SARIF] & R4[Rich terminal]
-    I --> P["reporting/policy.py<br/>--fail-on gate, exit 0/1/2"]
+    I --> BL["baseline.py<br/>reviewed findings marked baselined"]
+    BL --> R1[JSON] & R2[HTML] & R3[SARIF] & R4[Rich terminal] & R5["Code Quality / JUnit / PR comment"]
+    BL --> P["reporting/policy.py<br/>--fail-on / --fail-on-risk gate, exit 0/1/2"]
     R1 --> DB[dashboard/app.py FastAPI + SPA]
     R3 --> GH[GitHub code scanning]
 ```
@@ -765,7 +774,7 @@ regex or commit. Suppress a single line with `# leaklens:ignore`
 
 | Value | A secret is active when it is still at the tip of |
 |---|---|
-| `head` | `HEAD` only (behaviour before v0.8.0) |
+| `head` | `HEAD` only (behaviour before v1.0.0) |
 | `branches` (default) | `HEAD` or any local or remote-tracking branch |
 | `all` | `HEAD`, any branch or any tag (released versions) |
 
@@ -803,7 +812,7 @@ Each distinct file is read once however many branches share it. Up to 200 tips b
 ```bash
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"     # Windows: .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.venv/bin/pytest                      # 178 tests: unit, real-git integration, end-to-end demo, mocked network
+.venv/bin/pytest                      # 477 passed, 1 skipped: unit, real-git integration, end-to-end demo, mocked network
 .venv/bin/ruff check .                # lint rules in pyproject.toml; .editorconfig for editors
 .venv/bin/leaklens scan . --fail-on high   # self-scan of the full history, as CI does
 ```
@@ -816,11 +825,13 @@ Handover overview for new maintainers: [docs/CODEBASE.md](docs/CODEBASE.md).
 
 ```text
 leaklens/
-  cli.py                  Typer CLI: scan, scan-multi, report, defectdojo-upload, dashboard, rules list
+  cli.py                  Typer CLI: scan, scan-multi, baseline, install-hook, pr-comment, report, notify, defectdojo-upload, dashboard, rules list
   config.py               .leaklens.yml loading (thresholds, allowlist, excludes)
   models.py               Pydantic Finding, ScanResult, RepoSummary
   scanner.py              orchestration: history -> detect -> dedup -> exposure -> score
   multi.py                multi-repository engine
+  baseline.py             reviewed-finding baselines (fingerprint + file)
+  hooks.py                pre-commit hook install / uninstall (foreign hooks backed up)
   masking.py              masking, fingerprints, line redaction
   fakes.py / demo.py      runtime fake-secret generators and demo repo builder
   git/history.py          streaming git log parser, HEAD blob reader
@@ -828,18 +839,26 @@ leaklens/
   detectors/rules.yaml    rule library
   detectors/regex.py      rule engine, keyword prefilter, PEM reassembly
   detectors/entropy.py    Shannon entropy + generic high-entropy detector
+  detectors/checksums.py  GitHub / npm token checksum validation
   detectors/filters.py    false-positive reduction
   detectors/pipeline.py   combines detectors + filters
   scoring/severity.py     severity, impact radius, impact narrative
-  intel/breach.py         HIBP k-anonymity
+  scoring/risk.py         explainable 0-100 risk score
+  intel/breach.py         Pwned Passwords (k-anonymity, cache, offline corpus)
+  intel/accounts.py       account breaches (XposedOrNot / HIBP v3), masked e-mails
+  intel/reasons.py        plain-language breach reasons
   intel/osv.py            OSV.dev batch queries
   intel/verify.py         opt-in liveness checks
   reporting/              json_report, html_report (+templates), sarif, defectdojo, codequality, junit, pr_comment, terminal, markdown, policy
   remediation/            guides.yaml + guides.py
   dashboard/              app.py (FastAPI) + static/ (index.html, app.js, style.css)
 tests/                    pytest suite (unit, integration, end-to-end, offline intel mocks)
+benchmark/                corpus, runner and metrics: LeakLens vs Gitleaks vs TruffleHog
 bin/                      leaklens (sh) / leaklens.cmd: run the Docker image like a local command
 examples/ci/              ready GitHub Actions, GitLab CI and Jenkins pipelines
+examples/hooks/           pre-commit hook examples (native and Docker)
+.pre-commit-hooks.yaml    pre-commit framework manifest
+.env.example              integration variables to fill in (copy to .env, never commit .env)
 ci/gitlab/                include-able GitLab CI/CD template (spec: inputs)
 scripts/                  make_demo_repo.sh (demo repo), live_demo.ps1 (presentation script), check_version.py
 Dockerfile, docker-compose.yml   image and the demo / scan / dashboard stack
@@ -856,6 +875,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the original 2-week, day-by-day plan 
 in [docs/CAPSTONE_FINAL_PLAN.md](docs/CAPSTONE_FINAL_PLAN.md); documentation changes are recorded in
 [docs/TASK_RECONCILIATION.md](docs/TASK_RECONCILIATION.md).
 Other documents: [Architecture](docs/ARCHITECTURE.md) · [Adding rules](docs/RULES.md) ·
+[Breach intelligence](docs/BREACH.md) · [Risk score](docs/RISK.md) · [CI/CD](docs/CI.md) ·
+[Evaluation](docs/EVALUATION.md) · [Releasing](docs/RELEASE.md) · [Codebase handover](docs/CODEBASE.md) ·
+[Final presentation](docs/presentation/final-presentation.html) ·
 [Demo script](docs/DEMO.md) · [DefectDojo](docs/DEFECTDOJO.md) ·
 [Phase 1 presentation](docs/phase1-presentation.md) · [Final report](docs/final-report.md) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)

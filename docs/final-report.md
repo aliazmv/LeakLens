@@ -4,7 +4,7 @@
 
 Team: Lala Maharramli (lead), Lala Aliyeva, Khayyam Sharbatli, Heydar Ibrahimov, Fizuli Gasimov, Ali Azimzada
 
-Repository: https://github.com/aliazmv/LeakLens · Final version: release v1.0.0, `main` commit `808a0ca` (9 December 2026) · Docker image: `aliazmv/leaklens`
+Repository: https://github.com/aliazmv/LeakLens · Final version: release v1.0.0 (tag `v1.0.0`, 9 December 2026; later CI and documentation updates on `main`) · Docker image: `aliazmv/leaklens`
 
 The capstone work was released as v1.0.0 on 9 December 2026 (GitHub Release and Docker image).
 This report describes that release. Figures are measured on it unless a section names an
@@ -118,6 +118,12 @@ the past history** (still dangerous, because the history is copied everywhere). 
 key it explains the risk and the exact steps to make it harmless. It never displays a full
 key, so its own reports cannot become a new leak.
 
+LeakLens can also stop a key before it is ever saved: a check on the developer's own
+machine refuses the save and says why. Keys a team has already reviewed can be marked as
+accepted, so only new leaks interrupt the work. Every finding gets a 0-100 urgency score
+that explains itself (what the key can do, whether it is still in use, how long it has been
+exposed, whether it already appears in public breach data).
+
 LeakLens fits into the way teams already work. It can stop a software release
 automatically when a serious leak appears, send the results to the security team's
 tracking system (DefectDojo), post an alert to the team's chat, and show everything on a
@@ -138,9 +144,10 @@ web dashboard where anyone can start a new check by pasting a project link.
 - **It is fast and easy to adopt.** It checks a project with more than 5,000 changes in about
   6 seconds, runs on Windows and Linux, and can be used without installing anything beyond
   a standard container.
-- **It is reliable.** 477 automated tests pass on Windows and on Linux (one optional
-  resource-measurement test is skipped when `psutil` is absent), and GitHub checks Python
-  3.11–3.13 plus a full-history self-scan on every change.
+- **It holds up against the leading tools.** On ten public projects, checked by hand,
+  LeakLens found 65 real keys; the two best-known free tools found 28 and 27.
+- **It is reliable.** Close to 500 automated checks run on every change, on Windows and
+  Linux, and LeakLens checks its own project for leaks before any change is accepted.
 
 ### 2.4 Strategic value and real-world benefits
 

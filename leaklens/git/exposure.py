@@ -10,7 +10,7 @@ require rotation, but active leaks come first.
 
 Which tips count is set by ``exposure_refs`` in ``.leaklens.yml``:
 
-* ``head``: only the HEAD tree (the behaviour before v0.8.0);
+* ``head``: only the HEAD tree (the behaviour before v1.0.0);
 * ``branches`` (default): HEAD plus every local and remote-tracking branch;
 * ``all``: branches plus tags (released versions).
 
