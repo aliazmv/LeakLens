@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LeakLens v1.0.0: Final Presentation</title>
+<!--
+  Final (Phase 2) presentation. Source of the submitted PDF.
+  Export: Edge/Chrome "Print to PDF" (margins none, background graphics on), or
+  msedge --headless=new --no-pdf-header-footer --print-to-pdf=final-presentation.pdf final-presentation.html
+  20 minutes, six presenters: the name in the top-right corner of each slide is the speaker.
+-->
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #18222d; background: #fff;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1280px; height: 720px; position: relative; overflow: hidden; padding: 56px 72px 48px;
+           page-break-after: always; break-after: page; background: #fff; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .kicker { font-size: 15px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #c0392b; margin: 0 0 8px; }
+  h1 { font-size: 40px; line-height: 1.15; margin: 0 0 22px; color: #0b2e45; font-weight: 700; }
+  h2 { font-size: 22px; margin: 0 0 10px; color: #0b2e45; }
+  p, li { font-size: 21px; line-height: 1.45; }
+  ul { margin: 0; padding-left: 26px; }
+  li { margin-bottom: 9px; }
+  li::marker { color: #c0392b; }
+  b, strong { color: #0b2e45; }
+  .speaker { position: absolute; top: 22px; right: 32px; font-size: 13px; color: #5b6b7a; background: #eef3f7;
+             padding: 4px 12px; border-radius: 999px; }
+  .foot { position: absolute; bottom: 18px; left: 72px; right: 32px; display: flex; justify-content: space-between;
+          font-size: 12px; color: #8795a3; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .card { background: #f4f7fa; border-radius: 12px; padding: 20px 22px; border-top: 4px solid #0b5c8a; }
+  .card.red { border-top-color: #c0392b; } .card.teal { border-top-color: #138a72; } .card.amber { border-top-color: #d68910; }
+  .card h2 { font-size: 20px; } .card p, .card li { font-size: 17px; line-height: 1.4; } .card li { margin-bottom: 5px; }
+  .big { font-size: 52px; font-weight: 700; color: #0b2e45; line-height: 1; }
+  .big.red { color: #c0392b; } .big.teal { color: #138a72; }
+  .label { font-size: 15px; color: #4a5a69; margin-top: 6px; line-height: 1.35; }
+  table { border-collapse: collapse; width: 100%; font-size: 17px; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid #dde5ec; text-align: left; vertical-align: top; }
+  th { background: #eef3f7; color: #0b2e45; font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  .muted { color: #5b6b7a; font-size: 15px; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+  .pill.done { background: #dff3ec; color: #0f6b58; } .pill.new { background: #fde8e6; color: #a93226; }
+  .flow { display: flex; align-items: stretch; gap: 10px; margin: 10px 0 26px; }
+  .step { flex: 1; background: #0b2e45; color: #fff; border-radius: 10px; padding: 14px 12px; font-size: 16px; line-height: 1.3; }
+  .step b { color: #fff; display: block; font-size: 18px; margin-bottom: 4px; }
+  .step.alt { background: #0b5c8a; } .step.red { background: #a93226; }
+  .arrow { align-self: center; color: #8795a3; font-size: 26px; }
+  .shot { border: 1px solid #d5dee6; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px rgba(11,46,69,.12); }
+  .shot img { display: block; width: 100%; }
+  .title { background: linear-gradient(135deg, #0b2e45 0%, #0b5c8a 60%, #a93226 140%); color: #fff; }
+  .title h1 { color: #fff; font-size: 64px; margin-top: 120px; }
+  .title .sub { font-size: 26px; color: #d9e6ef; max-width: 900px; }
+  .title .team { position: absolute; bottom: 56px; left: 72px; right: 72px; font-size: 17px; color: #d9e6ef; line-height: 1.6; }
+  .title .speaker { background: rgba(255,255,255,.15); color: #fff; }
+  .quote { font-size: 30px; line-height: 1.35; color: #0b2e45; border-left: 6px solid #c0392b; padding-left: 22px; margin: 26px 0; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide title">
+  <div class="speaker">Lala Maharramli</div>
+  <h1>LeakLens v1.0.0</h1>
+  <div class="sub">Git-history secret detection and exposure prioritization for DevSecOps.
+    Final presentation, Phase 2 (Capstone Development and Integration).</div>
+  <div class="team"><b style="color:#fff">Team:</b> Lala Maharramli (lead) · Ali Azimzada · Lala Aliyeva · Khayyam Sharbatli ·
+    Heydar Ibrahimov · Fizuli Gasimov<br>github.com/aliazmv/LeakLens · Docker image <code>aliazmv/leaklens:1.0.0</code> · 9 December 2026</div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="speaker">Lala Maharramli</div>
+  <div class="kicker">The problem</div>
+  <h1>Secrets leak into Git, and Git never forgets</h1>
+  <div class="cols">
+    <ul>
+      <li>Keys and passwords are committed by accident every day. <b>Deleting them does not remove them</b>: every clone, fork and CI cache keeps the history.</li>
+      <li>A leaked key needs no exploit: the attacker <b>logs in</b>. Uber (2016), Codecov (2021) and Toyota (2022) began this way.</li>
+      <li>Existing scanners answer <i>"how many secrets ever leaked?"</i>. Teams need to know <b>which keys can be used right now</b>.</li>
+    </ul>
+    <div>
+      <div class="card red"><div class="big red">12.8 M</div><div class="label">new secrets in public GitHub commits in 2023 (GitGuardian, <i>State of Secrets Sprawl 2024</i>)</div></div>
+      <div style="height:18px"></div>
+      <div class="card"><div class="big" style="font-size:38px">T1552.001 · CWE-798</div><div class="label">MITRE ATT&amp;CK <i>Unsecured Credentials: Credentials in Files</i>; MITRE CWE <i>Use of Hard-coded Credentials</i></div></div>
+    </div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>2</span></div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="speaker">Lala Maharramli</div>
+  <div class="kicker">Evolution from Phase 1</div>
+  <h1>From a 24-hour MVP to a released product</h1>
+  <table>
+    <tr><th>Phase 1 (MVP, v0.7.1)</th><th>Phase 1 plan for the capstone</th><th>Delivered in v1.0.0</th></tr>
+    <tr><td>Full-history scan, 37 rules + entropy</td><td>Detection tuning, token checksums</td><td><span class="pill done">done</span> 47 rules, GitHub/npm checksum validation, benchmark-driven filters</td></tr>
+    <tr><td>"Active" = present in HEAD only</td><td>Exposure across all branch tips, 0-100 risk score</td><td><span class="pill done">done</span> branch-tip exposure; explainable 0-100 risk score and risk gate</td></tr>
+    <tr><td>HIBP k-anonymity check (yes/no)</td><td>Richer threat intelligence</td><td><span class="pill done">done</span> Breach Intelligence v2: counts, cache, offline DB, account breaches</td></tr>
+    <tr><td>CI gate + SARIF (GitHub)</td><td>Baseline mode, pre-commit hook, GitLab template</td><td><span class="pill done">done</span> pre-commit hook, baselines, GitLab Code Quality/JUnit, sticky PR comment</td></tr>
+    <tr><td>No measured comparison</td><td>Benchmark vs Gitleaks and TruffleHog</td><td><span class="pill done">done</span> synthetic + 10 public repositories, every finding triaged by hand</td></tr>
+    <tr><td>145 tests</td><td>Final report + v1.0.0 release</td><td><span class="pill done">done</span> 477 tests, tag-gated release pipeline, v1.0.0 published</td></tr>
+  </table>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>3</span></div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="speaker">Ali Azimzada</div>
+  <div class="kicker">The final solution</div>
+  <h1>One pipeline: from every commit to "rotate these first"</h1>
+  <div class="flow">
+    <div class="step"><b>Read history</b>all branches, tags and unmerged work, streamed</div><div class="arrow">›</div>
+    <div class="step"><b>Detect</b>47 rules, entropy, checksums, false-positive filters</div><div class="arrow">›</div>
+    <div class="step alt"><b>Classify</b>severity, confidence, impact, remediation</div><div class="arrow">›</div>
+    <div class="step alt"><b>Prioritize</b>active vs archived, 0-100 risk score</div><div class="arrow">›</div>
+    <div class="step alt"><b>Enrich</b>breach data, liveness (opt-in)</div><div class="arrow">›</div>
+    <div class="step red"><b>Act</b>gate, reports, dashboard, alerts</div>
+  </div>
+  <div class="cols3">
+    <div class="card"><h2>Where it runs</h2><ul><li>developer machine (pre-commit)</li><li>GitHub Actions, GitLab CI, Jenkins</li><li>Docker (amd64 + arm64), CLI, dashboard</li></ul></div>
+    <div class="card teal"><h2>What it produces</h2><ul><li>terminal, HTML, JSON, SARIF</li><li>GitLab Code Quality, JUnit, PR comment</li><li>DefectDojo import, chat alerts</li></ul></div>
+    <div class="card red"><h2>What it never does</h2><ul><li>print or send a full secret</li><li>send API tokens to breach services</li><li>use the network unless switched on</li></ul></div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>4</span></div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="speaker">Lala Aliyeva</div>
+  <div class="kicker">Key functionality · Detection Rules v2</div>
+  <h1>More providers, fewer false alarms</h1>
+  <div class="cols">
+    <ul>
+      <li><b>47 detection rules</b> (37 in Phase 1): 10 new providers, each tested with a fake generated at run time, never a real key.</li>
+      <li><b>Checksum validation</b> for GitHub and npm tokens: a string with the right shape but a wrong checksum is not reported.</li>
+      <li><b>Layered false-positive filters</b>, each built from a measured root cause: lock-file hashes, password hashes, placeholders, documented samples, names and paths.</li>
+      <li>A key that is <b>still in the current code</b> is flagged differently from one that only lives in history.</li>
+    </ul>
+    <div>
+      <div class="card teal"><div class="big teal">99.3 %</div><div class="label">of the 3,285 labelled non-secrets published by Gitleaks are correctly ignored</div></div>
+      <div style="height:18px"></div>
+      <div class="card"><div class="big">-87 %</div><div class="label">noise on four large open-source projects (Flask, Requests, Express, FastAPI) compared with our first version, with no planted key lost</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>5</span></div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="speaker">Heydar Ibrahimov</div>
+  <div class="kicker">Key functionality · Risk and policy</div>
+  <h1>An explainable 0-100 risk score for every finding</h1>
+  <div class="cols">
+    <table>
+      <tr><th>Factor</th><th>Contribution</th></tr>
+      <tr><td>Severity: what the key can do</td><td>critical 55 · high 40 · medium 25 · low 10</td></tr>
+      <tr><td>Exposure</td><td>in HEAD +20 · on another branch/tag tip +15</td></tr>
+      <tr><td>Breached or verified live</td><td>+15</td></tr>
+      <tr><td>Age of exposure</td><td>up to +10 (logarithmic)</td></tr>
+      <tr><td>Spread: authors, files, refs</td><td>up to +5</td></tr>
+      <tr><td>Confidence</td><td>× (0.6 + 0.4 × confidence)</td></tr>
+    </table>
+    <ul>
+      <li>Every report is sorted by risk and shows <b>why</b>: one bar per factor in the HTML report, fields in JSON and SARIF.</li>
+      <li><b>Branch-tip exposure:</b> a key alive on an unmerged branch is active, not "archived".</li>
+      <li><b>Risk gate:</b> <code>--fail-on-risk 70</code> fails CI on the score, next to the severity gate.</li>
+      <li>Archived keys never drop below <i>medium</i>: deleting is not revoking.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>6</span></div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="speaker">Ali Azimzada</div>
+  <div class="kicker">Key functionality · Breach Intelligence v2</div>
+  <h1>External evidence, without becoming a leak source</h1>
+  <div class="cols">
+    <ul>
+      <li><b>How often</b> a leaked password appears in Pwned Passwords, checked with <b>k-anonymity</b>: only 5 characters of a hash prefix leave the machine.</li>
+      <li><b>7-day cache</b> and an <b>offline breach database</b> mode: a second scan sends no request; air-gapped teams send none at all.</li>
+      <li><b>Account breaches</b> (opt-in): the e-mail next to a leaked password is checked in public breach data (XposedOrNot or HIBP) and shown masked (<code>al***@corp.com</code>).</li>
+      <li>Plain-language <b>reasons</b> in every output: what was found, where, why it matters. A breached account raises severity one level.</li>
+    </ul>
+    <div>
+      <div class="card red"><h2>Privacy rules we test</h2><ul><li>API tokens are never sent to breach services</li><li>no full secret or full hash on disk, in logs or in reports</li><li>everything is opt-in; a default scan is offline</li></ul></div>
+    </div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>7</span></div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="speaker">Lala Maharramli</div>
+  <div class="kicker">Key functionality · Prevention</div>
+  <h1>Stop the leak before it is committed</h1>
+  <div class="cols">
+    <ul>
+      <li><code>leaklens install-hook</code>: a <b>pre-commit hook</b> scans only the staged changes and refuses the commit, with the reason and the fix.</li>
+      <li>Works with the pre-commit framework, Git Bash on Windows and Docker; existing hooks are backed up, never overwritten.</li>
+      <li><b>Baselines:</b> findings a team has reviewed are recorded once (fingerprint + file). They stay visible in reports but do not fail the gate, so <b>only new leaks interrupt work</b>.</li>
+      <li>An accepted archived finding that becomes active again is <b>not</b> accepted.</li>
+    </ul>
+    <div><div class="shot"><img src="img/dashboard-top.png" alt="Dashboard with new vs baselined findings"></div><p class="muted" style="margin-top:10px">Dashboard: 1 new finding fails the gate, 1 baselined finding is shown as accepted risk.</p></div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>8</span></div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="speaker">Fizuli Gasimov</div>
+  <div class="kicker">Key functionality · CI/CD integrations v2</div>
+  <h1>Results where developers already look</h1>
+  <div class="cols3">
+    <div class="card"><h2>GitHub</h2><ul><li>reusable Action: gate, SARIF, job summary</li><li><b>sticky PR comment</b>: one LeakLens comment per pull request, updated on every push (live on our own repo)</li></ul></div>
+    <div class="card teal"><h2>GitLab and Jenkins</h2><ul><li>include-able GitLab template with inputs</li><li><b>Code Quality</b> and <b>JUnit</b> reports fill the merge-request widgets</li><li>Jenkins JUnit example</li></ul></div>
+    <div class="card amber"><h2>Release engineering</h2><ul><li>tag-gated pipeline: tests, version check, build, clean-install smoke test, GitHub Release</li><li>dry-run mode publishes nothing</li><li>no registry secrets in CI</li></ul></div>
+  </div>
+  <p style="margin-top:26px">LeakLens scans <b>its own full history</b> on every change and every pull request. A finding at <i>high</i> or above blocks the merge.</p>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>9</span></div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="speaker">Ali Azimzada</div>
+  <div class="kicker">Live demo</div>
+  <h1>Demo: 16 commits, 14 planted fake keys</h1>
+  <div class="cols" style="grid-template-columns: 0.8fr 1.2fr; gap:32px">
+    <div>
+      <ol style="padding-left:24px">
+        <li>Build the demo repository: 5 authors, 14 fake keys, 6 placeholders.</li>
+        <li><code>leaklens scan ./demo-repo</code>: <b>14/14 found</b>, 0 false positives, every active/archived label correct.</li>
+        <li>Open the HTML report: sorted by risk, masked secrets, remediation per finding.</li>
+        <li>Commit a new fake key: the <b>pre-commit hook blocks it</b>.</li>
+        <li>Dashboard: new vs baselined, and scan a repository from its URL.</li>
+      </ol>
+      <p class="muted">Gate result: exit 1, "12 findings at or above high". Fallback: recorded screenshots, offline demo repository.</p>
+    </div>
+    <div class="shot" style="align-self:start"><img src="img/html-report-v1.png" alt="LeakLens HTML report for the demo repository"></div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>10</span></div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <div class="speaker">Khayyam Sharbatli</div>
+  <div class="kicker">Evaluation</div>
+  <h1>Measured against Gitleaks and TruffleHog</h1>
+  <div class="cols">
+    <div>
+      <h2>Public corpus: 10 repositories, every finding triaged by hand</h2>
+      <table>
+        <tr><th>Tool</th><th class="num">Real secrets found</th><th class="num">Precision</th></tr>
+        <tr><td><b>LeakLens</b></td><td class="num"><b>65</b></td><td class="num">0.520 → <b>0.774</b>*</td></tr>
+        <tr><td>Gitleaks</td><td class="num">28</td><td class="num">0.667</td></tr>
+        <tr><td>TruffleHog</td><td class="num">27</td><td class="num">0.711</td></tr>
+      </table>
+      <p class="muted">* after filters built from this triage, so optimistic; checked on five repositories outside the corpus.</p>
+    </div>
+    <div>
+      <h2>Synthetic corpora (known ground truth)</h2>
+      <table>
+        <tr><th>Corpus</th><th class="num">LeakLens</th><th class="num">Gitleaks</th><th class="num">TruffleHog</th></tr>
+        <tr><td>providers (37 keys)</td><td class="num"><b>37</b></td><td class="num">25</td><td class="num">16</td></tr>
+        <tr><td>demo, F1</td><td class="num"><b>1.000</b></td><td class="num">0.786</td><td class="num">0.545</td></tr>
+      </table>
+      <p class="muted">The providers corpus was written by the team that wrote the new rules, so it favours LeakLens. Speed (Flask, 5,566 commits): 2.9 s vs 7.4 s and 5.9 s (container start-up included for the other two). Memory flat at about 150 MiB, because the history is streamed.</p>
+    </div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>11</span></div>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <div class="speaker">Fizuli Gasimov</div>
+  <div class="kicker">Outcomes and value proposition</div>
+  <h1>From "you have 400 secrets" to "rotate these 6 first"</h1>
+  <div class="cols3" style="margin-bottom:26px">
+    <div class="card red"><div class="big red">14 / 14</div><div class="label">planted keys found in the demo, 0 false alarms, all exposure labels correct</div></div>
+    <div class="card"><div class="big">65</div><div class="label">real keys found in 10 public projects: more than twice either leading free tool</div></div>
+    <div class="card teal"><div class="big teal">477</div><div class="label">automated tests on Windows and Linux; self-scan on every change</div></div>
+  </div>
+  <ul>
+    <li><b>Less time exposed:</b> blocked at commit or merge, not discovered months later.</li>
+    <li><b>Less effort per leak:</b> a short list ordered by risk, each with the fix, not thousands of raw alerts.</li>
+    <li><b>Low cost to adopt:</b> open source, runs on the team's own machines and CI, one container image.</li>
+  </ul>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>12</span></div>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <div class="speaker">Heydar Ibrahimov</div>
+  <div class="kicker">Security impact and operational relevance</div>
+  <h1>Closes a common initial-access path</h1>
+  <div class="cols">
+    <ul>
+      <li><b>Prevent:</b> the pre-commit hook and CI gate stop new hard-coded credentials (CWE-798) before they ship.</li>
+      <li><b>Detect:</b> full-history scanning finds what deletion hid, including unmerged branches (ATT&amp;CK T1552.001).</li>
+      <li><b>Respond:</b> risk order, remediation steps per provider, and "rotate, then purge" guidance: deleting is not revoking.</li>
+      <li><b>Safe by design:</b> masked output, k-anonymity, no tokens sent to breach services, opt-in network features. The tool cannot become the leak.</li>
+    </ul>
+    <div class="card"><h2>Fits existing operations</h2><ul>
+      <li>DefectDojo import with lifecycle tracking</li>
+      <li>SARIF for code scanning; GitLab widgets; PR comments</li>
+      <li>Telegram, Slack, Discord, webhook alerts</li>
+      <li>dashboard for security leads: what is exposed, where, since when</li></ul></div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>13</span></div>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+  <div class="speaker">Khayyam Sharbatli</div>
+  <div class="kicker">Honest limitations</div>
+  <h1>What we know LeakLens does not do yet</h1>
+  <ul>
+    <li><b>Evaluation bias:</b> some filters were tuned on corpora we also measure on. The 0.774 precision is optimistic; a corpus no filter was tuned on is the next step.</li>
+    <li><b>Formats without a key name</b> (positional <code>login(user, password)</code>, bare key files) can be missed.</li>
+    <li><b>Liveness checks</b> cover a few providers and are opt-in; breach checks cover passwords and accounts, not API tokens.</li>
+    <li><b>Scale:</b> not yet benchmarked on histories of 50,000+ commits.</li>
+    <li><b>Distribution:</b> the name <code>leaklens</code> on PyPI belongs to another project, so v1.0.0 ships as a GitHub Release and a Docker image.</li>
+  </ul>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>14</span></div>
+</section>
+
+<!-- 15 -->
+<section class="slide">
+  <div class="speaker">Lala Aliyeva</div>
+  <div class="kicker">Roadmap and scalability</div>
+  <h1>Where LeakLens goes next</h1>
+  <div class="cols">
+    <div>
+      <h2>Next releases</h2>
+      <ul>
+        <li>Independent labelled corpus and published precision/recall</li>
+        <li>Parallel scanning for 50,000+ commit histories</li>
+        <li>Impact radius: public tags, forks, mirrors</li>
+        <li>More liveness verifiers; provider revocation links</li>
+        <li>Dashboard trends and triage states across scans</li>
+        <li>Package registry release under a new name</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Why it scales</h2>
+      <ul>
+        <li><b>Streaming parser:</b> memory stays about 150 MiB from 2,000 to 6,000+ commits</li>
+        <li><b>Multi-repository</b> scanning and aggregation already built in</li>
+        <li><b>Stateless container</b> for any CI runner, amd64 and arm64</li>
+        <li><b>Organisation roll-out:</b> one-time scan of all projects, then the hook and the gate keep them clean</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>LeakLens v1.0.0</span><span>15</span></div>
+</section>
+
+<!-- 16 -->
+<section class="slide title">
+  <div class="speaker">Lala Maharramli</div>
+  <h1 style="margin-top:150px">Thank you</h1>
+  <div class="sub">Treat every key ever committed as compromised. Find it, rank it, rotate it, and stop the next one at the commit.</div>
+  <div class="team"><b style="color:#fff">Questions?</b><br>
+    Repository: github.com/aliazmv/LeakLens · Release v1.0.0 · <code>docker run aliazmv/leaklens:1.0.0 scan .</code><br>
+    Lala Maharramli · Ali Azimzada · Lala Aliyeva · Khayyam Sharbatli · Heydar Ibrahimov · Fizuli Gasimov</div>
+</section>
+
+</body>
+</html>
