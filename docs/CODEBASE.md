@@ -174,7 +174,8 @@ c2f5cb6 chore: scaffold LeakLens package, CLI skeleton, models and CI
   GitHub release, a `CHANGELOG.md` entry and a matching Docker image tag.
 - **Capstone workflow:** one branch per member task, a pull request for every change to
   `main` (PRs #1 to #31), CI and review before merge, merge commits (not squash) so each
-  member's commits stay attributable. Merged branches are kept on GitHub as an audit trail.
+  member's commits stay attributable. Merged branches were deleted at the end of the project;
+  the pull requests keep their history, so only `main` (the final version) remains.
 
 ## 6. Reproducibility and handover
 
