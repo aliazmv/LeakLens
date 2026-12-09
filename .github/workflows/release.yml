@@ -2,8 +2,12 @@
 # Owner: Fizuli Gasimov (Reporting & CI/CD Engineer)
 #
 # Triggers:
-#   * push of a `v*` tag  -> full release (TestPyPI via trusted publishing, GitHub Release)
+#   * push of a `v*` tag  -> GitHub Release (+ TestPyPI when the repository variable
+#                            TESTPYPI_PUBLISH is "true")
 #   * workflow_dispatch   -> dry-run: build, twine check and smoke test, publish NOTHING
+#
+# TestPyPI is opt-in because the `leaklens` name there belongs to another project; until the
+# team settles the distribution name, a tag must still produce the GitHub Release.
 #
 # Docker Hub is deliberately NOT pushed from here (team decision): the image is
 # published by hand; `docker.yml` only builds and smoke-tests it.
@@ -62,14 +66,12 @@ jobs:
           name: dist
           path: dist/
 
-  publish:
-    name: Publish to TestPyPI + GitHub Release
+  github-release:
+    name: GitHub Release
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    environment: testpypi
     permissions:
-      id-token: write    # trusted publishing (OIDC)
       contents: write    # GitHub Release
     steps:
       - uses: actions/checkout@v4
@@ -77,10 +79,6 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Publish to TestPyPI (trusted publishing, no token)
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          repository-url: https://test.pypi.org/legacy/
       - name: Extract release notes from CHANGELOG
         run: |
           python - <<'PY' > release-notes.md
@@ -96,3 +94,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${{ github.ref_name }}" dist/* --notes-file release-notes.md
+
+  testpypi:
+    name: Publish to TestPyPI
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && vars.TESTPYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write    # trusted publishing (OIDC)
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to TestPyPI (trusted publishing, no token)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/

@@ -1,6 +1,6 @@
 # LeakLens Codebase: Handover Document
 
-Repository: https://github.com/aliazmv/LeakLens · Branch: `main` · Release: v0.7.1 ·
+Repository: https://github.com/aliazmv/LeakLens · Branch: `main` · Release: v1.0.0 ·
 Docker image: `aliazmv/leaklens` (amd64 + arm64)
 
 ---
@@ -122,7 +122,7 @@ configured only through environment variables:
 | Scenario | How |
 |---|---|
 | Local, Python | `pip install -e ".[dashboard]"`, then `leaklens scan <path or URL>` |
-| Local, Docker only | `docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:0.7.1 scan .` or the `bin/` wrappers |
+| Local, Docker only | `docker run --rm -v "$PWD:/src/repo" -w /src/repo aliazmv/leaklens:1.0.0 scan .` or the `bin/` wrappers |
 | Demo stack | `docker compose up` (builds a demo repository, scans it, serves the dashboard on 127.0.0.1:8000) |
 | Linux host service | `leaklens dashboard --reports /srv/leaklens/reports` behind a reverse proxy, or the Docker image with `--scan` |
 | CI/CD | `action.yml` or the templates in `examples/ci/` (GitHub Actions, GitLab CI, Jenkins), pinned to an image tag |
@@ -148,7 +148,7 @@ c2f5cb6 chore: scaffold LeakLens package, CLI skeleton, models and CI
 - **`main` is the release branch** and is green: lint, 452 passing tests on the integrated
   candidate (with one optional resource-measurement skip when `psutil` is absent) on Python 3.11 / 3.12 / 3.13,
   the self-scan gate and the Docker build all pass on the latest commit.
-- **Tags and releases:** v0.2.0, v0.3.0, v0.4.0, v0.5.0, v0.6.0, v0.7.0, v0.7.1, each with a
+- **Tags and releases:** v0.2.0 to v0.7.1 (hackathon) and v1.0.0 (capstone), each with a
   GitHub release, a `CHANGELOG.md` entry and a matching Docker image tag.
 - No stale branches are kept.
 

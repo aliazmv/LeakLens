@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from benchmark import metrics, run
+from leaklens import __version__
 
 
 def _finding(
@@ -494,7 +495,7 @@ def test_synthetic_and_public_runs_share_manifest_provenance(tmp_path: Path) -> 
     )
     manifest = json.loads((tmp_path / "run.json").read_text(encoding="utf-8"))
     assert [record["mode"] for record in manifest["runs"]] == ["synthetic", "public"]
-    assert manifest["runs"][0]["tool_versions"] == {"leaklens": "0.7.1"}
+    assert manifest["runs"][0]["tool_versions"] == {"leaklens": __version__}
     assert manifest["runs"][1]["tool_versions"] == {
         "gitleaks": run.CORPUS.tools["gitleaks"].version
     }

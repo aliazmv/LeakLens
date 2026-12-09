@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0         # REQUIRED: full history
-      - uses: aliazmv/LeakLens@v0.7.1
+      - uses: aliazmv/LeakLens@v1.0.0
         with:
           fail-on: high
           format: json,html,sarif,codequality,junit
@@ -134,7 +134,7 @@ not work. Two ways to use it:
    include:
      - local: ci/gitlab/leaklens.yml
        inputs:
-         image: aliazmv/leaklens:0.7.1
+         image: aliazmv/leaklens:1.0.0
          fail-on: high
          formats: json,html,sarif,codequality,junit
    ```

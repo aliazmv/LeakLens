@@ -4,8 +4,13 @@ All notable changes to LeakLens. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
-Pre-commit prevention, reviewed-finding baselines, exposure across every branch and a
-0-100 risk score for every finding.
+## [1.0.0] - 2026-12-09
+
+Capstone release. Pre-commit prevention, reviewed-finding baselines, exposure across every
+branch, a 0-100 risk score for every finding, Breach Intelligence v2, Rules v2 with checksum
+validation, CI/CD integrations v2 (GitLab Code Quality, JUnit, PR comment, release pipeline)
+and a three-tool benchmark. Published as a GitHub Release and the `aliazmv/leaklens:1.0.0`
+Docker image; not on PyPI/TestPyPI (the `leaklens` name belongs to another project).
 
 ### Added
 - **Breach Intelligence v2** ([docs/BREACH.md](docs/BREACH.md)):
